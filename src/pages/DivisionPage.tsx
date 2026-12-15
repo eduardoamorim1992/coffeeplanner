@@ -150,10 +150,26 @@ export default function DivisionPage() {
       setUserName(meData.nome);
     }
 
-    const { data: tasks } = await supabase
-      .from("atividades")
-      .select("*")
-      .in("user_id", finalUserIds);
+    // O Supabase devolve no máximo 1000 linhas por consulta. Contas com mais
+    // atividades perdiam as mais novas no calendário, então buscamos em páginas.
+    const PAGE_SIZE = 1000;
+    const tasks: any[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data: page, error } = await supabase
+        .from("atividades")
+        .select("*")
+        .in("user_id", finalUserIds)
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+
+      if (error) {
+        console.error("loadTasks:", error);
+        break;
+      }
+
+      tasks.push(...(page || []));
+      if (!page || page.length < PAGE_SIZE) break;
+    }
 
     const grouped: Record<string, any[]> = {};
 
