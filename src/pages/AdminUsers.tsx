@@ -234,7 +234,12 @@ export default function AdminUsers() {
         | { error?: string; warning?: string }
         | null;
       if (!res.ok) {
-        setErrorMessage(payload?.error || "Não foi possível excluir a conta.");
+        setErrorMessage(
+          payload?.error ||
+            (res.status === 404 || res.status >= 500
+              ? "O servidor não respondeu à exclusão. Ela só funciona no site publicado (Vercel), não no app rodando localmente."
+              : "Não foi possível excluir a conta.")
+        );
         return;
       }
       setSuccessMessage(
