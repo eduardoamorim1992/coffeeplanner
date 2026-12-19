@@ -22,10 +22,16 @@ export default defineConfig({
     rollupOptions: {
       output: {
         // Bibliotecas grandes em arquivos próprios (cache do navegador entre deploys).
-        manualChunks: {
-          react: ["react", "react-dom", "react-router-dom"],
-          supabase: ["@supabase/supabase-js"],
-          charts: ["recharts"],
+        // Função (e não objeto) para não arrastar dependências compartilhadas,
+        // como clsx, para dentro do chunk de gráficos (por isso clsx vai explícito no base).
+        manualChunks(id) {
+          // Helper de CommonJS usado por vários pacotes: fica no chunk base.
+          if (id.includes("commonjsHelpers")) return "react";
+          if (!id.includes("node_modules")) return undefined;
+          if (/[\\/]node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|internmap|decimal\.js-light|lodash|react-smooth|recharts-scale|eventemitter3|fast-equals)[\\/]/.test(id)) return "charts";
+          if (/[\\/]node_modules[\\/]@supabase[\\/]/.test(id)) return "supabase";
+          if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|@remix-run|clsx|tailwind-merge)[\\/]/.test(id)) return "react";
+          return undefined;
         },
       },
     },
