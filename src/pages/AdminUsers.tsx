@@ -15,6 +15,25 @@ const ROLES = [
 
 type ManagerOption = { id: string; nome: string };
 
+type LastLogin = { lastSignInAt: string | null; createdAt: string | null };
+
+/** Texto e cor do "último acesso" (âmbar se faz mais de 30 dias). */
+function describeLastLogin(info: LastLogin | undefined): { text: string; stale: boolean } | null {
+  if (!info) return null;
+  if (!info.lastSignInAt) return { text: "Nunca entrou no sistema", stale: true };
+  const d = new Date(info.lastSignInAt);
+  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+  const quando = d.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const ha = days <= 0 ? "hoje" : days === 1 ? "há 1 dia" : `há ${days} dias`;
+  return { text: `Último login: ${quando.replace(", ", " às ")} (${ha})`, stale: days > 30 };
+}
+
 type DeleteTarget = { id: string; nome?: string | null; email?: string | null };
 
 /** Confirmação de exclusão: exige digitar o e-mail (ou nome) do usuário. */
@@ -202,6 +221,47 @@ export default function AdminUsers() {
   const [listSearch, setListSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleting, setDeleting] = useState(false);
+  /** Último login por id do Auth e por e-mail (vem de /api/users-last-login). */
+  const [lastLogins, setLastLogins] = useState<{
+    byAuthId: Map<string, LastLogin>;
+    byEmail: Map<string, LastLogin>;
+  } | null>(null);
+  const [lastLoginError, setLastLoginError] = useState("");
+
+  async function loadLastLogins() {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      const res = await fetch("/api/users-last-login", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const payload = (await res.json()) as {
+        users: Array<{ authId: string; email: string | null } & LastLogin>;
+      };
+      const byAuthId = new Map<string, LastLogin>();
+      const byEmail = new Map<string, LastLogin>();
+      for (const u of payload.users || []) {
+        const info = { lastSignInAt: u.lastSignInAt, createdAt: u.createdAt };
+        byAuthId.set(u.authId, info);
+        if (u.email) byEmail.set(u.email, info);
+      }
+      setLastLogins({ byAuthId, byEmail });
+      setLastLoginError("");
+    } catch {
+      setLastLoginError("Não foi possível carregar o último login (disponível só no site publicado).");
+    }
+  }
+
+  function lastLoginOf(u: { id: string; auth_id?: string | null; email?: string | null }) {
+    if (!lastLogins) return undefined;
+    return (
+      (u.auth_id && lastLogins.byAuthId.get(u.auth_id)) ||
+      lastLogins.byAuthId.get(u.id) ||
+      (u.email ? lastLogins.byEmail.get(String(u.email).trim().toLowerCase()) : undefined)
+    );
+  }
+
   /** id (Auth) de quem está logado — não mostramos "Excluir" na própria conta. */
   const [myAuthId, setMyAuthId] = useState<string | null>(null);
 
@@ -271,6 +331,7 @@ export default function AdminUsers() {
 
   useEffect(() => {
     loadData();
+    void loadLastLogins();
   }, []);
 
   function validateForm() {
@@ -652,6 +713,10 @@ export default function AdminUsers() {
         ) : null}
       </div>
 
+      {lastLoginError ? (
+        <p className="mb-3 text-xs text-muted-foreground">{lastLoginError}</p>
+      ) : null}
+
       {/* LISTA */}
       <div className="space-y-3">
         {filteredUsers.map((u) => {
@@ -675,6 +740,16 @@ export default function AdminUsers() {
                 <div className="text-xs text-muted-foreground">
                   {u.email}
                 </div>
+                {(() => {
+                  const ll = describeLastLogin(lastLoginOf(u));
+                  return ll ? (
+                    <div
+                      className={`mt-1 text-xs ${ll.stale ? "text-amber-500" : "text-muted-foreground"}`}
+                    >
+                      {ll.text}
+                    </div>
+                  ) : null;
+                })()}
               </div>
 
               {/* AÇÕES */}
