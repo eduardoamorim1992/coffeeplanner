@@ -9,13 +9,14 @@ import {
 } from "lucide-react";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { getHolidayName } from "@/lib/holidays";
+import type { CalendarTask } from "@/lib/calendarDayTasks";
 
 interface WeekCardProps {
   day: {
     date: string;
     displayDate: string;
     dayName: string;
-    tasks: any[];
+    tasks: CalendarTask[];
   };
   isToday: boolean;
   index: number;
@@ -27,8 +28,8 @@ interface WeekCardProps {
     time: string,
     repeat: "none" | "daily" | "weekly" | "monthly"
   ) => void;
-  onReplicateTask: (task: any) => void;
-  onEditTask: (task: any) => void;
+  onReplicateTask: (task: CalendarTask) => void;
+  onEditTask: (task: CalendarTask) => void;
 }
 
 export function WeekCard({

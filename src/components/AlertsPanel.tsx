@@ -1,5 +1,7 @@
+import type { GlobalCalendarData } from "@/types/db";
+
 interface Props {
-  globalCalendarData: Record<string, Record<string, any[]>>;
+  globalCalendarData: GlobalCalendarData;
 }
 
 export function AlertsPanel({ globalCalendarData }: Props) {
@@ -9,9 +11,9 @@ export function AlertsPanel({ globalCalendarData }: Props) {
     ([, calendar]) => {
       Object.entries(calendar).forEach(
         ([date, tasks]) => {
-          tasks.forEach((task: any) => {
+          tasks.forEach((task) => {
             if (
-              task.priority === "alta" &&
+              (task.priority ?? task.prioridade) === "alta" &&
               !task.completed
             ) {
               const who = task.userName || "Colaborador";

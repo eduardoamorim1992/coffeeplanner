@@ -45,7 +45,10 @@ async function tokenRequest(extra: Record<string, string>): Promise<TokenSet> {
     }).toString(),
   });
 
-  const json: any = await res.json().catch(() => ({}));
+  const json = (await res.json().catch(() => ({}))) as TokenSet & {
+    error?: string;
+    error_description?: string;
+  };
   if (!res.ok) {
     throw new Error(
       json?.error_description || json?.error || "Falha ao obter token da Microsoft."
@@ -89,6 +92,11 @@ export async function fetchCalendarEvents(
     `&$orderby=start/dateTime&$top=200`;
 
   const events: GraphEvent[] = [];
+  type GraphCalendarPage = {
+    value?: { subject?: string; isAllDay?: boolean; start?: { dateTime?: string } }[];
+    error?: { message?: string };
+    "@odata.nextLink"?: string;
+  };
   let next: string | null = first;
   let guard = 0;
 
@@ -100,7 +108,7 @@ export async function fetchCalendarEvents(
         Prefer: `outlook.timezone="${GRAPH_TIMEZONE}"`,
       },
     });
-    const json: any = await res.json().catch(() => ({}));
+    const json = (await res.json().catch(() => ({}))) as GraphCalendarPage;
     if (!res.ok) {
       throw new Error(json?.error?.message || "Falha ao ler a agenda do Outlook.");
     }

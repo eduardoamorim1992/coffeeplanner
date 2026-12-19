@@ -1,6 +1,7 @@
 import { requireUser } from "../_lib/auth.js";
 import { getSupabaseAdmin } from "../_lib/supabaseAdmin.js";
 import { fetchCalendarEvents, refreshTokens } from "../_lib/msGraph.js";
+import type { ApiRequest, ApiResponse } from "../_lib/http.js";
 
 /**
  * POST /api/outlook/sync
@@ -9,7 +10,7 @@ import { fetchCalendarEvents, refreshTokens } from "../_lib/msGraph.js";
  */
 const SYNC_WINDOW_DAYS = 90;
 
-export default async function handler(req: any, res: any) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
@@ -78,8 +79,8 @@ export default async function handler(req: any, res: any) {
       start.toISOString(),
       end.toISOString()
     );
-  } catch (e: any) {
-    return res.status(502).json({ error: e?.message || "Falha ao ler a agenda." });
+  } catch (e: unknown) {
+    return res.status(502).json({ error: e instanceof Error && e.message ? e.message : "Falha ao ler a agenda." });
   }
 
   const markSynced = () =>
@@ -110,10 +111,12 @@ export default async function handler(req: any, res: any) {
     `${date}|${time || ""}|${norm(title)}`;
 
   const existingKeys = new Set(
-    (existing || []).map((r: any) => keyOf(r.data, r.hora, r.titulo))
+    (existing || []).map((r: { data: string; hora: string | null; titulo: string }) =>
+      keyOf(r.data, r.hora, r.titulo)
+    )
   );
   const seen = new Set<string>();
-  const inserts: any[] = [];
+  const inserts: Record<string, unknown>[] = [];
 
   for (const ev of events) {
     const title = `[Outlook] ${ev.title}`;

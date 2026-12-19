@@ -16,6 +16,8 @@ import {
   Share2,
 } from "lucide-react";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
+import type { User as AuthUser } from "@supabase/supabase-js";
+import type { UserRow } from "@/types/db";
 
 // Hierarquia de cargos — cima = maior nível, baixo = menor nível
 const ROLE_HIERARCHY = [
@@ -90,7 +92,7 @@ function groupUsersByRole<T extends { nome?: string; role?: string }>(
 
 // 🔥 HOOK AUTH
 function useAuthUser() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -117,9 +119,9 @@ export default function AppSidebar() {
 
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<UserRow[]>([]);
   const [pendingTotals, setPendingTotals] = useState<Record<string, number>>({});
-  const [me, setMe] = useState<any>(null);
+  const [me, setMe] = useState<UserRow | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [pendingShareCount, setPendingShareCount] = useState(0);
@@ -226,19 +228,21 @@ export default function AppSidebar() {
 
   // 🔥 CONTADOR
   async function calculateTotals() {
-    const totals: Record<string, number> = {};
+    // Aba em segundo plano: não consulta (economiza banco com muitos usuários).
+    if (typeof document !== "undefined" && document.hidden) return;
 
-    for (const u of users) {
-      const { count } = await supabase
-        .from("atividades")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", u.id)
-        .eq("completed", false);
+    const results = await Promise.all(
+      users.map(async (u) => {
+        const { count } = await supabase
+          .from("atividades")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", u.id)
+          .eq("completed", false);
+        return [u.id, count || 0] as const;
+      })
+    );
 
-      totals[u.id] = count || 0;
-    }
-
-    setPendingTotals(totals);
+    setPendingTotals(Object.fromEntries(results));
   }
 
   useEffect(() => {
@@ -249,11 +253,20 @@ export default function AppSidebar() {
     if (users.length > 0) {
       calculateTotals();
 
+      // Antes: a cada 5 s, uma consulta por usuário. Agora: a cada 60 s e
+      // logo que a aba volta a ficar visível.
       const interval = setInterval(() => {
         calculateTotals();
-      }, 5000);
+      }, 60_000);
+      const onVisible = () => {
+        if (!document.hidden) calculateTotals();
+      };
+      document.addEventListener("visibilitychange", onVisible);
 
-      return () => clearInterval(interval);
+      return () => {
+        clearInterval(interval);
+        document.removeEventListener("visibilitychange", onVisible);
+      };
     }
   }, [users, location.pathname]);
 
@@ -402,6 +415,7 @@ export default function AppSidebar() {
                     <User size={collapsed ? 20 : 18} strokeWidth={collapsed ? 2 : 1.75} className="shrink-0" />
                     {pending > 0 ? (
                       <span
+                        title={`${pending} tarefa${pending === 1 ? "" : "s"} pendente${pending === 1 ? "" : "s"}`}
                         className={`absolute -right-0.5 -top-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full border-2 border-sidebar px-0.5 text-[9px] font-bold tabular-nums leading-none ${
                           isActive
                             ? "border-primary/50 bg-primary text-primary-foreground"
@@ -439,7 +453,11 @@ export default function AppSidebar() {
                       <span className="truncate pr-1">{group.label}</span>
                       <span className="flex shrink-0 items-center gap-1.5">
                         {groupPending > 0 && (
-                          <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground dark:bg-zinc-700 dark:text-zinc-200">
+                          <span
+                            title={`${groupPending} tarefa${groupPending === 1 ? "" : "s"} pendente${groupPending === 1 ? "" : "s"} no grupo`}
+                            aria-label={`${groupPending} tarefas pendentes`}
+                            className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground dark:bg-zinc-700 dark:text-zinc-200"
+                          >
                             {groupPending}
                           </span>
                         )}
@@ -668,7 +686,7 @@ function PaymentDatesModal({
   onClose,
   onMarkPaid,
 }: {
-  users: any[];
+  users: UserRow[];
   onClose: () => void;
   onMarkPaid: () => void;
 }) {

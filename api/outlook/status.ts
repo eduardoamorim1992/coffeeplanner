@@ -1,11 +1,12 @@
 import { requireUser } from "../_lib/auth.js";
 import { getSupabaseAdmin } from "../_lib/supabaseAdmin.js";
+import type { ApiRequest, ApiResponse } from "../_lib/http.js";
 
 /**
  * GET /api/outlook/status
  * Informa se o usuário autenticado já conectou o Outlook.
  */
-export default async function handler(req: any, res: any) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
   }

@@ -1,12 +1,13 @@
 import { requireUser, signState } from "../_lib/auth.js";
 import { buildAuthorizeUrl } from "../_lib/msGraph.js";
+import type { ApiRequest, ApiResponse } from "../_lib/http.js";
 
 /**
  * GET /api/outlook/auth-url
  * Devolve a URL de login da Microsoft para o usuário autenticado.
  * Exige Authorization: Bearer <jwt do Supabase>.
  */
-export default async function handler(req: any, res: any) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
   }

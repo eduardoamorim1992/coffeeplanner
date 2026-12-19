@@ -4,11 +4,12 @@
  */
 import { requireUser } from "./_lib/auth.js";
 import { assertPublicHttpUrl } from "./_lib/safeUrl.js";
+import { queryParam, type ApiRequest, type ApiResponse } from "./_lib/http.js";
 
 const MAX_REDIRECTS = 3;
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
-export default async function handler(req: any, res: any) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
   }
@@ -16,7 +17,7 @@ export default async function handler(req: any, res: any) {
   const user = await requireUser(req);
   if (!user) return res.status(401).json({ error: "Não autenticado." });
 
-  const raw = req.query?.url;
+  const raw = queryParam(req.query?.url);
   const urlParam = Array.isArray(raw) ? raw[0] : raw;
   if (!urlParam || typeof urlParam !== "string") {
     return res.status(400).json({ error: "Parâmetro url é obrigatório." });

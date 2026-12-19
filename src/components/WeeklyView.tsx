@@ -10,6 +10,7 @@ import {
   toggleCalendarDayTask,
   type CalendarTask,
 } from "@/lib/calendarDayTasks";
+import type { AtividadeRow } from "@/types/db";
 
 function parseLocalDate(dateString: string) {
   const [year, month, day] = dateString.split("-").map(Number);
@@ -75,7 +76,12 @@ export function WeeklyView({
     baseDate.getDate() - ((baseDate.getDay() + 6) % 7)
   );
 
-  const week: any[] = [];
+  const week: {
+    date: string;
+    displayDate: string;
+    dayName: string;
+    tasks: CalendarTask[];
+  }[] = [];
 
   for (let i = 0; i < 7; i++) {
     const d = new Date(monday);
@@ -133,7 +139,7 @@ export function WeeklyView({
   async function addTask(
     dayDate: string,
     title: string,
-    priority: any,
+    priority: CalendarTask["priority"],
     time: string,
     repeat: "none" | "daily" | "weekly" | "monthly" = "none"
   ) {
@@ -299,12 +305,12 @@ export function WeeklyView({
     ) => `${iso}|${hora || ""}|${titulo}|${prioridade}`;
 
     const existingKeys = new Set(
-      (existingRows || []).map((row: any) =>
-        makeKey(row.data, row.hora, row.titulo, row.prioridade)
+      (existingRows || []).map((row: Pick<AtividadeRow, "data" | "hora" | "titulo" | "prioridade">) =>
+        makeKey(row.data, row.hora, row.titulo, String(row.prioridade ?? ""))
       )
     );
 
-    const inserts: any[] = [];
+    const inserts: Omit<AtividadeRow, "id">[] = [];
     const insertKeys = new Set<string>();
 
     for (let day = 1; day <= 31; day++) {
@@ -351,14 +357,14 @@ export function WeeklyView({
 
     const updated = { ...calendarData };
 
-    data?.forEach((t: any) => {
+    (data as AtividadeRow[] | null)?.forEach((t) => {
       if (!updated[t.data]) updated[t.data] = [];
       updated[t.data].push({
         id: t.id,
         title: t.titulo,
         time: t.hora ? t.hora.slice(0, 5) : null,
         completed: t.completed,
-        priority: t.prioridade,
+        priority: (t.prioridade || "media") as CalendarTask["priority"],
       });
       updated[t.data] = sortDayTasks(updated[t.data]);
     });

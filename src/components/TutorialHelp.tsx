@@ -119,7 +119,7 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
             </p>
             <p>
               Toque no nome para abrir o <strong className="text-foreground">calendário</strong>{" "}
-              daquela pessoa. O número indica tarefas pendentes no dia.
+              daquela pessoa. O número ao lado indica as tarefas ainda não concluídas (no grupo, a soma de todos).
             </p>
           </Section>
 

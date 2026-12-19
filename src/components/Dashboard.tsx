@@ -7,6 +7,7 @@ import { QuickInsightCapture } from "@/components/QuickInsightCapture";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
+import type { AtividadeRow, GlobalCalendarData, UserRow } from "@/types/db";
 
 import {
   LineChart,
@@ -73,7 +74,7 @@ function formatDateBR(iso: string): string {
 
 export default function Dashboard() {
   const [globalCalendarData, setGlobalCalendarData] =
-    useState<Record<string, Record<string, any[]>>>({});
+    useState<GlobalCalendarData>({});
 
   const [stats, setStats] = useState({
     total: 0,
@@ -81,7 +82,9 @@ export default function Dashboard() {
     pending: 0,
   });
 
-  const [chartData, setChartData] = useState<any[]>([]);
+  const [chartData, setChartData] = useState<
+    { date: string; day: string; concluido: number; pendente: number }[]
+  >([]);
   const [range, setRange] = useState<"7" | "30" | "365">("7");
   const [loading, setLoading] = useState(true);
   const [scopeTitle, setScopeTitle] = useState("");
@@ -139,7 +142,7 @@ export default function Dashboard() {
         setScopeDetail(
           subordinates.length === 0
             ? `Olá, ${meData.nome}. Ainda não há colaboradores vinculados a você como gestor — exibindo apenas suas atividades. Peça ao admin para associar sua equipe em "Gerenciar Usuários".`
-            : `Olá, ${meData.nome}. Indicadores de você e da sua equipe (${subordinates.length} colaborador${subordinates.length === 1 ? "" : "es"}).`
+            : `Olá, ${meData.nome}. Indicadores seus e de ${subordinates.length} colaborador${subordinates.length === 1 ? "" : "es"} da sua equipe.`
         );
       } else {
         allowedUserIds = [meData.id];
@@ -178,8 +181,8 @@ export default function Dashboard() {
         return;
       }
 
-      const rows = (data || []).filter(
-        (t: any) =>
+      const rows = ((data || []) as AtividadeRow[]).filter(
+        (t) =>
           t.data &&
           typeof t.data === "string" &&
           t.data >= rangeStart &&
@@ -187,7 +190,7 @@ export default function Dashboard() {
       );
 
       const userIds = [
-        ...new Set(rows.map((t: any) => t.user_id).filter(Boolean)),
+        ...new Set(rows.map((t) => t.user_id).filter(Boolean)),
       ] as string[];
 
       let idToName: Record<string, string> = {};
@@ -198,11 +201,11 @@ export default function Dashboard() {
           .in("id", userIds);
 
         idToName = Object.fromEntries(
-          (usersRows || []).map((u: any) => [u.id, u.nome])
+          (usersRows || []).map((u: Pick<UserRow, "id" | "nome">) => [u.id, u.nome])
         );
       }
 
-      const globalData: Record<string, Record<string, any[]>> = {};
+      const globalData: GlobalCalendarData = {};
 
       let total = 0;
       let completed = 0;
@@ -210,7 +213,7 @@ export default function Dashboard() {
 
       const daily: Record<string, { c: number; p: number }> = {};
 
-      rows.forEach((task: any) => {
+      rows.forEach((task) => {
         total++;
 
         const date = task.data;
@@ -310,7 +313,7 @@ export default function Dashboard() {
                   {teamSize}
                 </span>
                 <span className="text-xs text-muted-foreground leading-tight">
-                  pessoas no<br className="hidden sm:block" /> escopo
+                  pessoas no escopo<br className="hidden sm:block" /> (com você)
                 </span>
               </div>
             ) : null}

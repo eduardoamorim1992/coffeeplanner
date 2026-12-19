@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { useDesktopNotify } from "@/contexts/DesktopNotifyContext";
 import { playNotificationChime } from "@/lib/playNotificationChime";
+import { touchPresence } from "@/lib/presence";
 import {
   addNotification,
   getPrefs,
@@ -171,6 +172,9 @@ export function useTaskReminders() {
     async function check() {
       const userId = userIdRef.current;
       if (!userId || cancelled) return;
+
+      // "Último uso" para o admin (limitado a 1x a cada 15 min).
+      if (document.visibilityState === "visible") void touchPresence();
 
       const calendarHref = `/user/${userId}`;
       const iso = todayIso();

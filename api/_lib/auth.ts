@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getSupabaseAdmin } from "./supabaseAdmin.js";
+import type { ApiRequest, ApiResponse } from "./http.js";
 
 export type AppUser = {
   authId: string;
@@ -11,8 +12,9 @@ export type AppUser = {
   role: string | null;
 };
 
-function readBearer(req: any): string | null {
-  const header = req?.headers?.authorization || req?.headers?.Authorization;
+function readBearer(req: ApiRequest): string | null {
+  const raw = req?.headers?.authorization ?? req?.headers?.Authorization;
+  const header = Array.isArray(raw) ? raw[0] : raw;
   if (!header || typeof header !== "string") return null;
   const match = header.match(/^Bearer\s+(.+)$/i);
   return match ? match[1].trim() : null;
@@ -23,7 +25,7 @@ function readBearer(req: any): string | null {
  * e resolve a linha do usuário na tabela `users` (por id, com fallback por email,
  * mesmo padrão do restante do app). Retorna null se não autenticado.
  */
-export async function requireUser(req: any): Promise<AppUser | null> {
+export async function requireUser(req: ApiRequest): Promise<AppUser | null> {
   const token = readBearer(req);
   if (!token) return null;
 
@@ -33,15 +35,15 @@ export async function requireUser(req: any): Promise<AppUser | null> {
 
   const authUser = data.user;
 
-  let row: { id: string; nome: string | null; role: string | null } | null =
-    null;
+  type UserLookup = { id: string; nome: string | null; role: string | null };
+  let row: UserLookup | null = null;
   {
     const r = await admin
       .from("users")
       .select("id, nome, role")
       .eq("id", authUser.id)
       .maybeSingle();
-    row = (r.data as any) ?? null;
+    row = (r.data as UserLookup | null) ?? null;
   }
   if (!row && authUser.email) {
     const r = await admin
@@ -49,7 +51,7 @@ export async function requireUser(req: any): Promise<AppUser | null> {
       .select("id, nome, role")
       .eq("email", authUser.email.toLowerCase())
       .maybeSingle();
-    row = (r.data as any) ?? null;
+    row = (r.data as UserLookup | null) ?? null;
   }
   if (!row) return null;
 
@@ -66,7 +68,7 @@ export async function requireUser(req: any): Promise<AppUser | null> {
  * Igual a requireUser, mas só aceita quem tem role "admin" em public.users.
  * Responde 401/403 por conta própria; retorna null nesses casos.
  */
-export async function requireAdmin(req: any, res: any): Promise<AppUser | null> {
+export async function requireAdmin(req: ApiRequest, res: ApiResponse): Promise<AppUser | null> {
   const user = await requireUser(req);
   if (!user) {
     res.status(401).json({ error: "Não autenticado." });

@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   check:
-    name: Tipos, testes e build
+    name: Tipos, lint, testes e build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -25,8 +25,11 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-      - name: Checar tipos
+      - name: Checar tipos (app e API)
         run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
 
       - name: Testes
         run: npm test

@@ -1,6 +1,7 @@
 import { verifyState } from "../_lib/auth.js";
 import { exchangeCodeForTokens } from "../_lib/msGraph.js";
 import { getSupabaseAdmin } from "../_lib/supabaseAdmin.js";
+import { queryParam, type ApiRequest, type ApiResponse } from "../_lib/http.js";
 
 /**
  * GET /api/outlook/callback
@@ -12,18 +13,18 @@ function appBase(): string {
   return process.env.APP_BASE_URL || "https://coffeplanner.online";
 }
 
-function redirect(res: any, url: string) {
+function redirect(res: ApiResponse, url: string) {
   res.setHeader("Location", url);
   res.statusCode = 302;
   res.end();
 }
 
-export default async function handler(req: any, res: any) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   const base = appBase();
 
-  const errParam = req.query?.error_description || req.query?.error;
-  const code = req.query?.code;
-  const state = req.query?.state;
+  const errParam = queryParam(req.query?.error_description) || queryParam(req.query?.error);
+  const code = queryParam(req.query?.code);
+  const state = queryParam(req.query?.state);
 
   const payload = verifyState<{ uid: string }>(
     typeof state === "string" ? state : ""
@@ -66,7 +67,7 @@ export default async function handler(req: any, res: any) {
     }
 
     return redirect(res, `${base}/user/${payload.uid}?outlook=conectado`);
-  } catch (e: any) {
-    return redirect(res, failTarget(e?.message || "Falha ao conectar com o Outlook."));
+  } catch (e: unknown) {
+    return redirect(res, failTarget(e instanceof Error && e.message ? e.message : "Falha ao conectar com o Outlook."));
   }
 }

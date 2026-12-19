@@ -1,7 +1,9 @@
 import { Trophy } from "lucide-react";
 
+import type { GlobalCalendarData } from "@/types/db";
+
 interface Props {
-  globalCalendarData: Record<string, Record<string, any[]>>;
+  globalCalendarData: GlobalCalendarData;
 }
 
 export function RankingBoard({ globalCalendarData }: Props) {
@@ -12,11 +14,11 @@ export function RankingBoard({ globalCalendarData }: Props) {
   > = {};
 
   // Agrupa por user_id (evita fundir homônimos) e exibe nome amigável
-  Object.values(globalCalendarData).forEach((division: any) => {
+  Object.values(globalCalendarData).forEach((division) => {
 
-    Object.values(division).forEach((tasks: any) => {
+    Object.values(division).forEach((tasks) => {
 
-      tasks.forEach((task: any) => {
+      tasks.forEach((task) => {
 
         const uid = task.user_id ? String(task.user_id) : "sem-id";
         const displayName = task.userName || "Sem usuário";

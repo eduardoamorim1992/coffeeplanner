@@ -41,6 +41,15 @@ type OKRPanelProps = {
   viewedUserName?: string;
 };
 
+type OkrRow = {
+  id: string;
+  objective: string | null;
+  key_results: unknown;
+  created_at: string | null;
+  completed: boolean | null;
+  target_date: string | null;
+};
+
 export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
   const [objective, setObjective] = useState("");
   const [targetDateInput, setTargetDateInput] = useState("");
@@ -115,7 +124,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       return;
     }
 
-    const mapped: OKRItem[] = (data || []).map((item: any) => ({
+    const mapped: OKRItem[] = ((data || []) as OkrRow[]).map((item) => ({
       id: item.id,
       objective: item.objective || "",
       keyResults: Array.isArray(item.key_results) ? item.key_results : [],

@@ -21,22 +21,10 @@ interface DashboardChartProps {
   calendarData: Record<string, Task[]>;
 }
 
+const MONTH_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
 export function DashboardChart({ calendarData }: DashboardChartProps) {
   const now = new Date();
-  const monthLabels = [
-    "Jan",
-    "Fev",
-    "Mar",
-    "Abr",
-    "Mai",
-    "Jun",
-    "Jul",
-    "Ago",
-    "Set",
-    "Out",
-    "Nov",
-    "Dez",
-  ];
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
 
@@ -77,7 +65,7 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
     const completedTotal = sortedDaily.reduce((acc, i) => acc + i.completed, 0);
     const pendingTotal = sortedDaily.reduce((acc, i) => acc + i.pending, 0);
     const total = completedTotal + pendingTotal;
-    const selectedPeriodLabel = `${monthLabels[selectedMonth - 1]}/${selectedYear}`;
+    const selectedPeriodLabel = `${MONTH_LABELS[selectedMonth - 1]}/${selectedYear}`;
     const filteredMonthly = [
       {
         month: selectedPeriodLabel,
@@ -107,13 +95,13 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
     });
 
     if (yearSet.size === 0) {
-      yearSet.add(now.getFullYear());
+      yearSet.add(new Date().getFullYear());
     }
 
     return Array.from(yearSet).sort((a, b) => b - a);
-  }, [calendarData, now]);
+  }, [calendarData]);
 
-  const selectedPeriodLabel = `${monthLabels[selectedMonth - 1]}/${selectedYear}`;
+  const selectedPeriodLabel = `${MONTH_LABELS[selectedMonth - 1]}/${selectedYear}`;
 
   const chartTick = { fontSize: 11 };
 
@@ -125,7 +113,7 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
           onChange={(e) => setSelectedMonth(Number(e.target.value))}
           className="text-sm min-h-[44px] flex-1 sm:flex-none px-3 py-2 rounded-xl bg-muted border border-border text-foreground"
         >
-          {monthLabels.map((month, i) => (
+          {MONTH_LABELS.map((month, i) => (
             <option key={month} value={i + 1}>
               {month}
             </option>

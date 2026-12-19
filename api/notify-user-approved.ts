@@ -1,20 +1,7 @@
 import { requireAdmin } from "./_lib/auth.js";
+import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
-
-type AnyReq = {
-  method?: string;
-  headers?: Record<string, unknown>;
-  body?: {
-    email?: string;
-    nome?: string;
-  };
-};
-
-type AnyRes = {
-  status: (code: number) => AnyRes;
-  json: (payload: unknown) => void;
-};
 
 const EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
 
@@ -44,7 +31,7 @@ function buildHtml(rawNome: string, rawLoginUrl: string) {
   `;
 }
 
-export default async function handler(req: AnyReq, res: AnyRes) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }

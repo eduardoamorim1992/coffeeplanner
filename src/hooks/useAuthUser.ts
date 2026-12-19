@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import type { User } from "@supabase/supabase-js";
 
 export function useAuthUser() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -10,8 +11,6 @@ export function useAuthUser() {
     // 🔥 PEGA SESSÃO ATUAL
     const loadSession = async () => {
       const { data } = await supabase.auth.getSession();
-
-      console.log("🔥 sessão:", data);
 
       setUser(data.session?.user ?? null);
       setLoading(false);

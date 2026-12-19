@@ -1,5 +1,6 @@
 import { requireAdmin } from "./_lib/auth.js";
 import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
+import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 
 /**
  * POST /api/delete-user  { userId }
@@ -10,7 +11,7 @@ import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
  * Tabelas com FK "on delete cascade" para auth.users (insights e modelos)
  * são removidas automaticamente quando o usuário do Auth é apagado.
  */
-export default async function handler(req: any, res: any) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }

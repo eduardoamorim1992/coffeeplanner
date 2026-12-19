@@ -12,6 +12,8 @@ import { supabase } from "@/lib/supabase";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
 import { useEffect, useRef, useState } from "react";
 import { BarChart3, CalendarDays, Target } from "lucide-react";
+import type { AtividadeRow, UserRow } from "@/types/db";
+import type { CalendarTask } from "@/lib/calendarDayTasks";
 
 // 🔥 FORMATAR DATA
 function formatDateLocal(date: Date) {
@@ -81,14 +83,14 @@ async function getLoggedUser() {
 export default function DivisionPage() {
   const { userId } = useParams();
 
-  const [calendarData, setCalendarData] = useState<Record<string, any[]>>({});
+  const [calendarData, setCalendarData] = useState<Record<string, CalendarTask[]>>({});
   const [selectedDate, setSelectedDate] = useState<string>(
     formatDateLocal(new Date())
   );
   const [view, setView] = useState<"calendar" | "chart" | "okr">("calendar");
   const [userName, setUserName] = useState("");
   const [loadingReplicate, setLoadingReplicate] = useState(false);
-  const [me, setMe] = useState<any>(null);
+  const [me, setMe] = useState<UserRow | null>(null);
   const notifiedTasksRef = useRef<Set<string>>(new Set());
 
   // 🔥 CARREGAR ATIVIDADES COM PERMISSÃO
@@ -153,7 +155,7 @@ export default function DivisionPage() {
     // O Supabase devolve no máximo 1000 linhas por consulta. Contas com mais
     // atividades perdiam as mais novas no calendário, então buscamos em páginas.
     const PAGE_SIZE = 1000;
-    const tasks: any[] = [];
+    const tasks: AtividadeRow[] = [];
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data: page, error } = await supabase
         .from("atividades")
@@ -171,7 +173,7 @@ export default function DivisionPage() {
       if (!page || page.length < PAGE_SIZE) break;
     }
 
-    const grouped: Record<string, any[]> = {};
+    const grouped: Record<string, CalendarTask[]> = {};
 
     tasks?.forEach((task) => {
       if (!grouped[task.data]) grouped[task.data] = [];
@@ -181,7 +183,7 @@ export default function DivisionPage() {
         title: task.titulo,
         time: task.hora ? task.hora.slice(0, 5) : null,
         completed: task.completed,
-        priority: task.prioridade,
+        priority: (task.prioridade || "media") as CalendarTask["priority"],
       });
     });
 
@@ -300,16 +302,16 @@ export default function DivisionPage() {
       return;
     }
 
-    const keyOf = (dataIso: string, hora: any, titulo: any) =>
+    const keyOf = (dataIso: string, hora?: string | null, titulo?: string | null) =>
       `${dataIso}|${hora ?? ""}|${titulo ?? ""}`;
 
     const existingKeys = new Set(
-      (existingTasks || []).map((t: any) =>
+      (existingTasks || []).map((t: Pick<AtividadeRow, "data" | "hora" | "titulo">) =>
         keyOf(t.data, t.hora, t.titulo)
       )
     );
 
-    const inserts: any[] = [];
+    const inserts: Omit<AtividadeRow, "id">[] = [];
     const insertedKeys = new Set<string>();
 
     for (const task of sourceTasks || []) {

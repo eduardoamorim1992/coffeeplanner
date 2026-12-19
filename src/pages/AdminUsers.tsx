@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, Trash2, UserPlus } from "lucide-react";
+import type { UserManagerRow, UserRow } from "@/types/db";
 
 const ROLES = [
   "assistente",
@@ -17,21 +18,51 @@ type ManagerOption = { id: string; nome: string };
 
 type LastLogin = { lastSignInAt: string | null; createdAt: string | null };
 
-/** Texto e cor do "último acesso" (âmbar se faz mais de 30 dias). */
-function describeLastLogin(info: LastLogin | undefined): { text: string; stale: boolean } | null {
-  if (!info) return null;
-  if (!info.lastSignInAt) return { text: "Nunca entrou no sistema", stale: true };
-  const d = new Date(info.lastSignInAt);
+function formatWhen(iso: string): { quando: string; days: number } {
+  const d = new Date(iso);
   const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
-  const quando = d.toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const ha = days <= 0 ? "hoje" : days === 1 ? "há 1 dia" : `há ${days} dias`;
-  return { text: `Último login: ${quando.replace(", ", " às ")} (${ha})`, stale: days > 30 };
+  const quando = d
+    .toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+    .replace(", ", " às ");
+  return { quando, days };
+}
+
+function haDias(days: number): string {
+  return days <= 0 ? "hoje" : days === 1 ? "há 1 dia" : `há ${days} dias`;
+}
+
+/**
+ * Linhas de "último uso" (public.users.last_seen_at) e "último login"
+ * (Auth). Fica em âmbar se a atividade mais recente tem mais de 30 dias.
+ */
+function describeAccess(
+  lastSeenAt: string | null | undefined,
+  info: LastLogin | undefined
+): { lines: string[]; stale: boolean } | null {
+  const lines: string[] = [];
+  const recent: number[] = [];
+
+  if (lastSeenAt) {
+    const { quando, days } = formatWhen(lastSeenAt);
+    lines.push(`Último uso: ${quando} (${haDias(days)})`);
+    recent.push(days);
+  }
+  if (info?.lastSignInAt) {
+    const { quando, days } = formatWhen(info.lastSignInAt);
+    lines.push(`Último login: ${quando} (${haDias(days)})`);
+    recent.push(days);
+  } else if (info && !lastSeenAt) {
+    return { lines: ["Nunca entrou no sistema"], stale: true };
+  }
+
+  if (lines.length === 0) return null;
+  return { lines, stale: Math.min(...recent) > 30 };
 }
 
 type DeleteTarget = { id: string; nome?: string | null; email?: string | null };
@@ -208,8 +239,8 @@ function AddManagerMenu({
 export default function AdminUsers() {
   const navigate = useNavigate();
 
-  const [users, setUsers] = useState<any[]>([]);
-  const [relations, setRelations] = useState<any[]>([]);
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [relations, setRelations] = useState<UserManagerRow[]>([]);
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -340,20 +371,20 @@ export default function AdminUsers() {
     }
 
     if (!email.trim()) {
-      return "Informe o email";
+      return "Informe o e-mail";
     }
 
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailPattern.test(email.trim())) {
-      return "Informe um email valido";
+      return "Informe um e-mail válido";
     }
 
     if (!password.trim()) {
       return "Informe a senha";
     }
 
-    if (password.length < 6) {
-      return "A senha deve ter pelo menos 6 caracteres";
+    if (password.length < 8) {
+      return "A senha deve ter pelo menos 8 caracteres";
     }
 
     return "";
@@ -373,97 +404,35 @@ export default function AdminUsers() {
     setLoading(true);
 
     try {
-      const cleanNome = nome.trim();
-      const cleanEmail = email.trim().toLowerCase();
-      const { data: currentSessionData } = await supabase.auth.getSession();
-      const currentSession = currentSessionData.session;
-
-      const { data: duplicatedUser, error: duplicatedUserError } = await supabase
-        .from("users")
-        .select("id")
-        .eq("email", cleanEmail)
-        .maybeSingle();
-
-      if (duplicatedUserError) {
-        setErrorMessage("Erro ao validar duplicidade de email");
-        return;
-      }
-
-      if (duplicatedUser) {
-        setErrorMessage("Ja existe um usuario com este email");
-        return;
-      }
-
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password,
-        options: {
-          data: {
-            nome: cleanNome,
-            role,
-          },
+      // Criação no servidor: não troca a sessão do admin no navegador.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      const res = await fetch("/api/create-user", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
+        body: JSON.stringify({
+          nome: nome.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          role,
+        }),
       });
+      const payload = (await res.json().catch(() => null)) as { error?: string } | null;
 
-      if (signUpError || !signUpData.user) {
-        if (signUpError?.message?.toLowerCase().includes("already registered")) {
-          setErrorMessage("Ja existe cadastro no Auth para este email");
-          return;
-        }
-
-        setErrorMessage(signUpError?.message || "Erro ao criar usuario no auth");
+      if (!res.ok) {
+        setErrorMessage(
+          payload?.error ||
+            (res.status === 404 || res.status >= 500
+              ? "O servidor não respondeu. A criação só funciona no site publicado (Vercel)."
+              : "Não foi possível criar o usuário.")
+        );
         return;
       }
 
-      // Se o signUp trocar a sessão para o novo usuário, restauramos a sessão atual.
-      if (
-        currentSession?.access_token &&
-        currentSession?.refresh_token &&
-        signUpData.session?.user?.id &&
-        signUpData.session.user.id !== currentSession.user.id
-      ) {
-        const { error: restoreSessionError } = await supabase.auth.setSession({
-          access_token: currentSession.access_token,
-          refresh_token: currentSession.refresh_token,
-        });
-
-        if (restoreSessionError) {
-          setErrorMessage("Usuario criado no Auth, mas falhou ao restaurar sessao do admin");
-          return;
-        }
-      }
-
-      const uid = signUpData.user.id;
-      const adminRow: Record<string, unknown> = {
-        id: uid,
-        auth_id: uid,
-        nome: cleanNome,
-        email: cleanEmail,
-        role,
-        aprovado: true,
-        created_at: new Date().toISOString(),
-      };
-
-      let { error: profileError } = await supabase
-        .from("users")
-        .upsert(adminRow, { onConflict: "id" });
-
-      if (profileError) {
-        const fallback = { ...adminRow };
-        delete fallback.auth_id;
-        const r2 = await supabase
-          .from("users")
-          .upsert(fallback, { onConflict: "id" });
-        profileError = r2.error;
-      }
-
-      if (profileError) {
-        setErrorMessage(profileError.message || "Erro ao salvar dados do usuario");
-        return;
-      }
-
-      setSuccessMessage("Usuario criado com sucesso");
-
+      setSuccessMessage(`Usuário ${nome.trim()} criado e já aprovado.`);
       setNome("");
       setEmail("");
       setPassword("");
@@ -471,7 +440,7 @@ export default function AdminUsers() {
       loadData();
     } catch (err) {
       console.error(err);
-      setErrorMessage("Erro na requisicao");
+      setErrorMessage("Erro de conexão ao criar o usuário.");
     } finally {
       setLoading(false);
     }
@@ -600,8 +569,9 @@ export default function AdminUsers() {
             Aprovar cadastros
           </h2>
           <p className="mb-4 text-sm text-muted-foreground">
-            Estes usuários pediram acesso pelo formulário de cadastro. Aprove
-            para liberar o login.
+            Estes usuários pediram acesso pelo formulário de cadastro. Confira
+            o papel informado (cargos de gestão ficam destacados) e aprove para
+            liberar o login.
           </p>
           <ul className="space-y-2">
             {pendentesAprovacao.map((u) => (
@@ -612,8 +582,32 @@ export default function AdminUsers() {
                 <div>
                   <div className="font-medium text-foreground">{u.nome}</div>
                   <div className="text-xs text-zinc-400">{u.email}</div>
+                  {u.created_at ? (
+                    <div className="text-[11px] text-muted-foreground">
+                      Cadastrou-se em {new Date(u.created_at).toLocaleDateString("pt-BR")}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    Papel
+                    <select
+                      value={u.role || "assistente"}
+                      onChange={(e) => updateRole(u.id, e.target.value)}
+                      title="Papel informado no cadastro — confira antes de aprovar"
+                      className={`rounded border bg-muted/40 px-2 py-1.5 text-sm text-foreground ${
+                        ["diretor", "gerente", "admin"].includes(u.role)
+                          ? "border-amber-500/70"
+                          : "border-border"
+                      }`}
+                    >
+                      {ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r.charAt(0).toUpperCase() + r.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(u)}
@@ -741,12 +735,14 @@ export default function AdminUsers() {
                   {u.email}
                 </div>
                 {(() => {
-                  const ll = describeLastLogin(lastLoginOf(u));
-                  return ll ? (
+                  const acc = describeAccess(u.last_seen_at, lastLoginOf(u));
+                  return acc ? (
                     <div
-                      className={`mt-1 text-xs ${ll.stale ? "text-amber-500" : "text-muted-foreground"}`}
+                      className={`mt-1 space-y-0.5 text-xs ${acc.stale ? "text-amber-500" : "text-muted-foreground"}`}
                     >
-                      {ll.text}
+                      {acc.lines.map((line) => (
+                        <div key={line}>{line}</div>
+                      ))}
                     </div>
                   ) : null;
                 })()}
