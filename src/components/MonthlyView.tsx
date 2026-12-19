@@ -1,4 +1,5 @@
 import { Fragment, useState, useCallback, useRef } from "react";
+import { getISOWeek } from "@/lib/dates";
 import { capitalizeFirst } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import { getHolidayName } from "@/lib/holidays";
@@ -9,16 +10,6 @@ function formatDateLocal(date: Date) {
   ).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-/** Número da semana no ano (ISO 8601, 1–53). */
-function getISOWeek(date: Date): number {
-  const d = new Date(
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-  );
-  const dayNum = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-}
 
 interface Task {
   id: string;

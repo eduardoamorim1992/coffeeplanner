@@ -82,7 +82,7 @@ export function PwaInstallPrompt() {
 
     window.addEventListener("beforeinstallprompt", onBip);
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: number | undefined;
 
     if (isIos()) {
       timer = window.setTimeout(() => {

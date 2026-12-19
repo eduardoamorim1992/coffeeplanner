@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -11,17 +11,21 @@ import { DesktopNotifyProvider } from "@/contexts/DesktopNotifyContext";
 import { AuthHtmlChrome } from "@/components/AuthHtmlChrome";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { TaskReminders } from "@/components/TaskReminders";
-import DivisionPage from "@/pages/DivisionPage";
-import Dashboard from "@/components/Dashboard";
+import { PageLoader } from "@/components/PageLoader";
 import Login from "@/pages/Login";
-import Cadastro from "@/pages/Cadastro";
-import CadastroObrigado from "@/pages/CadastroObrigado";
-import AguardandoAprovacao from "@/pages/AguardandoAprovacao";
-import AdminUsers from "@/pages/AdminUsers";
-import CompartilhamentoAtividades from "@/pages/CompartilhamentoAtividades";
-import AlterarSenha from "@/pages/AlterarSenha";
-import DefinirSenha from "@/pages/DefinirSenha";
-import WebGpuLiquidDemo from "@/pages/WebGpuLiquidDemo";
+import NotFound from "@/pages/NotFound";
+
+// Páginas carregadas sob demanda: o login abre rápido e cada tela
+// baixa o próprio código só quando é visitada.
+const DivisionPage = lazy(() => import("@/pages/DivisionPage"));
+const Dashboard = lazy(() => import("@/components/Dashboard"));
+const Cadastro = lazy(() => import("@/pages/Cadastro"));
+const CadastroObrigado = lazy(() => import("@/pages/CadastroObrigado"));
+const AguardandoAprovacao = lazy(() => import("@/pages/AguardandoAprovacao"));
+const AdminUsers = lazy(() => import("@/pages/AdminUsers"));
+const CompartilhamentoAtividades = lazy(() => import("@/pages/CompartilhamentoAtividades"));
+const AlterarSenha = lazy(() => import("@/pages/AlterarSenha"));
+const DefinirSenha = lazy(() => import("@/pages/DefinirSenha"));
 import { useAuthUser } from "@/hooks/useAuthUser";
 import { supabase } from "@/lib/supabase";
 
@@ -98,11 +102,7 @@ function ProtectedRoute({
   }, [user?.id, user?.email, authLoading, requireAdmin]);
 
   if (authLoading || (user && gate === "loading")) {
-    return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-background px-4 text-foreground">
-        <p className="text-sm text-muted-foreground">Carregando sessão…</p>
-      </div>
-    );
+    return <PageLoader label="Carregando sessão…" />;
   }
 
   if (!user) {
@@ -123,11 +123,7 @@ function ProtectedRoute({
 
   // Evita renderizar a página protegida antes de o gate terminar.
   if (gate !== "ok") {
-    return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-background px-4 text-foreground">
-        <p className="text-sm text-muted-foreground">Carregando sessão…</p>
-      </div>
-    );
+    return <PageLoader label="Carregando sessão…" />;
   }
 
   return <>{children}</>;
@@ -153,6 +149,7 @@ export default function App() {
         />
         <PwaInstallPrompt />
         <TaskReminders />
+        <Suspense fallback={<PageLoader />}>
         <Routes>
 
         <Route path="/login" element={<Login />} />
@@ -206,18 +203,11 @@ export default function App() {
           }
         />
 
-        <Route
-          path="/demo/webgpu-liquid"
-          element={
-            <ProtectedRoute>
-              <WebGpuLiquidDemo />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<NotFound />} />
 
         </Routes>
+        </Suspense>
       </DesktopNotifyProvider>
     </BrowserRouter>
   );

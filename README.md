@@ -1,73 +1,90 @@
-# Welcome to your Lovable project
+# CoffePlanner
 
-## Project info
+Planejamento semanal, OKRs e acompanhamento de equipes em um só lugar.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+Cada pessoa organiza a própria agenda de atividades; gestores acompanham a
+equipe com indicadores, ranking e alertas. Funciona no navegador e pode ser
+instalado como app (PWA) no computador e no celular.
 
-## How can I edit this code?
+## Recursos
 
-There are several ways of editing your application.
+- **Calendário** mensal e semanal, com feriados nacionais e semanas numeradas (ISO)
+- **Tarefas recorrentes** e replicação para a semana ou para o próximo mês
+- **OKRs** com prazo e resultados-chave
+- **Dashboard executivo** da equipe: indicadores, evolução, ranking e alertas
+- **Insight rápido** (Alt + Shift + I): anotações com tags e modelos
+- **Notificações**: briefing do dia, lembretes antes dos compromissos e pedidos
+  de compartilhamento, com histórico e preferências
+- **Compartilhamento** de agenda entre colegas, com aprovação
+- **Integração com o Outlook** (Microsoft Graph): compromissos viram atividades
+- **Sequência e conquistas** para incentivar a constância
+- **Administração**: aprovação de cadastros, papéis, gestores, último login e
+  exclusão de contas
 
-**Use Lovable**
+## Tecnologias
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+| Camada | Stack |
+| --- | --- |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Recharts |
+| Backend | Funções serverless na Vercel (`api/`) |
+| Banco e autenticação | Supabase (Postgres + Auth + RLS) |
+| E-mail | Resend |
 
-Changes made via Lovable will be committed automatically to this repo.
+## Rodando localmente
 
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+Requisitos: Node.js 20+.
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+npm install
+npm run dev        # http://localhost:8080
 ```
 
-**Edit a file directly in GitHub**
+> **Atenção:** sem um `.env`, o app local usa o **Supabase de produção**.
+> Para desenvolver sem mexer em dados reais, crie um projeto Supabase de teste
+> e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (veja `.env.example`).
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+As funções de `api/` (exclusão de contas, último login, Outlook, e-mails) só
+rodam na Vercel. Para testá-las localmente use `npx vercel dev`.
 
-**Use GitHub Codespaces**
+## Scripts
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | Servidor de desenvolvimento |
+| `npm run build` | Build de produção em `dist/` |
+| `npm run typecheck` | Checagem de tipos (TypeScript) |
+| `npm run lint` | ESLint |
+| `npm test` | Testes (Vitest) |
 
-## What technologies are used for this project?
+## Variáveis de ambiente
 
-This project is built with:
+Veja [`.env.example`](.env.example). Na Vercel, configure em
+*Settings → Environment Variables*:
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+| Variável | Onde | Para quê |
+| --- | --- | --- |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | servidor | Funções de admin (secretas) |
+| `RESEND_API_KEY`, `APP_FROM_EMAIL`, `APP_LOGIN_URL` | servidor | E-mail de aprovação |
+| `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID`, `MS_REDIRECT_URI` | servidor | Outlook (ver [OUTLOOK_SETUP.md](OUTLOOK_SETUP.md)) |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | frontend | Opcional: outro projeto Supabase |
 
-## How can I deploy this project?
+## Estrutura
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+```
+api/              funções serverless (Vercel)
+  _lib/           autenticação, cliente admin do Supabase, proteção SSRF
+public/           manifest, service worker, ícones
+src/
+  components/     componentes de tela
+  contexts/       provedores React (avisos)
+  hooks/          hooks (sessão, lembretes, tema)
+  lib/            regras e acesso a dados (Supabase, feriados, notificações)
+  pages/          páginas (rotas)
+supabase/
+  migrations/     migrações SQL
+```
 
-## Can I connect a custom domain to my Lovable project?
+## Deploy
 
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+Cada push na branch `main` publica automaticamente na Vercel.
+O GitHub Actions roda checagem de tipos, testes e build em cada push e pull request.

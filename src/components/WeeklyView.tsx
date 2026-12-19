@@ -1,4 +1,5 @@
 import { WeekCard } from "./WeekCard";
+import { getISOWeek } from "@/lib/dates";
 import { ReplicateTaskDialog } from "./ReplicateTaskDialog";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { supabase } from "@/lib/supabase";
@@ -26,16 +27,6 @@ function formatDateBR(dateString: string) {
   return `${day}/${month}/${year}`;
 }
 
-/** Número da semana no ano (ISO 8601, 1–53). */
-function getISOWeek(date: Date): number {
-  const d = new Date(
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-  );
-  const dayNum = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-}
 
 interface Props {
   calendarData: Record<string, CalendarTask[]>;
