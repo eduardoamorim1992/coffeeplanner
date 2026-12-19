@@ -221,7 +221,7 @@ function Brand() {
         height={36}
         className="h-9 w-9 rounded-lg object-contain ring-1 ring-white/10"
       />
-      <span className="text-base font-semibold tracking-tight text-white">Coffe Planner</span>
+      <span className="whitespace-nowrap text-base font-semibold tracking-tight text-white">Coffe Planner</span>
     </Link>
   );
 }
@@ -245,9 +245,9 @@ function SectionHeading({
 }
 
 const primaryBtn =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950";
+  "inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950";
 const secondaryBtn =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/[0.03] px-5 text-sm font-semibold text-white transition hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40";
+  "inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/15 bg-white/[0.03] px-5 text-sm font-semibold text-white transition hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40";
 
 /** Ilustração do produto feita em HTML (calendário + indicadores). */
 function ProductPreview() {
@@ -373,14 +373,14 @@ export default function Landing() {
       <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[hsl(220,20%,7%)]/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
           <Brand />
-          <nav className="hidden items-center gap-8 md:flex" aria-label="Seções">
+          <nav className="hidden items-center gap-8 lg:flex" aria-label="Seções">
             {NAV.map((n) => (
               <a key={n.href} href={n.href} className="text-sm text-zinc-400 transition hover:text-white">
                 {n.label}
               </a>
             ))}
           </nav>
-          <div className="hidden items-center gap-3 md:flex">
+          <div className="hidden items-center gap-3 lg:flex">
             {enterLink}
             <Link to={CONTACT_HREF} className={primaryBtn + " h-9 px-4"}>
               Pedir demonstração
@@ -388,7 +388,7 @@ export default function Landing() {
           </div>
           <button
             type="button"
-            className="rounded-md p-2 text-zinc-300 md:hidden"
+            className="rounded-md p-2 text-zinc-300 lg:hidden"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? "Fechar menu" : "Abrir menu"}
             aria-expanded={menuOpen}
@@ -397,7 +397,7 @@ export default function Landing() {
           </button>
         </div>
         {menuOpen ? (
-          <div className="border-t border-white/[0.06] px-5 pb-5 pt-2 md:hidden">
+          <div className="border-t border-white/[0.06] px-5 pb-5 pt-2 lg:hidden">
             {NAV.map((n) => (
               <a
                 key={n.href}
