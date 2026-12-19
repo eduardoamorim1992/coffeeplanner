@@ -28,17 +28,21 @@ export function AlertsPanel({ globalCalendarData }: Props) {
   );
 
   return (
-    <div className="bg-zinc-900 border border-red-500 rounded-xl p-6 shadow-lg">
-      <h3 className="text-red-400 font-semibold mb-4">
-        🚨 Alertas Inteligentes
+    <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
+      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+        <span className={`h-2 w-2 rounded-full ${alerts.length > 0 ? "bg-red-500" : "bg-emerald-500"}`} aria-hidden />
+        Alertas
+        {alerts.length > 0 ? (
+          <span className="rounded bg-red-500/15 px-1.5 text-[11px] font-medium text-red-600 dark:text-red-400">{alerts.length}</span>
+        ) : null}
       </h3>
 
       {alerts.length === 0 ? (
-        <p className="text-green-400 text-sm">
+        <p className="text-sm text-muted-foreground">
           Nenhum alerta no momento.
         </p>
       ) : (
-        <div className="space-y-2 text-sm text-zinc-300">
+        <div className="space-y-2 text-sm text-foreground/90">
           {alerts.slice(0, 5).map((alert, i) => (
             <div key={i}>• {alert}</div>
           ))}

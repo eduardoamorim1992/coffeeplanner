@@ -1,20 +1,23 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import {
+  CalendarCheck,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  ChevronDown,
-  Settings,
-  User,
-  KeyRound,
-  CalendarCheck,
+  Search,
   Share2,
+  Users,
+  X,
+  type LucideIcon,
 } from "lucide-react";
+import { MANAGER_ROLES, initials, roleLabel, setDirectory } from "@/lib/teamDirectory";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
 import type { User as AuthUser } from "@supabase/supabase-js";
 import type { UserRow } from "@/types/db";
@@ -45,51 +48,6 @@ function sortUsersByHierarchy<T extends { nome?: string; role?: string }>(
   });
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Administradores",
-  diretor: "Diretores",
-  gerente: "Gerentes",
-  supervisor: "Supervisores",
-  coordenador: "Coordenadores",
-  analista: "Analistas",
-  assistente: "Assistentes",
-  outros: "Outros",
-};
-
-function groupUsersByRole<T extends { nome?: string; role?: string }>(
-  list: T[]
-): { roleKey: string; label: string; items: T[] }[] {
-  const sorted = sortUsersByHierarchy(list);
-  const map = new Map<string, T[]>();
-
-  for (const u of sorted) {
-    const raw = String(u.role || "").toLowerCase().trim();
-    const key = ROLE_HIERARCHY.includes(raw) ? raw : "outros";
-    if (!map.has(key)) map.set(key, []);
-    map.get(key)!.push(u);
-  }
-
-  const out: { roleKey: string; label: string; items: T[] }[] = [];
-  for (const role of ROLE_HIERARCHY) {
-    const items = map.get(role);
-    if (items?.length)
-      out.push({
-        roleKey: role,
-        label: ROLE_LABELS[role] || role,
-        items,
-      });
-  }
-  const outrosItems = map.get("outros");
-  if (outrosItems?.length) {
-    out.push({
-      roleKey: "outros",
-      label: ROLE_LABELS.outros,
-      items: outrosItems,
-    });
-  }
-  return out;
-}
-
 // 🔥 HOOK AUTH
 function useAuthUser() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -118,28 +76,68 @@ export default function AppSidebar() {
   const { user } = useAuthUser();
 
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("sidebar:collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [users, setUsers] = useState<UserRow[]>([]);
   const [pendingTotals, setPendingTotals] = useState<Record<string, number>>({});
   const [me, setMe] = useState<UserRow | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [pendingShareCount, setPendingShareCount] = useState(0);
+  const [filter, setFilter] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
 
-  const userGroups = useMemo(() => groupUsersByRole(users), [users]);
+  const myRole = String(me?.role || "").toLowerCase().trim();
+  const isAdmin = myRole === "admin";
+  const isManager = MANAGER_ROLES.includes(myRole);
+
+  const teammates = useMemo(
+    () => sortUsersByHierarchy(users.filter((u) => u.id !== me?.id)),
+    [users, me?.id]
+  );
+  const visibleTeammates = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return q ? teammates.filter((u) => u.nome.toLowerCase().includes(q)) : teammates;
+  }, [teammates, filter]);
 
   useEffect(() => {
-    setOpenGroups((prev) => {
-      const next = { ...prev };
-      userGroups.forEach((g) => {
-        if (next[g.roleKey] === undefined) next[g.roleKey] = false;
-      });
-      Object.keys(next).forEach((k) => {
-        if (!userGroups.some((g) => g.roleKey === k)) delete next[k];
-      });
-      return next;
+    try {
+      localStorage.setItem("sidebar:collapsed", collapsed ? "1" : "0");
+    } catch {
+      /* ignora */
+    }
+  }, [collapsed]);
+
+  // Publica a lista para a busca rápida (Ctrl+K).
+  useEffect(() => {
+    setDirectory({
+      me: me ? { id: me.id, nome: me.nome, role: me.role } : null,
+      people: users.map((u) => ({ id: u.id, nome: u.nome, role: u.role })),
+      isAdmin,
+      isManager,
     });
-  }, [userGroups]);
+  }, [users, me, isAdmin, isManager]);
+
+  // Fecha o menu do perfil ao clicar fora.
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!profileRef.current?.contains(e.target as Node)) setProfileOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [profileOpen]);
+
+  // Fecha o menu do celular ao trocar de página.
+  useEffect(() => {
+    setIsMobileOpen(false);
+    setProfileOpen(false);
+  }, [location.pathname]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -171,62 +169,39 @@ export default function AppSidebar() {
       .eq("status", "pending");
     setPendingShareCount(!pendingErr ? (pendingIn ?? 0) : 0);
 
-    // 🔥 ADMIN → TODOS (inclui created_at e ultimo_pagamento para monitorar pagamentos)
     if (role === "admin") {
+      // Admin → todos (inclui datas para o controle de pagamento)
       const { data } = await supabase
         .from("users")
         .select("id, nome, role, created_at, ultimo_pagamento")
         .order("nome");
-
       setUsers(data || []);
-    }
-
-    // 🔥 GESTOR → EQUIPE
-    else if (
-      role === "diretor" ||
-      role === "coordenador" ||
-      role === "supervisor" ||
-      role === "gerente"
-    ) {
+    } else if (MANAGER_ROLES.includes(role)) {
+      // Gestor → equipe + quem autorizou
       const { data: relations } = await supabase
         .from("user_managers")
         .select("user_id")
         .eq("manager_id", meData.id);
 
       const ids = [
-        ...new Set([
-          meData.id,
-          ...(relations?.map((r) => r.user_id) || []),
-          ...sharedIds,
-        ]),
+        ...new Set([meData.id, ...(relations?.map((r) => r.user_id) || []), ...sharedIds]),
       ];
 
-      const { data } = await supabase
-        .from("users")
-        .select("id, nome, role")
-        .in("id", ids)
-        .order("nome");
-
+      const { data } = await supabase.from("users").select("id, nome, role").in("id", ids).order("nome");
       setUsers(data || []);
-    }
-
-    // 🔥 USUÁRIO NORMAL (+ quem autorizou ver atividades)
-    else {
+    } else {
+      // Demais → só a própria conta + quem autorizou ver atividades
       const ids = [...new Set([meData.id, ...sharedIds])];
       if (ids.length <= 1) {
         setUsers([meData]);
       } else {
-        const { data } = await supabase
-          .from("users")
-          .select("id, nome, role")
-          .in("id", ids)
-          .order("nome");
+        const { data } = await supabase.from("users").select("id, nome, role").in("id", ids).order("nome");
         setUsers(data ?? [meData]);
       }
     }
   }
 
-  // 🔥 CONTADOR
+  // Pendências por pessoa (número ao lado do nome)
   async function calculateTotals() {
     // Aba em segundo plano: não consulta (economiza banco com muitos usuários).
     if (typeof document !== "undefined" && document.hidden) return;
@@ -253,8 +228,7 @@ export default function AppSidebar() {
     if (users.length > 0) {
       calculateTotals();
 
-      // Antes: a cada 5 s, uma consulta por usuário. Agora: a cada 60 s e
-      // logo que a aba volta a ficar visível.
+      // A cada 60 s e logo que a aba volta a ficar visível.
       const interval = setInterval(() => {
         calculateTotals();
       }, 60_000);
@@ -270,34 +244,69 @@ export default function AppSidebar() {
     }
   }, [users, location.pathname]);
 
-  function collapsedItemClasses(isActive: boolean) {
-    return collapsed
-      ? `relative flex h-11 w-full shrink-0 items-center justify-center rounded-xl transition active:scale-[0.97] ${
+  const go = (path: string) => {
+    navigate(path);
+    setIsMobileOpen(false);
+  };
+
+  const myAgendaPath = me ? `/user/${me.id}` : "";
+
+  function NavItem({
+    icon: Icon,
+    label,
+    path,
+    onClick,
+    badge,
+    active,
+  }: {
+    icon: LucideIcon;
+    label: string;
+    path?: string;
+    onClick?: () => void;
+    badge?: number;
+    active?: boolean;
+  }) {
+    const isActive = active ?? (path ? location.pathname === path : false);
+    return (
+      <button
+        type="button"
+        onClick={onClick ?? (() => path && go(path))}
+        title={collapsed ? label : undefined}
+        aria-current={isActive ? "page" : undefined}
+        className={`relative flex w-full items-center rounded-md text-[13px] transition-colors ${
+          collapsed ? "h-9 justify-center" : "h-8 gap-2.5 px-2.5"
+        } ${
           isActive
-            ? "bg-primary/12 text-primary ring-1 ring-inset ring-primary/40 dark:bg-primary/25 dark:text-primary-foreground dark:ring-primary/55"
-            : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
-        }`
-      : "";
+            ? "bg-sidebar-accent font-medium text-sidebar-foreground"
+            : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+        }`}
+      >
+        {isActive && !collapsed ? (
+          <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary" aria-hidden />
+        ) : null}
+        <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-primary" : ""}`} aria-hidden />
+        {!collapsed ? <span className="truncate">{label}</span> : null}
+        {badge && badge > 0 ? (
+          collapsed ? (
+            <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-primary" aria-label={`${badge} pendentes`} />
+          ) : (
+            <span className="ml-auto rounded bg-primary/15 px-1.5 text-[11px] font-medium tabular-nums text-primary">
+              {badge > 99 ? "99+" : badge}
+            </span>
+          )
+        ) : null}
+      </button>
+    );
   }
 
-  function footerBtnClasses(kind: "default" | "amber" = "default") {
-    const layout = collapsed
-      ? "flex h-11 w-full shrink-0 items-center justify-center rounded-xl px-0"
-      : "flex min-h-[44px] w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm";
-    if (kind === "amber") {
-      return `${layout} border border-amber-300/80 text-amber-800 transition hover:bg-amber-100/80 hover:text-amber-950 active:scale-[0.98] dark:border-amber-500/30 dark:text-amber-400/90 dark:hover:bg-amber-500/10 dark:hover:text-amber-300`;
-    }
-    return `${layout} text-muted-foreground transition hover:bg-sidebar-accent hover:text-sidebar-foreground active:bg-sidebar-accent/80`;
-  }
-
-  function expandedItemClasses(isActive: boolean) {
-    return !collapsed
-      ? `flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm active:bg-sidebar-accent/80 ${
-          isActive
-            ? "bg-primary text-primary-foreground"
-            : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
-        }`
-      : "";
+  function SectionLabel({ children, extra }: { children: string; extra?: React.ReactNode }) {
+    if (collapsed) return <div className="mx-auto my-2 h-px w-6 bg-sidebar-border" aria-hidden />;
+    return (
+      <div className="flex items-center justify-between px-2.5 pb-1 pt-4 text-[11px] font-medium text-muted-foreground/80">
+        <span>{children}</span>
+        {extra}
+      </div>
+    );
   }
 
   return (
@@ -306,319 +315,196 @@ export default function AppSidebar() {
         type="button"
         aria-label="Abrir menu"
         onClick={() => setIsMobileOpen(true)}
-        className="md:hidden fixed z-50 touch-target rounded-xl border border-border bg-card text-foreground shadow-md backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/95 dark:shadow-lg"
+        className="fixed z-50 flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-foreground md:hidden"
         style={{
-          top: "max(0.5rem, env(safe-area-inset-top, 0px))",
-          left: "max(0.5rem, env(safe-area-inset-left, 0px))",
+          top: "max(0.6rem, calc(env(safe-area-inset-top, 0px) + 0.6rem))",
+          left: "max(0.6rem, env(safe-area-inset-left, 0px))",
         }}
       >
-        <Menu size={22} className="text-foreground dark:text-white" />
+        <Menu size={18} />
       </button>
 
       {isMobileOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
-          onClick={() => setIsMobileOpen(false)}
-        />
+        <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={() => setIsMobileOpen(false)} />
       )}
 
       <aside
         className={`
-          ${collapsed ? "w-20" : "w-[min(100vw-3rem,18rem)] sm:w-64"}
-          fixed md:relative
-          h-full max-h-[100dvh] min-h-0
-          bg-sidebar
-          border-r border-sidebar-border
-          text-sidebar-foreground
-          transition-all duration-300 ease-out
-          flex flex-col
-          z-50 md:z-auto
+          ${collapsed ? "md:w-[60px]" : "md:w-60"} w-[min(100vw-3rem,17rem)]
+          fixed md:relative z-50 md:z-auto
+          flex h-full max-h-[100dvh] min-h-0 flex-col
+          border-r border-sidebar-border bg-sidebar text-sidebar-foreground
           shadow-2xl md:shadow-none
-          ${
-            isMobileOpen
-              ? "translate-x-0"
-              : "-translate-x-full md:translate-x-0"
-          }
+          transition-[width,transform] duration-200 ease-out
+          ${isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}
         `}
       >
-        <div
-          className={`flex shrink-0 items-center border-b border-sidebar-border p-3 md:p-4 ${
-            collapsed ? "justify-center" : "justify-between"
-          }`}
-        >
-          {!collapsed && (
-            <span className="text-lg font-bold text-sidebar-foreground">Usuários</span>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setCollapsed(!collapsed)}
-            className="hidden touch-target rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground md:flex md:items-center md:justify-center"
-            aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
-          >
-            {collapsed ? <ChevronRight size={20} /> : <ChevronLeft size={20} />}
-          </button>
-
+        {/* Marca */}
+        <div className={`flex h-14 shrink-0 items-center border-b border-sidebar-border ${collapsed ? "justify-center px-2" : "gap-2.5 px-3"}`}>
+          <img src="/coffee.svg" alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-md ring-1 ring-sidebar-border" />
+          {!collapsed ? (
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="truncate text-sm font-semibold text-sidebar-foreground">Coffe Planner</div>
+              <div className="truncate text-[11px] text-muted-foreground">Gestão de rotina</div>
+            </div>
+          ) : null}
           <button
             type="button"
             onClick={() => setIsMobileOpen(false)}
-            className="rounded-lg p-1 text-sidebar-foreground hover:bg-sidebar-accent md:hidden"
+            className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent md:hidden"
             aria-label="Fechar menu"
           >
-            <X size={22} />
+            <X size={18} />
           </button>
         </div>
 
-        <div
-          className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden overscroll-y-contain p-2 pb-2 [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:hsl(var(--sidebar-border))_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-sidebar-border/80"
+        <nav
+          aria-label="Menu principal"
+          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2 pb-3 [scrollbar-width:thin]"
         >
-          {/* DASHBOARD */}
-            {(me?.role === "admin" ||
-              ["diretor", "coordenador", "supervisor", "gerente"].includes(
-                String(me?.role || "").toLowerCase().trim()
-              )) && (
-            <button
-              type="button"
-              onClick={() => {
-                navigate("/dashboard");
-                setIsMobileOpen(false);
-              }}
-              title={collapsed ? "Dashboard" : undefined}
-              className={`shrink-0 ${
-                collapsed
-                  ? collapsedItemClasses(location.pathname === "/dashboard")
-                  : expandedItemClasses(location.pathname === "/dashboard")
-              }`}
-            >
-              <LayoutDashboard size={collapsed ? 20 : 18} strokeWidth={collapsed ? 2 : 1.75} />
-              {!collapsed && "Dashboard"}
-            </button>
-          )}
+          <SectionLabel>Principal</SectionLabel>
+          <div className="space-y-0.5">
+            {me ? <NavItem icon={CalendarDays} label="Minha agenda" path={myAgendaPath} /> : null}
+            {isAdmin || isManager ? <NavItem icon={LayoutDashboard} label="Dashboard" path="/dashboard" /> : null}
+            <NavItem icon={Share2} label="Compartilhamentos" path="/compartilhamentos" badge={pendingShareCount} />
+          </div>
 
-          {/* USUÁRIOS — lista simples quando colapsado; agrupado quando expandido */}
-          {collapsed
-            ? sortUsersByHierarchy(users).map((u) => {
-                const pending = pendingTotals[u.id] || 0;
-                const isActive = location.pathname === `/user/${u.id}`;
-                const pendingLabel = pending > 99 ? "99+" : String(pending);
-                return (
-                  <button
-                    type="button"
-                    key={u.id}
-                    onClick={() => {
-                      navigate(`/user/${u.id}`);
-                      setIsMobileOpen(false);
-                    }}
-                    title={u.nome}
-                    className={collapsedItemClasses(isActive)}
-                  >
-                    <User size={collapsed ? 20 : 18} strokeWidth={collapsed ? 2 : 1.75} className="shrink-0" />
-                    {pending > 0 ? (
-                      <span
-                        title={`${pending} tarefa${pending === 1 ? "" : "s"} pendente${pending === 1 ? "" : "s"}`}
-                        className={`absolute -right-0.5 -top-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full border-2 border-sidebar px-0.5 text-[9px] font-bold tabular-nums leading-none ${
-                          isActive
-                            ? "border-primary/50 bg-primary text-primary-foreground"
-                            : "bg-muted text-foreground dark:border-zinc-800 dark:bg-zinc-600 dark:text-white"
-                        }`}
-                      >
-                        {pendingLabel}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })
-            : userGroups.map((group) => {
-                const isOpen = openGroups[group.roleKey] === true;
-                const groupPending = group.items.reduce(
-                  (sum, u) => sum + (pendingTotals[u.id] || 0),
-                  0
-                );
-
-                return (
-                  <div
-                    key={group.roleKey}
-                    className="rounded-lg border border-sidebar-border/90 bg-sidebar-accent/35 dark:border-zinc-800/80 dark:bg-zinc-900/30"
-                  >
+          {teammates.length > 0 ? (
+            <>
+              <SectionLabel
+                extra={<span className="tabular-nums">{teammates.length}</span>}
+              >
+                {isAdmin ? "Pessoas" : "Equipe"}
+              </SectionLabel>
+              {!collapsed && teammates.length > 8 ? (
+                <div className="relative mb-1.5">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <input
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    placeholder="Filtrar pessoas"
+                    aria-label="Filtrar pessoas"
+                    className="h-8 w-full rounded-md border border-sidebar-border bg-transparent pl-7 pr-2 text-[13px] outline-none placeholder:text-muted-foreground focus:border-primary/60"
+                  />
+                </div>
+              ) : null}
+              <div className="space-y-0.5">
+                {visibleTeammates.map((u) => {
+                  const pending = pendingTotals[u.id] || 0;
+                  const isActive = location.pathname === `/user/${u.id}`;
+                  return (
                     <button
                       type="button"
-                      onClick={() =>
-                        setOpenGroups((p) => ({
-                          ...p,
-                          [group.roleKey]: !isOpen,
-                        }))
-                      }
-                      className="flex min-h-[40px] w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-sidebar-accent/80 dark:text-zinc-400 dark:hover:bg-zinc-800/60"
+                      key={u.id}
+                      onClick={() => go(`/user/${u.id}`)}
+                      title={collapsed ? `${u.nome} · ${roleLabel(u.role)}` : roleLabel(u.role)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`relative flex w-full items-center rounded-md text-[13px] transition-colors ${
+                        collapsed ? "h-9 justify-center" : "h-8 gap-2.5 px-2"
+                      } ${
+                        isActive
+                          ? "bg-sidebar-accent font-medium text-sidebar-foreground"
+                          : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                      }`}
                     >
-                      <span className="truncate pr-1">{group.label}</span>
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        {groupPending > 0 && (
-                          <span
-                            title={`${groupPending} tarefa${groupPending === 1 ? "" : "s"} pendente${groupPending === 1 ? "" : "s"} no grupo`}
-                            aria-label={`${groupPending} tarefas pendentes`}
-                            className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground dark:bg-zinc-700 dark:text-zinc-200"
-                          >
-                            {groupPending}
-                          </span>
-                        )}
-                        <ChevronDown
-                          size={16}
-                          className={`text-muted-foreground transition-transform dark:text-zinc-500 ${
-                            isOpen ? "rotate-0" : "-rotate-90"
-                          }`}
-                        />
+                      {isActive && !collapsed ? (
+                        <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary" aria-hidden />
+                      ) : null}
+                      <span
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold ${
+                          isActive ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {initials(u.nome)}
                       </span>
+                      {!collapsed ? <span className="truncate">{u.nome}</span> : null}
+                      {pending > 0 ? (
+                        collapsed ? (
+                          <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-muted-foreground" aria-hidden />
+                        ) : (
+                          <span
+                            className="ml-auto text-[11px] tabular-nums text-muted-foreground"
+                            title={`${pending} tarefa${pending === 1 ? "" : "s"} pendente${pending === 1 ? "" : "s"}`}
+                          >
+                            {pending > 99 ? "99+" : pending}
+                          </span>
+                        )
+                      ) : null}
                     </button>
-
-                    {isOpen && (
-                      <div className="px-1 pb-1.5 space-y-0.5">
-                        {group.items.map((u) => {
-                          const pending = pendingTotals[u.id] || 0;
-                          const isActive =
-                            location.pathname === `/user/${u.id}`;
-
-                          return (
-                            <button
-                              type="button"
-                              key={u.id}
-                              onClick={() => {
-                                navigate(`/user/${u.id}`);
-                                setIsMobileOpen(false);
-                              }}
-                              className={`flex min-h-[44px] w-full items-center justify-between rounded-lg px-2 py-2 text-sm active:bg-sidebar-accent/80 ${
-                                isActive
-                                  ? "bg-primary text-primary-foreground"
-                                  : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <User size={18} className="shrink-0" />
-                                <div className="min-w-0 text-left">
-                                  <div className="truncate">{u.nome}</div>
-                                  <div
-                                    className={`truncate text-xs capitalize ${
-                                      isActive
-                                        ? "text-primary-foreground/90 dark:text-red-100/80"
-                                        : "text-muted-foreground dark:text-zinc-500"
-                                    }`}
-                                  >
-                                    {u.role}
-                                  </div>
-                                </div>
-                              </div>
-
-                              {pending > 0 && (
-                                <span
-                                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${
-                                    isActive
-                                      ? "bg-primary-foreground/20 text-primary-foreground dark:bg-red-500/90 dark:text-white"
-                                      : "bg-muted text-muted-foreground dark:bg-zinc-700 dark:text-white"
-                                  }`}
-                                >
-                                  {pending}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-        </div>
-
-        {/* 🔥 FOOTER COM CONFIGURAÇÕES */}
-        <div className="shrink-0 space-y-2 border-t border-sidebar-border bg-sidebar p-2 pb-safe md:pb-2">
-          {me?.role === "admin" && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  navigate("/admin/users");
-                  setIsMobileOpen(false);
-                }}
-                title={collapsed ? "Gerenciar Usuários" : undefined}
-                className={footerBtnClasses("default")}
-              >
-                <Settings size={collapsed ? 20 : 18} />
-                {!collapsed && "Gerenciar Usuários"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPaymentModal(true);
-                  setIsMobileOpen(false);
-                }}
-                title={
-                  collapsed
-                    ? "Datas de cadastro"
-                    : "Ver datas de cadastro — monitorar pagamento a cada 30 dias"
-                }
-                className={footerBtnClasses("amber")}
-              >
-                <CalendarCheck size={collapsed ? 20 : 18} />
-                {!collapsed && "Datas de cadastro"}
-              </button>
+                  );
+                })}
+                {!collapsed && visibleTeammates.length === 0 ? (
+                  <p className="px-2.5 py-2 text-xs text-muted-foreground">Ninguém encontrado.</p>
+                ) : null}
+              </div>
             </>
-          )}
+          ) : null}
 
-          <button
-            type="button"
-            onClick={() => {
-              navigate("/compartilhamentos");
-              setIsMobileOpen(false);
-            }}
-            title={
-              collapsed
-                ? "Compartilhar atividades"
-                : "Pedir acesso às atividades de um colega"
-            }
-            className={`${footerBtnClasses("default")} relative`}
-          >
-            <Share2 size={collapsed ? 20 : 18} />
-            {!collapsed && "Compartilhamentos"}
-            {pendingShareCount > 0 ? (
-              <span
-                className={`absolute flex h-[17px] min-w-[17px] items-center justify-center rounded-full border-2 border-sidebar bg-amber-600 px-0.5 text-[9px] font-bold text-white ${
-                  collapsed ? "-right-0.5 -top-0.5" : "right-0.5 top-0.5"
-                }`}
+          {isAdmin ? (
+            <>
+              <SectionLabel>Administração</SectionLabel>
+              <div className="space-y-0.5">
+                <NavItem icon={Users} label="Usuários e contatos" path="/admin/users" />
+                <NavItem icon={CalendarCheck} label="Datas de cadastro" onClick={() => setShowPaymentModal(true)} active={false} />
+              </div>
+            </>
+          ) : null}
+        </nav>
+
+        {/* Perfil */}
+        <div ref={profileRef} className="relative shrink-0 border-t border-sidebar-border p-2 pb-safe md:pb-2">
+          {profileOpen ? (
+            <div className={`absolute bottom-full z-50 mb-1 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-xl ${collapsed ? "left-2 w-56" : "inset-x-2"}`}>
+              <div className="border-b border-border px-2.5 py-2">
+                <div className="truncate text-sm font-medium">{me?.nome}</div>
+                <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
+              </div>
+              <button type="button" onClick={() => go("/alterar-senha")} className="mt-1 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] hover:bg-muted">
+                <KeyRound className="h-4 w-4 text-muted-foreground" aria-hidden /> Alterar senha
+              </button>
+              <button
+                type="button"
+                onClick={() => setCollapsed((c) => !c)}
+                className="hidden w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] hover:bg-muted md:flex"
               >
-                {pendingShareCount > 99 ? "99+" : pendingShareCount}
-              </span>
+                {collapsed ? (
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+                ) : (
+                  <ChevronLeft className="h-4 w-4 text-muted-foreground" aria-hidden />
+                )}
+                {collapsed ? "Expandir menu" : "Recolher menu"}
+              </button>
+              <button type="button" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] text-red-600 hover:bg-muted dark:text-red-400">
+                <LogOut className="h-4 w-4" aria-hidden /> Sair
+              </button>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setProfileOpen((v) => !v)}
+            aria-expanded={profileOpen}
+            aria-haspopup="menu"
+            title={collapsed ? me?.nome : undefined}
+            className={`flex w-full items-center rounded-md p-1.5 text-left transition-colors hover:bg-sidebar-accent/60 ${collapsed ? "justify-center" : "gap-2.5"}`}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+              {me ? initials(me.nome) : "…"}
+            </span>
+            {!collapsed ? (
+              <>
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block truncate text-[13px] font-medium text-sidebar-foreground">{me?.nome ?? "Carregando…"}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{roleLabel(me?.role)}</span>
+                </span>
+                <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              </>
             ) : null}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              navigate("/alterar-senha");
-              setIsMobileOpen(false);
-            }}
-            title={collapsed ? "Alterar senha" : undefined}
-            className={footerBtnClasses("default")}
-          >
-            <KeyRound size={collapsed ? 20 : 18} />
-            {!collapsed && "Alterar senha"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setIsMobileOpen(false);
-              handleLogout();
-            }}
-            title={collapsed ? "Sair" : undefined}
-            className={footerBtnClasses("default")}
-          >
-            <LogOut size={collapsed ? 20 : 18} />
-            {!collapsed && "Sair"}
           </button>
         </div>
       </aside>
 
       {/* Modal Datas de cadastro — apenas admin */}
-      {showPaymentModal && me?.role === "admin" && (
+      {showPaymentModal && isAdmin && (
         <PaymentDatesModal
           users={users}
           onClose={() => setShowPaymentModal(false)}

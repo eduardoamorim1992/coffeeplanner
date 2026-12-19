@@ -57,39 +57,41 @@ export function CalendarView({
   return (
     <div className="space-y-2 transition-all duration-300 sm:space-y-3 md:space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <div className="flex w-full gap-1 rounded-xl border border-border bg-card/90 p-1 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_26px_-16px_rgba(0,0,0,0.35)] dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_30px_-18px_rgba(0,0,0,0.8)] sm:w-auto sm:gap-1.5 sm:rounded-2xl sm:p-1.5">
-          <button
-            type="button"
-            onClick={() => setCalendarMode("month")}
-            className={`flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-200 sm:min-h-[44px] sm:flex-none sm:rounded-xl sm:px-5 sm:py-2 sm:text-sm ${
-              calendarMode === "month"
-                ? "border-transparent text-primary-foreground bg-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-12px_18px_rgba(0,0,0,0.3),0_0_22px_1px_hsl(var(--primary)_/_0.6),0_6px_18px_-6px_rgba(0,0,0,0.5)]"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground dark:text-zinc-300 dark:hover:bg-zinc-800/70 dark:hover:text-white"
-            }`}
-          >
-            <CalendarDays className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden />
-            Mensal
-          </button>
-          <button
-            type="button"
-            onClick={() => setCalendarMode("week")}
-            className={`flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-200 sm:min-h-[44px] sm:flex-none sm:rounded-xl sm:px-5 sm:py-2 sm:text-sm ${
-              calendarMode === "week"
-                ? "border-transparent text-primary-foreground bg-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-12px_18px_rgba(0,0,0,0.3),0_0_22px_1px_hsl(var(--primary)_/_0.6),0_6px_18px_-6px_rgba(0,0,0,0.5)]"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground dark:text-zinc-300 dark:hover:bg-zinc-800/70 dark:hover:text-white"
-            }`}
-          >
-            <CalendarRange className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden />
-            Semana
-          </button>
+        <div
+          role="tablist"
+          aria-label="Visualização do calendário"
+          className="inline-flex w-full rounded-md border border-border bg-muted/40 p-0.5 sm:w-auto"
+        >
+          {(
+            [
+              ["month", "Mês", CalendarDays],
+              ["week", "Semana", CalendarRange],
+            ] as const
+          ).map(([mode, label, Icon]) => (
+            <button
+              key={mode}
+              type="button"
+              role="tab"
+              aria-selected={calendarMode === mode}
+              onClick={() => setCalendarMode(mode)}
+              className={`flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-3 text-[13px] font-medium transition-colors sm:flex-none ${
+                calendarMode === mode
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {label}
+            </button>
+          ))}
         </div>
 
-        <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end sm:gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:flex-1 sm:[&>*]:flex-none">
           {canReplicate && (
             <ActionButton
               onClick={() => onReplicateMonth(viewYear, viewMonth)}
               disabled={loadingReplicate}
-              variant="primary"
+              variant="secondary"
               className="w-full sm:w-auto"
               icon={
                 loadingReplicate ? (
@@ -104,7 +106,7 @@ export function CalendarView({
               ) : (
                 <>
                   <span className="sm:hidden">Próximo mês</span>
-                  <span className="hidden sm:inline">Replicar p/ próximo mês</span>
+                  <span className="hidden sm:inline">Replicar para o próximo mês</span>
                 </>
               )}
             </ActionButton>

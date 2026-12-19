@@ -3,6 +3,7 @@ import { getISOWeek } from "@/lib/dates";
 import { capitalizeFirst } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import { getHolidayName } from "@/lib/holidays";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 function formatDateLocal(date: Date) {
   return `${date.getFullYear()}-${String(
@@ -97,7 +98,7 @@ export function MonthlyView({
   const weekLong = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
 
   return (
-    <div className="space-y-2 sm:space-y-4 w-full h-full flex flex-col">
+    <div className="flex h-full w-full flex-col space-y-2 sm:space-y-3">
       {/* HEADER */}
       <div className="flex justify-between items-center gap-2 px-1">
         <button
@@ -108,12 +109,12 @@ export function MonthlyView({
             e.stopPropagation();
             changeMonth(-1);
           }}
-          className="flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-muted text-base transition hover:bg-primary/20 sm:min-h-[44px] sm:min-w-[44px] sm:rounded-xl sm:text-lg"
+          className="flex h-9 w-9 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-8 sm:w-8"
         >
-          ◀
+          <ChevronLeft className="h-4 w-4" aria-hidden />
         </button>
 
-        <h2 className="flex-1 px-1 text-center text-xs font-semibold leading-tight sm:text-sm md:text-lg">
+        <h2 className="flex-1 px-1 text-center text-sm font-semibold leading-tight md:text-base">
           {capitalizeFirst(
             new Date(currentYear, currentMonth).toLocaleString("pt-BR", {
               month: "long",
@@ -130,14 +131,14 @@ export function MonthlyView({
             e.stopPropagation();
             changeMonth(1);
           }}
-          className="flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-muted text-base transition hover:bg-primary/20 sm:min-h-[44px] sm:min-w-[44px] sm:rounded-xl sm:text-lg"
+          className="flex h-9 w-9 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-8 sm:w-8"
         >
-          ▶
+          <ChevronRight className="h-4 w-4" aria-hidden />
         </button>
       </div>
 
       {/* DIAS DA SEMANA */}
-      <div className="grid grid-cols-[1.75rem_repeat(7,minmax(0,1fr))] gap-0.5 sm:gap-1.5 text-center text-[10px] sm:text-xs text-muted-foreground px-0">
+      <div className="grid grid-cols-[1.75rem_repeat(7,minmax(0,1fr))] gap-0.5 sm:gap-1 text-center text-[10px] sm:text-xs text-muted-foreground px-0">
         <div className="font-medium opacity-50" title="Número da semana">#</div>
         {weekLong.map((day, i) => (
           <div key={day} className="truncate font-medium">
@@ -148,7 +149,7 @@ export function MonthlyView({
       </div>
 
       {/* GRID */}
-      <div className="grid flex-1 grid-cols-[1.75rem_repeat(7,minmax(0,1fr))] gap-px overflow-visible px-0 sm:gap-0.5 md:gap-1.5">
+      <div className="grid flex-1 grid-cols-[1.75rem_repeat(7,minmax(0,1fr))] gap-px overflow-visible px-0 sm:gap-0.5 md:gap-1">
 
         {days.map((date, index) => {
 
@@ -207,17 +208,15 @@ export function MonthlyView({
               onMouseEnter={(e) => (tasks.length > 0 || holiday) && showTooltip(date, e.currentTarget.getBoundingClientRect())}
               onMouseLeave={hideTooltip}
               className={`
-                group relative min-h-[2.875rem] cursor-pointer rounded border p-0.5 text-left transition-all active:scale-[0.98] touch-manipulation sm:min-h-[3.5rem] sm:rounded-md sm:p-1 md:min-h-[5rem] md:rounded-lg md:p-1.5
+                group relative min-h-[2.875rem] cursor-pointer rounded-sm border p-0.5 text-left transition-colors touch-manipulation sm:min-h-[3.5rem] sm:rounded sm:p-1 md:min-h-[5rem] md:rounded-md md:p-1.5
 
                 ${status === "done" && "bg-green-500/20 border-green-500"}
                 ${status === "pending" && high > 0 && "bg-red-500/10 border-red-500"}
                 ${status === "mixed" && "bg-yellow-500/10 border-yellow-500"}
-                ${status === "empty" && !isSelected && !holiday && "border-border bg-muted/25 dark:border-zinc-700/80 dark:bg-zinc-900/20"}
+                ${status === "empty" && !isSelected && !holiday && "border-border bg-card hover:bg-muted/50"}
                 ${status === "empty" && !isSelected && holiday && "border-amber-500/50 bg-amber-500/10"}
 
-                ${isSelected ? "ring-2 ring-primary ring-offset-2 ring-offset-background z-10" : ""}
-
-                sm:hover:scale-[1.02]
+                ${isSelected ? "z-10 ring-2 ring-primary" : ""}
               `}
             >
               <div className="flex justify-between items-start gap-0.5">

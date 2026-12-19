@@ -152,9 +152,9 @@ export function ReminderBell() {
         aria-expanded={open}
         aria-haspopup="dialog"
         title="Notificações"
-        className="touch-target relative rounded-lg bg-muted p-1.5 text-foreground transition hover:bg-primary/15 hover:text-primary sm:p-2"
+        className="touch-target relative rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <Icon className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
+        <Icon className="h-[18px] w-[18px]" />
         {unread > 0 ? (
           <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground ring-2 ring-background">
             {unread > 9 ? "9+" : unread}

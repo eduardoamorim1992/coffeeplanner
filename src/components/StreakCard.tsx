@@ -36,7 +36,7 @@ function computeStreak(days: Set<string>): number {
   return s;
 }
 
-export function StreakCard({ userId }: Props) {
+export function StreakCard({ userId, compact = false }: Props & { compact?: boolean }) {
   const [streak, setStreak] = useState(0);
   const [total, setTotal] = useState(0);
   const [loaded, setLoaded] = useState(false);
@@ -72,6 +72,25 @@ export function StreakCard({ userId }: Props) {
   ];
 
   if (!loaded) return null;
+
+  if (compact) {
+    const unlocked = achievements.filter((a) => a.ok).length;
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
+        title={`${unlocked} de ${achievements.length} conquistas`}
+      >
+        <Flame className={`h-3.5 w-3.5 ${streak > 0 ? "text-amber-500" : ""}`} aria-hidden />
+        <span>
+          <span className="font-medium tabular-nums text-foreground">{streak}</span> dia{streak === 1 ? "" : "s"} seguido{streak === 1 ? "" : "s"}
+        </span>
+        <span aria-hidden>·</span>
+        <span>
+          <span className="font-medium tabular-nums text-foreground">{total}</span> concluída{total === 1 ? "" : "s"}
+        </span>
+      </span>
+    );
+  }
 
   return (
     <div className="glass-card flex flex-wrap items-center gap-x-4 gap-y-2 p-3">

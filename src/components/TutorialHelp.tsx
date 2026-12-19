@@ -20,6 +20,7 @@ import {
   RefreshCw,
   CalendarCheck2,
   Lightbulb,
+  HelpCircle,
 } from "lucide-react";
 
 function Section({
@@ -255,24 +256,39 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
 export function TutorialHelpButton({
   className = "",
   collapsedLabel,
+  iconOnly,
 }: {
   className?: string;
   /** Se definido, esconde o texto em telas pequenas */
   collapsedLabel?: boolean;
+  /** Só o ícone (barra do topo) */
+  iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
   return (
     <>
-      <ActionButton
-        onClick={() => setOpen(true)}
-        title="Como usar o sistema"
-        variant="secondary"
-        icon={<BookOpen className="h-4 w-4 text-white/95" aria-hidden />}
-        className={className}
-      >
-        <span className={collapsedLabel ? "hidden sm:inline" : ""}>Tutorial</span>
-      </ActionButton>
+      {iconOnly ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          title="Como usar o sistema"
+          aria-label="Como usar o sistema"
+          className={`touch-target rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${className}`}
+        >
+          <HelpCircle className="h-[18px] w-[18px]" aria-hidden />
+        </button>
+      ) : (
+        <ActionButton
+          onClick={() => setOpen(true)}
+          title="Como usar o sistema"
+          variant="secondary"
+          icon={<BookOpen className="h-4 w-4" aria-hidden />}
+          className={className}
+        >
+          <span className={collapsedLabel ? "hidden sm:inline" : ""}>Tutorial</span>
+        </ActionButton>
+      )}
       {open ? <TutorialModal onClose={() => setOpen(false)} /> : null}
     </>
   );

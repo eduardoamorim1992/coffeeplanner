@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AppShell } from "@/components/layout/AppShell";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { supabase } from "@/lib/supabase";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, Trash2, UserPlus } from "lucide-react";
@@ -104,7 +106,7 @@ function DeleteUserDialog({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="delete-user-title"
-        className="relative z-10 w-full max-w-md rounded-2xl border border-red-900/60 bg-card p-6 shadow-2xl"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-red-300 dark:border-red-900/60 bg-card p-6 shadow-2xl"
       >
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-500">
@@ -208,10 +210,10 @@ function AddManagerMenu({
       {open ? (
         <ul
           role="listbox"
-          className="absolute right-0 z-50 mt-1 max-h-52 min-w-full overflow-auto rounded-xl border border-border bg-zinc-950 py-1 shadow-xl shadow-black/40 ring-1 ring-white/10"
+          className="absolute right-0 z-50 mt-1 max-h-52 min-w-full overflow-auto rounded-xl border border-border bg-background py-1 shadow-xl shadow-black/40 ring-1 ring-white/10"
         >
           {candidates.length === 0 ? (
-            <li className="px-3 py-2 text-xs text-zinc-500">
+            <li className="px-3 py-2 text-xs text-muted-foreground">
               Nenhum gestor disponível
             </li>
           ) : (
@@ -220,7 +222,7 @@ function AddManagerMenu({
                 <button
                   type="button"
                   role="option"
-                  className="w-full px-3 py-2 text-left text-sm text-zinc-100 transition hover:bg-zinc-800 active:bg-zinc-800/80"
+                  className="w-full px-3 py-2 text-left text-sm text-foreground transition hover:bg-muted active:bg-zinc-800/80"
                   onClick={() => {
                     onPick(m.id);
                     setOpen(false);
@@ -553,22 +555,17 @@ export default function AdminUsers() {
   );
 
   return (
-    <div className="dark min-h-[100dvh] w-full bg-background p-6 text-foreground">
-      <button
-        type="button"
-        onClick={() => navigate("/dashboard")}
-        className="text-foreground hover:text-primary hover:underline"
-      >
-        ← Voltar
-      </button>
-
-      <h1 className="mb-6 text-xl font-semibold">⚙ Gerenciar Usuários</h1>
+    <AppShell crumbs={["Administração", "Usuários e contatos"]}>
+      <PageHeader
+        title="Usuários e contatos"
+        description="Aprove cadastros, defina papéis e gestores, e acompanhe os contatos comerciais."
+      />
 
       <LeadsPanel />
 
       {pendentesAprovacao.length > 0 ? (
-        <div className="mb-8 rounded-xl border-2 border-amber-600/50 bg-amber-950/25 p-4">
-          <h2 className="text-lg font-semibold text-amber-200 mb-1">
+        <div className="mb-8 rounded-xl border-2 border-amber-600/50 bg-amber-50 dark:bg-amber-950/25 p-4">
+          <h2 className="text-lg font-semibold text-amber-800 dark:text-amber-200 mb-1">
             Aprovar cadastros
           </h2>
           <p className="mb-4 text-sm text-muted-foreground">
@@ -584,7 +581,7 @@ export default function AdminUsers() {
               >
                 <div>
                   <div className="font-medium text-foreground">{u.nome}</div>
-                  <div className="text-xs text-zinc-400">{u.email}</div>
+                  <div className="text-xs text-muted-foreground">{u.email}</div>
                   {u.created_at ? (
                     <div className="text-[11px] text-muted-foreground">
                       Cadastrou-se em {new Date(u.created_at).toLocaleDateString("pt-BR")}
@@ -614,7 +611,7 @@ export default function AdminUsers() {
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(u)}
-                    className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:border-red-500/60 hover:text-red-400"
+                    className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:border-red-500/60 hover:text-red-600 dark:hover:text-red-400"
                   >
                     Recusar
                   </button>
@@ -677,13 +674,13 @@ export default function AdminUsers() {
       </div>
 
       {errorMessage ? (
-        <div className="mb-4 rounded border border-red-700 bg-red-950/40 px-3 py-2 text-sm text-red-300">
+        <div className="mb-4 rounded border border-red-400 dark:border-red-700 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-700 dark:text-red-300">
           {errorMessage}
         </div>
       ) : null}
 
       {successMessage ? (
-        <div className="mb-4 rounded border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-sm text-emerald-300">
+        <div className="mb-4 rounded border border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
           {successMessage}
         </div>
       ) : null}
@@ -729,7 +726,7 @@ export default function AdminUsers() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{u.nome}</span>
                   {u.aprovado === false ? (
-                    <span className="rounded bg-amber-900/80 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-200">
+                    <span className="rounded bg-amber-100 dark:bg-amber-900/80 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-800 dark:text-amber-200">
                       Pendente
                     </span>
                   ) : null}
@@ -785,7 +782,7 @@ export default function AdminUsers() {
                           onClick={() =>
                             removeManager(u.id, mId)
                           }
-                          className="text-red-400"
+                          className="text-red-600 dark:text-red-400"
                         >
                           ✕
                         </button>
@@ -815,7 +812,7 @@ export default function AdminUsers() {
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(u)}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-red-500/10 hover:text-red-400"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden />
                     Excluir conta
@@ -837,6 +834,6 @@ export default function AdminUsers() {
           onConfirm={() => void confirmDeleteUser()}
         />
       ) : null}
-    </div>
+    </AppShell>
   );
 }

@@ -18,8 +18,8 @@ type Lead = {
 
 const STATUS: { value: Lead["status"]; label: string; cls: string }[] = [
   { value: "novo", label: "Novo", cls: "border-primary/60 text-primary" },
-  { value: "em_contato", label: "Em contato", cls: "border-amber-500/60 text-amber-400" },
-  { value: "convertido", label: "Convertido", cls: "border-emerald-500/60 text-emerald-400" },
+  { value: "em_contato", label: "Em contato", cls: "border-amber-500/60 text-amber-700 dark:text-amber-400" },
+  { value: "convertido", label: "Convertido", cls: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400" },
   { value: "descartado", label: "Descartado", cls: "border-border text-muted-foreground" },
 ];
 

@@ -1,7 +1,8 @@
 import { useParams } from "react-router-dom";
-import { MotivationalBar } from "@/components/MotivationalBar";
 import { StreakCard } from "@/components/StreakCard";
 import { AppHeader } from "@/components/AppHeader";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { PageTabs } from "@/components/layout/PageTabs";
 import { QuickInsightCapture } from "@/components/QuickInsightCapture";
 import AppSidebar from "@/components/AppSidebar";
 import { CalendarView } from "@/components/CalendarView";
@@ -354,120 +355,83 @@ export default function DivisionPage() {
     loadTasks();
   }
 
-  const tabActive = (active: boolean) =>
-    active
-      ? "border-transparent text-primary-foreground bg-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-12px_18px_rgba(0,0,0,0.3),0_0_22px_1px_hsl(var(--primary)_/_0.6),0_6px_18px_-6px_rgba(0,0,0,0.5)]"
-      : "border-border bg-card/90 text-foreground backdrop-blur-sm hover:border-primary/20 hover:bg-muted/80 dark:border-zinc-700/80 dark:bg-zinc-900/70 dark:text-zinc-200 dark:hover:border-zinc-500/80 dark:hover:bg-zinc-800/80";
+  const isOwnAgenda = !userId || userId === me?.id;
+  const pageTitle = isOwnAgenda ? "Minha agenda" : userName || "Agenda";
+  const viewLabel = view === "calendar" ? "Calendário" : view === "chart" ? "Gráfico" : "OKRs";
+  const crumbs = isOwnAgenda ? ["Principal", "Minha agenda"] : ["Equipe", userName || "…", viewLabel];
 
-  const tabDesktop = (active: boolean) =>
-    `px-5 py-2.5 rounded-2xl border text-sm font-semibold tracking-[0.01em] transition-all duration-200 active:scale-[0.98] ${tabActive(active)}`;
-
-  const tabMobile = (active: boolean) =>
-    `flex-1 min-h-[46px] rounded-xl border text-[11px] font-semibold leading-tight tracking-tight transition-all duration-200 active:scale-[0.98] sm:min-h-[50px] sm:rounded-2xl sm:text-sm sm:tracking-[0.01em] ${tabActive(active)}`;
+  const VIEW_TABS = [
+    { value: "calendar" as const, label: "Calendário", icon: CalendarDays },
+    { value: "chart" as const, label: "Gráfico", icon: BarChart3 },
+    { value: "okr" as const, label: "OKRs", icon: Target },
+  ];
 
   return (
     <div className="flex h-[100dvh] min-h-0 bg-background overflow-hidden">
       <AppSidebar />
 
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <AppHeader divisionName={userName} />
+        <AppHeader crumbs={crumbs} />
 
-        <main className="flex-1 min-h-0 space-y-2 overflow-y-auto overscroll-y-contain px-2 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] pt-2 sm:space-y-3 sm:px-3 sm:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pt-3 md:space-y-4 md:p-6 md:pb-6">
-          <MotivationalBar />
+        <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:px-6 md:pb-8 md:pt-5">
+          <div className="mx-auto w-full max-w-[1400px] space-y-4">
+            <PageHeader
+              title={pageTitle}
+              description={
+                isOwnAgenda && me?.id ? (
+                  <StreakCard userId={me.id} compact />
+                ) : (
+                  "Visualizando a agenda de um colaborador."
+                )
+              }
+            />
 
-          {(!userId || userId === me?.id) && me?.id ? (
-            <StreakCard userId={me.id} />
-          ) : null}
+            <PageTabs<typeof view> tabs={VIEW_TABS} value={view} onChange={setView} className="hidden md:flex" />
 
-          {/* Abas no desktop / tablet */}
-          <div className="hidden md:flex w-fit flex-wrap gap-2 rounded-2xl border border-border bg-card/70 p-1.5 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_12px_30px_-16px_rgba(0,0,0,0.35)] dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_14px_34px_-18px_rgba(0,0,0,0.8)]">
-            <button
-              type="button"
-              onClick={() => setView("calendar")}
-              className={`${tabDesktop(view === "calendar")} inline-flex items-center gap-2`}
-            >
-              <CalendarDays className="h-4 w-4 shrink-0 opacity-95" aria-hidden />
-              Calendário
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("chart")}
-              className={`${tabDesktop(view === "chart")} inline-flex items-center gap-2`}
-            >
-              <BarChart3 className="h-4 w-4 shrink-0 opacity-95" aria-hidden />
-              Ver Gráfico
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("okr")}
-              className={`${tabDesktop(view === "okr")} inline-flex items-center gap-2`}
-            >
-              <Target className="h-4 w-4 shrink-0 opacity-95" aria-hidden />
-              OKR
-            </button>
+            <section className="w-full">
+              {view === "calendar" && (
+                <CalendarView
+                  calendarData={calendarData}
+                  setCalendarData={setCalendarData}
+                  selectedDate={selectedDate}
+                  setSelectedDate={setSelectedDate}
+                  loadingReplicate={loadingReplicate}
+                  onReplicateMonth={replicateMonth}
+                  canReplicate={isOwnAgenda}
+                  actionSlot={isOwnAgenda ? <OutlookSyncButton onSynced={loadTasks} /> : null}
+                />
+              )}
+
+              {view === "chart" && <DashboardChart calendarData={calendarData} />}
+
+              {view === "okr" && <OKRPanel viewedUserId={userId} viewedUserName={userName} />}
+            </section>
           </div>
-
-          <section className="w-full transition-opacity duration-200">
-            {view === "calendar" && (
-              <CalendarView
-                calendarData={calendarData}
-                setCalendarData={setCalendarData}
-                selectedDate={selectedDate}
-                setSelectedDate={setSelectedDate}
-                loadingReplicate={loadingReplicate}
-                onReplicateMonth={replicateMonth}
-                canReplicate={!userId || userId === me?.id}
-                actionSlot={
-                  !userId || userId === me?.id ? (
-                    <OutlookSyncButton onSynced={loadTasks} />
-                  ) : null
-                }
-              />
-            )}
-
-            {view === "chart" && (
-              <DashboardChart calendarData={calendarData} />
-            )}
-
-            {view === "okr" && (
-              <OKRPanel
-                viewedUserId={userId}
-                viewedUserName={userName}
-              />
-            )}
-          </section>
         </main>
 
-        {/* Barra inferior — mobile (estilo app nativo) */}
+        {/* Barra inferior — celular */}
         <nav
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-safe pt-1 shadow-[0_-2px_16px_rgba(0,0,0,0.08)] backdrop-blur-md supports-[backdrop-filter]:bg-background/88 dark:shadow-[0_-2px_20px_rgba(0,0,0,0.35)] md:hidden"
-          aria-label="Navegação principal"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-safe backdrop-blur-md supports-[backdrop-filter]:bg-background/90 md:hidden"
+          aria-label="Visualização"
         >
-          <div className="mx-auto flex max-w-lg gap-1 px-1.5 sm:gap-1.5 sm:px-2">
-            <button
-              type="button"
-              onClick={() => setView("calendar")}
-              className={`${tabMobile(view === "calendar")} flex flex-col items-center justify-center gap-px py-1.5 sm:gap-0.5 sm:py-2`}
-            >
-              <CalendarDays className="h-[1.1rem] w-[1.1rem] shrink-0 sm:h-5 sm:w-5" aria-hidden />
-              <span>Calendário</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("chart")}
-              className={`${tabMobile(view === "chart")} flex flex-col items-center justify-center gap-px py-1.5 sm:gap-0.5 sm:py-2`}
-            >
-              <BarChart3 className="h-[1.1rem] w-[1.1rem] shrink-0 sm:h-5 sm:w-5" aria-hidden />
-              <span>Gráfico</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("okr")}
-              className={`${tabMobile(view === "okr")} flex flex-col items-center justify-center gap-px py-1.5 sm:gap-0.5 sm:py-2`}
-            >
-              <Target className="h-[1.1rem] w-[1.1rem] shrink-0 sm:h-5 sm:w-5" aria-hidden />
-              <span>OKR</span>
-            </button>
+          <div className="mx-auto grid max-w-lg grid-cols-3">
+            {VIEW_TABS.map(({ value, label, icon: Icon }) => {
+              const active = view === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setView(value)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+                    active ? "text-primary" : "text-muted-foreground"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" aria-hidden />
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </nav>
       </div>

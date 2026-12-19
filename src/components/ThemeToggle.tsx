@@ -10,12 +10,12 @@ export function ThemeToggle() {
       type="button"
       onClick={toggleTheme}
       aria-label={theme === "dark" ? "Tema claro" : "Tema escuro"}
-      className="touch-target rounded-lg bg-muted p-1.5 text-foreground transition hover:bg-primary/15 hover:text-primary sm:p-2"
+      className="touch-target rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
       {theme === "dark" ? (
-        <Sun className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
+        <Sun className="h-[18px] w-[18px]" />
       ) : (
-        <Moon className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
+        <Moon className="h-[18px] w-[18px]" />
       )}
     </button>
   );

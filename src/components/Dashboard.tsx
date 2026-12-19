@@ -3,6 +3,8 @@ import { kpiCompletedColor, kpiPendingColor, kpiRateColor } from "@/lib/utils";
 import { AlertsPanel } from "@/components/AlertsPanel";
 import AppSidebar from "@/components/AppSidebar";
 import { AppHeader } from "@/components/AppHeader";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { MotivationalBar } from "@/components/MotivationalBar";
 import { QuickInsightCapture } from "@/components/QuickInsightCapture";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -285,117 +287,74 @@ export default function Dashboard() {
       <AppSidebar />
 
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <AppHeader divisionName="Dashboard Executivo" />
+        <AppHeader crumbs={["Principal", "Dashboard"]} />
 
-        <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-4 sm:p-6 md:p-8 space-y-6 md:space-y-10 bg-muted/30">
+        <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pb-8 pt-4 sm:px-4 md:px-6 md:pt-5">
+          <div className="mx-auto w-full max-w-[1400px] space-y-5">
+          <PageHeader
+            title="Dashboard"
+            description={
+              <>
+                {scopeDetail} Período: <span className="font-medium text-foreground">{periodHint}</span>.
+              </>
+            }
+            actions={
+              <div role="tablist" aria-label="Período" className="inline-flex rounded-md border border-border bg-muted/40 p-0.5">
+                {(["7", "30", "365"] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    role="tab"
+                    aria-selected={range === r}
+                    onClick={() => setRange(r)}
+                    className={`h-8 rounded px-3 text-[13px] font-medium transition-colors ${
+                      range === r ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {r === "7" ? "7 dias" : r === "30" ? "30 dias" : "1 ano"}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+
+          <MotivationalBar />
+
           {loading ? (
             <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">
               Carregando indicadores…
             </div>
           ) : (
             <>
-          {/* Faixa de contexto (admin vs equipe) */}
-          <div className="rounded-xl border border-border bg-card/80 backdrop-blur-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="space-y-1">
-              <h2 className="text-base sm:text-lg font-semibold flex items-center gap-2">
-                {teamSize != null && teamSize > 1 ? (
-                  <Users className="h-5 w-5 text-primary shrink-0" />
-                ) : null}
-                {scopeTitle}
-              </h2>
-              <p className="text-sm text-muted-foreground max-w-3xl leading-relaxed">
-                {scopeDetail}
-              </p>
-            </div>
-            {teamSize != null && teamSize > 1 ? (
-              <div className="flex items-center gap-2 rounded-lg bg-primary/10 border border-primary/20 px-4 py-2 shrink-0">
-                <span className="text-2xl font-bold text-primary tabular-nums">
-                  {teamSize}
-                </span>
-                <span className="text-xs text-muted-foreground leading-tight">
-                  pessoas no escopo<br className="hidden sm:block" /> (com você)
-                </span>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            {teamSize != null ? (
+              <div className="col-span-2 rounded-lg border border-border bg-card p-4 lg:col-span-1">
+                <div className="flex items-center justify-between text-[13px] text-muted-foreground">
+                  Pessoas no escopo <Users className="h-4 w-4" aria-hidden />
+                </div>
+                <div className="mt-1.5 text-2xl font-semibold tabular-nums">{teamSize}</div>
+                <div className="text-xs text-muted-foreground">{scopeTitle}</div>
               </div>
             ) : null}
-          </div>
-
-          {/* KPIs — sempre no mesmo período do gráfico */}
-          <p className="text-xs text-muted-foreground -mt-2">
-            Indicadores no período: <span className="font-medium text-foreground">{periodHint}</span>
-          </p>
-
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-
-            <div className="bg-card border border-border rounded-xl p-4 sm:p-5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm text-muted-foreground">Total</p>
-                <h2 className="text-2xl sm:text-3xl font-bold tabular-nums">{stats.total}</h2>
+            {[
+              { label: "Total", value: stats.total, Icon: ListTodo, color: "" },
+              { label: "Concluídas", value: stats.completed, Icon: CheckCircle2, color: kpiCompletedColor(stats.completed) },
+              { label: "Pendentes", value: stats.pending, Icon: Clock, color: kpiPendingColor(stats.pending) },
+              { label: "Performance", value: `${rate}%`, Icon: TrendingUp, color: rateColorClass },
+            ].map(({ label, value, Icon, color }) => (
+              <div key={label} className="rounded-lg border border-border bg-card p-4">
+                <div className="flex items-center justify-between text-[13px] text-muted-foreground">
+                  {label} <Icon className={`h-4 w-4 ${color}`} aria-hidden />
+                </div>
+                <div className={`mt-1.5 text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
               </div>
-              <ListTodo className="shrink-0 opacity-80" />
-            </div>
-
-            <div className="bg-card border border-border rounded-xl p-4 sm:p-5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm text-muted-foreground">Concluídas</p>
-                <h2 className={`text-2xl sm:text-3xl font-bold tabular-nums ${kpiCompletedColor(stats.completed)}`}>
-                  {stats.completed}
-                </h2>
-              </div>
-              <CheckCircle2 className={`shrink-0 ${kpiCompletedColor(stats.completed)}`} />
-            </div>
-
-            <div className="bg-card border border-border rounded-xl p-4 sm:p-5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm text-muted-foreground">Pendentes</p>
-                <h2 className={`text-2xl sm:text-3xl font-bold tabular-nums ${kpiPendingColor(stats.pending)}`}>
-                  {stats.pending}
-                </h2>
-              </div>
-              <Clock className={`shrink-0 ${kpiPendingColor(stats.pending)}`} />
-            </div>
-
-            <div className="bg-card border border-border rounded-xl p-4 sm:p-5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm text-muted-foreground">Performance</p>
-                <h2 className={`text-2xl sm:text-3xl font-bold tabular-nums ${rateColorClass}`}>
-                  {rate}%
-                </h2>
-              </div>
-              <TrendingUp className={`shrink-0 ${rateColorClass}`} />
-            </div>
-
+            ))}
           </div>
 
           {/* GRÁFICO */}
-          <div className="bg-card border border-border rounded-xl p-4 sm:p-6">
-            
-            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
-              <h3 className="text-base sm:text-lg font-semibold">
-                Performance operacional
-              </h3>
-
-              {/* FILTRO */}
-              <div className="flex flex-wrap gap-2">
-                {(["7", "30", "365"] as const).map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setRange(r)}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                      range === r
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted hover:bg-muted/80"
-                    }`}
-                  >
-                    {r === "7" && "7 dias"}
-                    {r === "30" && "30 dias"}
-                    {r === "365" && "1 ano"}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <p className="text-xs text-muted-foreground -mt-1 mb-1">
+          <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
+            <h3 className="text-sm font-semibold">Performance operacional</h3>
+            <p className="mb-3 mt-0.5 text-xs text-muted-foreground">
               Eixo X: cada ponto é um dia do calendário; dias sem tarefas aparecem como 0.
             </p>
 
@@ -453,8 +412,8 @@ export default function Dashboard() {
                     type="monotone"
                     dataKey="concluido"
                     stroke="#22c55e"
-                    strokeWidth={3}
-                    dot={{ r: 4 }}
+                    strokeWidth={2}
+                    dot={false}
                     activeDot={{ r: 6 }}
                     name="Concluídas"
                   />
@@ -463,8 +422,8 @@ export default function Dashboard() {
                     type="monotone"
                     dataKey="pendente"
                     stroke="#ef4444"
-                    strokeWidth={3}
-                    dot={{ r: 4 }}
+                    strokeWidth={2}
+                    dot={false}
                     activeDot={{ r: 6 }}
                     name="Pendentes"
                   />
@@ -477,11 +436,9 @@ export default function Dashboard() {
 
           {/* ANÁLISE */}
           <div>
-            <h3 className="text-lg font-semibold mb-4">
-              Análise operacional
-            </h3>
+            <h3 className="mb-3 text-sm font-semibold">Análise operacional</h3>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 xl:gap-8">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <div className="min-w-0">
                 <RankingBoard globalCalendarData={globalCalendarData} />
               </div>
@@ -493,7 +450,7 @@ export default function Dashboard() {
           </div>
             </>
           )}
-
+          </div>
         </main>
       </div>
 

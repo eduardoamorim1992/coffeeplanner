@@ -26,9 +26,9 @@ export function AccentThemePicker() {
         onClick={() => setOpen((v) => !v)}
         aria-label="Tema de cor"
         aria-expanded={open}
-        className="touch-target rounded-lg bg-muted p-1.5 text-foreground transition hover:bg-primary/15 hover:text-primary sm:p-2"
+        className="touch-target rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <Palette className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
+        <Palette className="h-[18px] w-[18px]" />
       </button>
 
       {open ? (

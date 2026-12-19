@@ -54,9 +54,9 @@ export function RankingBoard({ globalCalendarData }: Props) {
   ranking.sort((a, b) => b.rate - a.rate);
 
   return (
-    <div className="bg-card border border-border rounded-xl p-6 shadow-lg">
+    <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
 
-      <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
         <Trophy size={18} />
         Ranking de Performance (Usuários)
       </h3>

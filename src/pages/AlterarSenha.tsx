@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { AppShell } from "@/components/layout/AppShell";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { supabase } from "@/lib/supabase";
 import { useNavigate } from "react-router-dom";
 import { ActionButton } from "@/components/ui/ActionButton";
@@ -9,8 +11,8 @@ export default function AlterarSenha() {
 
   async function alterarSenha() {
 
-    if (!password) {
-      alert("Digite a nova senha");
+    if (password.length < 8) {
+      alert("A senha precisa ter pelo menos 8 caracteres.");
       return;
     }
 
@@ -38,32 +40,30 @@ export default function AlterarSenha() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-
-      <div className="glass-card p-8 w-80 space-y-4">
-
-        <h2 className="text-lg font-semibold text-center">
-          Definir nova senha
-        </h2>
-
+    <AppShell crumbs={["Conta", "Alterar senha"]} maxWidth="max-w-md">
+      <PageHeader title="Alterar senha" description="Use pelo menos 8 caracteres." />
+      <form
+        className="space-y-3 rounded-lg border border-border bg-card p-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void alterarSenha();
+        }}
+      >
+        <label htmlFor="nova-senha" className="block text-sm font-medium">
+          Nova senha
+        </label>
         <input
+          id="nova-senha"
           type="password"
-          placeholder="Nova senha"
+          autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full px-3 py-2 rounded bg-muted/30 border border-border text-sm"
+          className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
         />
-
-        <ActionButton
-          onClick={alterarSenha}
-          variant="primary"
-          size="md"
-          className="w-full"
-        >
+        <ActionButton type="submit" variant="primary" size="md" className="w-full">
           Alterar senha
         </ActionButton>
-
-      </div>
-    </div>
+      </form>
+    </AppShell>
   );
 }

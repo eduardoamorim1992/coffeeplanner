@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { AppShell } from "@/components/layout/AppShell";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { AlertCircle, Check, Loader2, Send, X } from "lucide-react";
@@ -265,42 +267,24 @@ export default function CompartilhamentoAtividades() {
   const pendentesRecebidas = incoming.filter((r) => r.status === "pending");
 
   return (
-    <div className="dark min-h-[100dvh] w-full bg-background text-foreground antialiased">
-      <div className="mx-auto max-w-lg px-4 py-8">
-        <div className="mb-4 flex flex-wrap gap-3 text-sm">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            ← Voltar
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/dashboard")}
-            className="text-primary hover:underline"
-          >
-            Ir ao dashboard
-          </button>
-        </div>
-
-        <h1 className="mb-1 text-xl font-semibold">Compartilhar atividades</h1>
-        <p className="mb-6 text-sm text-muted-foreground">
-          Peça permissão para ver o calendário e atividades de um colega. Ele
-          recebe a solicitação e pode aprovar ou recusar.
-        </p>
-
+    <AppShell crumbs={["Principal", "Compartilhamentos"]} maxWidth="max-w-2xl">
+      <div>
+        <PageHeader
+          title="Compartilhamentos"
+          description="Peça permissão para ver o calendário e as atividades de um colega. Ele recebe a solicitação e pode aprovar ou recusar."
+        />
+        <div className="mt-5" />
         {dbNotReady ? (
           <div
             role="alert"
-            className="mb-6 rounded-xl border border-amber-700/50 bg-amber-950/40 px-4 py-3 text-sm text-amber-100"
+            className="mb-6 rounded-xl border border-amber-400 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-100"
           >
-            <p className="font-medium text-amber-50">
+            <p className="font-medium text-amber-900 dark:text-amber-50">
               Banco de dados: tabela ainda não criada
             </p>
-            <p className="mt-2 text-xs leading-relaxed text-amber-200/90">
+            <p className="mt-2 text-xs leading-relaxed text-amber-800 dark:text-amber-200/90">
               No painel do Supabase, abra{" "}
-              <strong className="text-amber-100">SQL Editor</strong>, cole e
+              <strong className="text-amber-900 dark:text-amber-100">SQL Editor</strong>, cole e
               execute o script da migration{" "}
               <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">
                 20250418000000_activity_share_requests.sql
@@ -311,7 +295,7 @@ export default function CompartilhamentoAtividades() {
             <button
               type="button"
               onClick={() => void loadLists()}
-              className="mt-3 rounded-lg border border-amber-600/60 bg-amber-900/40 px-3 py-1.5 text-xs font-medium text-amber-100 hover:bg-amber-900/60"
+              className="mt-3 rounded-lg border border-amber-600/60 bg-amber-100 dark:bg-amber-900/40 px-3 py-1.5 text-xs font-medium text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/60"
             >
               Tentar de novo
             </button>
@@ -356,8 +340,8 @@ export default function CompartilhamentoAtividades() {
             role="status"
             className={`mb-4 flex gap-2 rounded-lg border px-3 py-2 text-sm ${
               message.includes("enviada") || message.includes("Solicitação")
-                ? "border-emerald-800/60 bg-emerald-950/30 text-emerald-200"
-                : "border-red-800/60 bg-red-950/30 text-red-200"
+                ? "border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-200"
+                : "border-red-300 dark:border-red-800/60 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-200"
             }`}
           >
             {!message.includes("enviada") && !message.includes("Solicitação") ? (
@@ -380,7 +364,7 @@ export default function CompartilhamentoAtividades() {
                   {pendentesRecebidas.map((r) => (
                     <li
                       key={r.id}
-                      className="flex flex-col gap-2 rounded-lg border border-amber-800/40 bg-amber-950/20 p-3 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2 rounded-lg border border-amber-300 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-950/20 p-3 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div>
                         <div className="font-medium">{r.otherNome}</div>
@@ -440,10 +424,10 @@ export default function CompartilhamentoAtividades() {
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase ${
                             r.status === "pending"
-                              ? "bg-amber-900/60 text-amber-200"
+                              ? "bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200"
                               : r.status === "approved"
-                                ? "bg-emerald-900/60 text-emerald-200"
-                                : "bg-zinc-700 text-zinc-300"
+                                ? "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-200"
+                                : "bg-muted text-muted-foreground"
                           }`}
                         >
                           {r.status === "pending"
@@ -455,7 +439,7 @@ export default function CompartilhamentoAtividades() {
                         {(r.status === "pending" || r.status === "rejected") ? (
                           <button
                             type="button"
-                            className="text-xs text-red-400 hover:underline"
+                            className="text-xs text-red-600 dark:text-red-400 hover:underline"
                             disabled={loading}
                             onClick={() => void removerSolicitacao(r)}
                           >
@@ -496,6 +480,6 @@ export default function CompartilhamentoAtividades() {
           </>
         )}
       </div>
-    </div>
+    </AppShell>
   );
 }
