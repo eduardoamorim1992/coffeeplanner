@@ -61,6 +61,12 @@ export function RankingBoard({ globalCalendarData }: Props) {
 
       <div className="space-y-3">
 
+        {ranking.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            Ainda não há atividades no período para montar o ranking.
+          </p>
+        )}
+
         {ranking.map((user, index) => {
 
           const medal =

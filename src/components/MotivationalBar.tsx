@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Quote } from "lucide-react";
 
 const frases = [
@@ -24,32 +23,19 @@ const frases = [
   { text: "Disciplina supera motivação.", author: "Jocko Willink" }
 ];
 
+/** Índice estável por dia: a frase só muda de um dia para o outro. */
+function indiceDoDia(date = new Date()): number {
+  const inicioDoAno = new Date(date.getFullYear(), 0, 0);
+  const diaDoAno = Math.floor((date.getTime() - inicioDoAno.getTime()) / 86_400_000);
+  return (date.getFullYear() * 366 + diaDoAno) % frases.length;
+}
+
 export function MotivationalBar() {
-  const [index, setIndex] = useState(0);
-  const [fade, setFade] = useState(true);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setFade(false);
-
-      setTimeout(() => {
-        setIndex((prev) => (prev + 1) % frases.length);
-        setFade(true);
-      }, 200);
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  const fraseAtual = frases[index];
+  const fraseAtual = frases[indiceDoDia()];
 
   return (
     <div className="relative overflow-hidden rounded-xl bg-muted/30 px-3 py-2 dark:bg-zinc-900/50">
-      <div
-        className={`flex items-start gap-2 transition-opacity duration-300 ${
-          fade ? "opacity-100" : "opacity-0"
-        }`}
-      >
+      <div className="flex items-start gap-2">
         <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/60" aria-hidden />
         <p className="text-xs leading-snug text-foreground/85 sm:text-[13px] dark:text-zinc-300">
           <span className="font-medium">{fraseAtual.text}</span>

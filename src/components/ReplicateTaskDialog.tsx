@@ -115,7 +115,7 @@ export function ReplicateTaskDialog({
             </p>
             <p className="text-xs leading-relaxed text-muted-foreground">
               No mês de{" "}
-              <span className="font-medium capitalize text-foreground dark:text-zinc-300">
+              <span className="font-medium text-foreground dark:text-zinc-300">
                 {monthLabel}
               </span>
               , criar a mesma tarefa em todos os dias que coincidirem com os

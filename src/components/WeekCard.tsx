@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { capitalizeFirst } from "@/lib/utils";
 import {
   CheckCircle2,
   Circle,
@@ -89,11 +90,11 @@ export function WeekCard({
       <div className="flex items-center justify-between border-b border-border/50 px-2.5 py-1.5 sm:px-4 sm:py-2">
         <div className="min-w-0">
           <p
-            className={`text-xs font-semibold capitalize ${
+            className={`text-xs font-semibold ${
               holiday ? "text-amber-600 dark:text-amber-400" : ""
             }`}
           >
-            {day.dayName}
+            {capitalizeFirst(day.dayName)}
           </p>
 
           <p className="text-[10px] text-muted-foreground font-mono">

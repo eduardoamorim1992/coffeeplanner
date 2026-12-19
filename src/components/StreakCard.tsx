@@ -8,7 +8,6 @@ import {
   Award,
   Crown,
   Zap,
-  Lock,
 } from "lucide-react";
 
 interface Props {
@@ -102,16 +101,22 @@ export function StreakCard({ userId }: Props) {
       </div>
 
       <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[11px] text-muted-foreground tabular-nums">
+          Conquistas {achievements.filter((a) => a.ok).length}/{achievements.length}
+        </span>
         {achievements.map((a) => {
-          const Icon = a.ok ? a.icon : Lock;
+          const Icon = a.icon;
+          const label = a.ok ? `Conquistado: ${a.label}` : `A conquistar: ${a.label}`;
           return (
             <div
               key={a.id}
-              title={a.ok ? a.label : `Bloqueado · ${a.label}`}
+              title={label}
+              aria-label={label}
+              role="img"
               className={`flex h-8 w-8 items-center justify-center rounded-lg ${
                 a.ok
                   ? "bg-primary/15 text-primary"
-                  : "bg-muted/60 text-muted-foreground/50"
+                  : "bg-muted/60 text-muted-foreground/40"
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden />

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { kpiCompletedColor, kpiPendingColor, kpiRateColor } from "@/lib/utils";
 import {
   AreaChart,
   Area,
@@ -151,15 +152,15 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
         </div>
         <div className="bg-card border border-border rounded-xl p-3 sm:p-4">
           <p className="text-xs sm:text-sm text-muted-foreground">Concluídas</p>
-          <p className="text-xl sm:text-2xl font-bold text-green-500 tabular-nums">{totals.completed}</p>
+          <p className={`text-xl sm:text-2xl font-bold tabular-nums ${kpiCompletedColor(totals.completed)}`}>{totals.completed}</p>
         </div>
         <div className="bg-card border border-border rounded-xl p-3 sm:p-4">
           <p className="text-xs sm:text-sm text-muted-foreground">Pendentes</p>
-          <p className="text-xl sm:text-2xl font-bold text-red-500 tabular-nums">{totals.pending}</p>
+          <p className={`text-xl sm:text-2xl font-bold tabular-nums ${kpiPendingColor(totals.pending)}`}>{totals.pending}</p>
         </div>
         <div className="bg-card border border-border rounded-xl p-3 sm:p-4">
           <p className="text-xs sm:text-sm text-muted-foreground">Taxa</p>
-          <p className={`text-xl sm:text-2xl font-bold tabular-nums ${totals.rate >= 90 ? "text-green-500" : "text-red-500"}`}>
+          <p className={`text-xl sm:text-2xl font-bold tabular-nums ${kpiRateColor(totals.rate, totals.total)}`}>
             {totals.rate}%
           </p>
         </div>
@@ -170,7 +171,14 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
           <h3 className="text-xs sm:text-sm font-semibold mb-2 sm:mb-3 leading-snug">
             Atividades por dia — {selectedPeriodLabel}
           </h3>
-          <div className="h-56 sm:h-64 md:h-72 w-full min-w-0">
+          <div className="relative h-56 sm:h-64 md:h-72 w-full min-w-0">
+            {totals.total === 0 && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
+                <p className="rounded-lg bg-card/90 px-3 py-2 text-xs text-muted-foreground sm:text-sm">
+                  Nenhuma atividade neste mês. Adicione tarefas no calendário para ver o gráfico.
+                </p>
+              </div>
+            )}
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={dailySeries} margin={{ top: 4, right: 4, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.2} />

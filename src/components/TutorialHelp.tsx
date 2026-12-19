@@ -105,7 +105,7 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
             <p>
               Faça login com o email e senha cadastrados. Se ainda não tiver
               conta, use <strong className="text-foreground">Cadastrar novo usuário</strong>{" "}
-              na tela de login — um administrador precisa aprovar antes você
+              na tela de login — um administrador precisa aprovar antes de você
               acessar o painel.
             </p>
           </Section>

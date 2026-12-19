@@ -1,4 +1,5 @@
 import { Fragment, useState, useCallback, useRef } from "react";
+import { capitalizeFirst } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import { getHolidayName } from "@/lib/holidays";
 
@@ -121,11 +122,13 @@ export function MonthlyView({
           ◀
         </button>
 
-        <h2 className="flex-1 px-1 text-center text-xs font-semibold capitalize leading-tight sm:text-sm md:text-lg">
-          {new Date(currentYear, currentMonth).toLocaleString("pt-BR", {
-            month: "long",
-            year: "numeric",
-          })}
+        <h2 className="flex-1 px-1 text-center text-xs font-semibold leading-tight sm:text-sm md:text-lg">
+          {capitalizeFirst(
+            new Date(currentYear, currentMonth).toLocaleString("pt-BR", {
+              month: "long",
+              year: "numeric",
+            })
+          )}
         </h2>
 
         <button

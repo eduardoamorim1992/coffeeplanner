@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { capitalizeFirst } from "@/lib/utils";
 import { CheckCircle2, Circle } from "lucide-react";
 import { getHolidayName } from "@/lib/holidays";
 import {
@@ -88,11 +89,11 @@ export function MiniDayTaskList({
               <span className="sm:hidden">Do dia</span>
               <span className="hidden sm:inline">Atividades do dia</span>
             </p>
-            <p className="truncate text-xs font-semibold capitalize leading-tight text-foreground sm:hidden dark:text-zinc-100">
-              {shortLabel}
+            <p className="truncate text-xs font-semibold leading-tight text-foreground sm:hidden dark:text-zinc-100">
+              {capitalizeFirst(shortLabel)}
             </p>
-            <p className="hidden truncate text-sm font-semibold capitalize leading-snug text-foreground sm:block dark:text-zinc-100">
-              {longLabel}
+            <p className="hidden truncate text-sm font-semibold leading-snug text-foreground sm:block dark:text-zinc-100">
+              {capitalizeFirst(longLabel)}
             </p>
             {holiday && (
               <p

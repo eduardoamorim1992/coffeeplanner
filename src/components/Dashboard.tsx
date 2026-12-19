@@ -1,4 +1,5 @@
 import { RankingBoard } from "@/components/RankingBoard";
+import { kpiCompletedColor, kpiPendingColor, kpiRateColor } from "@/lib/utils";
 import { AlertsPanel } from "@/components/AlertsPanel";
 import AppSidebar from "@/components/AppSidebar";
 import { AppHeader } from "@/components/AppHeader";
@@ -271,7 +272,7 @@ export default function Dashboard() {
       ? Math.round((stats.completed / stats.total) * 100)
       : 0;
 
-  const rateColorClass = rate >= 90 ? "text-green-500" : "text-red-500";
+  const rateColorClass = kpiRateColor(rate, stats.total);
 
   const chartTickInterval =
     range === "7" ? 0 : range === "30" ? 4 : 29;
@@ -333,24 +334,24 @@ export default function Dashboard() {
             <div className="bg-card border border-border rounded-xl p-4 sm:p-5 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm text-muted-foreground">Concluídas</p>
-                <h2 className="text-2xl sm:text-3xl font-bold text-green-500 tabular-nums">
+                <h2 className={`text-2xl sm:text-3xl font-bold tabular-nums ${kpiCompletedColor(stats.completed)}`}>
                   {stats.completed}
                 </h2>
               </div>
-              <CheckCircle2 className="text-green-500 shrink-0" />
+              <CheckCircle2 className={`shrink-0 ${kpiCompletedColor(stats.completed)}`} />
             </div>
 
             <div className="bg-card border border-border rounded-xl p-4 sm:p-5 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm text-muted-foreground">Pendentes</p>
-                <h2 className="text-2xl sm:text-3xl font-bold text-red-500 tabular-nums">
+                <h2 className={`text-2xl sm:text-3xl font-bold tabular-nums ${kpiPendingColor(stats.pending)}`}>
                   {stats.pending}
                 </h2>
               </div>
-              <Clock className="text-red-500 shrink-0" />
+              <Clock className={`shrink-0 ${kpiPendingColor(stats.pending)}`} />
             </div>
 
-            <div className="bg-card border border-border rounded-xl p-4 sm:p-5 flex items-center justify-between gap-2 col-span-2 lg:col-span-1">
+            <div className="bg-card border border-border rounded-xl p-4 sm:p-5 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm text-muted-foreground">Performance</p>
                 <h2 className={`text-2xl sm:text-3xl font-bold tabular-nums ${rateColorClass}`}>
@@ -395,7 +396,14 @@ export default function Dashboard() {
               Eixo X: cada ponto é um dia do calendário; dias sem tarefas aparecem como 0.
             </p>
 
-            <div className="h-56 sm:h-64 md:h-72 w-full min-w-0">
+            <div className="relative h-56 sm:h-64 md:h-72 w-full min-w-0">
+              {stats.total === 0 && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
+                <p className="rounded-lg bg-card/90 px-3 py-2 text-xs text-muted-foreground sm:text-sm">
+                  Nenhuma atividade neste período. Assim que a equipe registrar tarefas, a evolução aparece aqui.
+                </p>
+              </div>
+            )}
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart
                   data={chartData}

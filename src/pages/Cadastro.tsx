@@ -233,7 +233,7 @@ export default function Cadastro() {
 
         <p className="text-[10px] text-center text-zinc-500 leading-snug">
           Depois do cadastro, um administrador precisa aprovar sua conta antes
-          você acessar o sistema.
+          de você acessar o sistema.
         </p>
       </div>
     </div>

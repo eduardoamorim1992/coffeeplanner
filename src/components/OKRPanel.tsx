@@ -283,7 +283,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
         <input
           value={objective}
           onChange={(e) => setObjective(e.target.value)}
-          placeholder="Objective (ex: Aumentar eficiência operacional)"
+          placeholder="Objetivo (ex.: aumentar a eficiência operacional)"
           className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-muted/30 border border-border text-base sm:text-sm"
         />
 
@@ -392,8 +392,8 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
                   >
                     <span className="inline-flex items-center gap-1">
                       <CalendarDays className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden />
-                      Meta até{" "}
-                    </span>
+                      Meta até
+                    </span>{" "}
                     <span className="tabular-nums">
                       {formatTargetDateBR(okr.targetDate)}
                     </span>
