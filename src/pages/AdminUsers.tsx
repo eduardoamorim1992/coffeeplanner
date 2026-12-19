@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, Trash2, UserPlus } from "lucide-react";
 import type { UserManagerRow, UserRow } from "@/types/db";
+import { LeadsPanel } from "@/components/LeadsPanel";
 
 const ROLES = [
   "assistente",
@@ -562,6 +563,8 @@ export default function AdminUsers() {
       </button>
 
       <h1 className="mb-6 text-xl font-semibold">⚙ Gerenciar Usuários</h1>
+
+      <LeadsPanel />
 
       {pendentesAprovacao.length > 0 ? (
         <div className="mb-8 rounded-xl border-2 border-amber-600/50 bg-amber-950/25 p-4">

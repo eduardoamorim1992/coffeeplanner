@@ -64,7 +64,8 @@ Veja [`.env.example`](.env.example). Na Vercel, configure em
 | Variável | Onde | Para quê |
 | --- | --- | --- |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | servidor | Funções de admin (secretas) |
-| `RESEND_API_KEY`, `APP_FROM_EMAIL`, `APP_LOGIN_URL` | servidor | E-mail de aprovação |
+| `RESEND_API_KEY`, `APP_FROM_EMAIL`, `APP_LOGIN_URL` | servidor | E-mail de aprovação e aviso de novos contatos comerciais |
+| `LEADS_NOTIFY_EMAIL` | servidor | Opcional. E-mails (separados por vírgula) que recebem os contatos do formulário `/contato`; sem ela, avisa todos os admins |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID`, `MS_REDIRECT_URI` | servidor | Outlook (ver [OUTLOOK_SETUP.md](OUTLOOK_SETUP.md)) |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | frontend | Opcional: outro projeto Supabase |
 

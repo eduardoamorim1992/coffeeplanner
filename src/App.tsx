@@ -20,6 +20,7 @@ import NotFound from "@/pages/NotFound";
 // baixa o próprio código só quando é visitada.
 const DivisionPage = lazy(() => import("@/pages/DivisionPage"));
 const Dashboard = lazy(() => import("@/components/Dashboard"));
+const Contato = lazy(() => import("@/pages/Contato"));
 const Cadastro = lazy(() => import("@/pages/Cadastro"));
 const CadastroObrigado = lazy(() => import("@/pages/CadastroObrigado"));
 const AguardandoAprovacao = lazy(() => import("@/pages/AguardandoAprovacao"));
@@ -205,6 +206,7 @@ export default function App() {
         />
 
         <Route path="/" element={<Landing />} />
+        <Route path="/contato" element={<Contato />} />
         <Route path="*" element={<NotFound />} />
 
         </Routes>

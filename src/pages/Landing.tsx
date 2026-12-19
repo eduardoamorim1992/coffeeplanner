@@ -24,7 +24,7 @@ import {
 import { supabase } from "@/lib/supabase";
 
 /** Para onde vão os botões comerciais ("Pedir demonstração", "Falar com vendas"). */
-const CONTACT_HREF = "/cadastro";
+const CONTACT_HREF = "/contato";
 
 const NAV = [
   { href: "#recursos", label: "Recursos" },
@@ -571,7 +571,7 @@ export default function Landing() {
                     ))}
                   </ul>
                   <Link
-                    to={CONTACT_HREF}
+                    to={`${CONTACT_HREF}?plano=${encodeURIComponent(p.name)}`}
                     className={`mt-8 w-full ${p.highlight ? primaryBtn : secondaryBtn}`}
                   >
                     Falar com vendas
@@ -611,7 +611,7 @@ export default function Landing() {
                 Pronto para organizar a rotina da sua equipe?
               </h2>
               <p className="mx-auto mt-4 max-w-xl text-base text-zinc-300">
-                Solicite o acesso e veja na prática como o Coffe Planner funciona para a sua operação.
+                Peça uma demonstração e veja na prática como o Coffe Planner funciona para a sua operação.
               </p>
               <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
                 <Link to={CONTACT_HREF} className={primaryBtn}>
