@@ -2,9 +2,13 @@ import { useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { useDesktopNotify } from "@/contexts/DesktopNotifyContext";
 import { playNotificationChime } from "@/lib/playNotificationChime";
+import {
+  addNotification,
+  getPrefs,
+  showSystemNotification,
+  type NotificationKind,
+} from "@/lib/notificationCenter";
 
-/** Quantos minutos antes do compromisso avisar. */
-const LEAD_MIN = 10;
 /** De quanto em quanto tempo verificar (ms). */
 const CHECK_MS = 45_000;
 
@@ -49,11 +53,27 @@ function saveReminded(iso: string, set: Set<string>) {
   }
 }
 
+const SEEN_SHARES_KEY = "notif:seen-shares:v1";
+
+function cleanTitle(t: string | null | undefined): string {
+  return (t || "Compromisso").replace(/^\[(Outlook|ICS)\]\s*/, "");
+}
+
+function getSeenShares(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(SEEN_SHARES_KEY) || "[]"));
+  } catch {
+    return new Set();
+  }
+}
+
 /**
- * Verifica periodicamente os compromissos de hoje (com horário, não concluídos)
- * do usuário logado e dispara um lembrete ~10 min antes de cada um:
- * notificação do sistema (se permitida) + alerta interno + som. Cada compromisso
- * só avisa uma vez por dia.
+ * Motor de notificações do app (roda enquanto o app está aberto):
+ * - briefing do dia no primeiro acesso;
+ * - lembrete X min antes de cada compromisso de hoje (X nas preferências);
+ * - aviso de novos pedidos de compartilhamento recebidos.
+ * Cada aviso vai para: histórico (sininho) + aviso na tela + notificação do
+ * sistema (se permitida) + som (se ligado). Nada é avisado duas vezes.
  */
 export function useTaskReminders() {
   const { notify } = useDesktopNotify();
@@ -83,36 +103,76 @@ export function useTaskReminders() {
       return row?.id ?? null;
     }
 
-    function fireReminder(titulo: string, hora: string, minsLeft: number) {
-      const clean = (titulo || "Compromisso").replace(/^\[(Outlook|ICS)\]\s*/, "");
-      const body =
-        minsLeft <= 0 ? `Agora — ${hora}` : `Em ${minsLeft} min — às ${hora}`;
+    /** Dispara um aviso em todos os canais. */
+    function deliver(opts: {
+      kind: NotificationKind;
+      title: string;
+      body?: string;
+      href?: string;
+      tag?: string;
+    }) {
+      addNotification({ kind: opts.kind, title: opts.title, body: opts.body, href: opts.href });
+      void showSystemNotification(opts.title, { body: opts.body, tag: opts.tag, href: opts.href });
+      notify({
+        title: opts.title,
+        description: opts.body,
+        variant: "info",
+        playSound: false,
+        durationMs: 8000,
+      });
+      if (getPrefs().sound) playNotificationChime();
+    }
 
-      try {
-        if ("Notification" in window && Notification.permission === "granted") {
-          const n = new Notification(`🔔 ${clean}`, {
-            body,
-            tag: `${todayIso()}-${hora}-${clean}`,
-            silent: true,
-          });
-          n.onclick = () => {
-            window.focus();
-            n.close();
-          };
-        }
-      } catch {
-        /* ignore */
+    async function checkShareRequests(userId: string) {
+      if (!getPrefs().shareRequests) return;
+      const { data, error } = await supabase
+        .from("activity_share_requests")
+        .select("id, requester_id")
+        .eq("target_id", userId)
+        .eq("status", "pending");
+      if (error || !data || cancelled) return;
+
+      const seen = getSeenShares();
+      const novos = (data as { id: string; requester_id: string }[]).filter(
+        (r) => !seen.has(r.id)
+      );
+      if (novos.length === 0) return;
+
+      const { data: people } = await supabase
+        .from("users")
+        .select("id, nome")
+        .in(
+          "id",
+          novos.map((r) => r.requester_id)
+        );
+      const nomes = new Map(
+        ((people || []) as { id: string; nome: string | null }[]).map((p) => [p.id, p.nome])
+      );
+
+      for (const r of novos) {
+        const quem = nomes.get(r.requester_id) || "Um colega";
+        deliver({
+          kind: "share",
+          title: "Novo pedido de compartilhamento",
+          body: `${quem} pediu para ver suas atividades.`,
+          href: "/compartilhamentos",
+          tag: `share-${r.id}`,
+        });
+        seen.add(r.id);
       }
-
-      // Alerta interno (desktop) + som — sempre, mesmo sem permissão do sistema.
-      notify({ title: clean, description: body, variant: "info", playSound: false });
-      playNotificationChime();
+      // Guarda só os ids ainda pendentes + os recém-vistos (lista não cresce sem fim).
+      const pendentes = new Set((data as { id: string }[]).map((r) => r.id));
+      localStorage.setItem(
+        SEEN_SHARES_KEY,
+        JSON.stringify([...seen].filter((id) => pendentes.has(id)))
+      );
     }
 
     async function check() {
       const userId = userIdRef.current;
       if (!userId || cancelled) return;
 
+      const calendarHref = `/user/${userId}`;
       const iso = todayIso();
       const { data: tasks, error } = await supabase
         .from("atividades")
@@ -121,77 +181,66 @@ export function useTaskReminders() {
         .eq("data", iso)
         .eq("completed", false);
 
-      if (error || !tasks || cancelled) return;
-
-      // Briefing do dia — 1x por dia, no primeiro acesso.
-      const briefKey = `briefing:${iso}`;
-      if (!localStorage.getItem(briefKey)) {
-        localStorage.setItem(briefKey, "1");
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-          const k = localStorage.key(i);
-          if (k && k.startsWith("briefing:") && k !== briefKey) {
-            localStorage.removeItem(k);
-          }
-        }
+      if (!error && tasks && !cancelled) {
         const pend = tasks as { titulo: string; hora: string | null }[];
-        if (pend.length > 0) {
-          const comTempo = pend
-            .filter((t) => parseHora(t.hora) != null)
-            .sort(
-              (a, b) =>
-                (parseHora(a.hora) as number) - (parseHora(b.hora) as number)
-            );
-          const prox = comTempo[0];
-          const proxTxt = prox
-            ? `Próximo: ${prox.hora} — ${(prox.titulo || "").replace(
-                /^\[(Outlook|ICS)\]\s*/,
-                ""
-              )}`
-            : "Tenha um ótimo dia!";
-          const titulo = `📅 Você tem ${pend.length} compromisso${
-            pend.length > 1 ? "s" : ""
-          } hoje`;
-          try {
-            if (
-              "Notification" in window &&
-              Notification.permission === "granted"
-            ) {
-              const n = new Notification(titulo, { body: proxTxt, silent: true });
-              n.onclick = () => {
-                window.focus();
-                n.close();
-              };
+
+        // Briefing do dia — 1x por dia, no primeiro acesso.
+        const briefKey = `briefing:${iso}`;
+        if (!localStorage.getItem(briefKey)) {
+          localStorage.setItem(briefKey, "1");
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith("briefing:") && k !== briefKey) {
+              localStorage.removeItem(k);
             }
-          } catch {
-            /* ignore */
           }
-          notify({
-            title: titulo,
-            description: proxTxt,
-            variant: "info",
-            playSound: false,
-          });
-          playNotificationChime();
+          if (pend.length > 0) {
+            const prox = pend
+              .filter((t) => parseHora(t.hora) != null)
+              .sort((a, b) => (parseHora(a.hora) as number) - (parseHora(b.hora) as number))
+              .find((t) => (parseHora(t.hora) as number) >= nowMinutes());
+            deliver({
+              kind: "briefing",
+              title: `Você tem ${pend.length} compromisso${pend.length > 1 ? "s" : ""} hoje`,
+              body: prox
+                ? `Próximo: ${prox.hora?.slice(0, 5)} — ${cleanTitle(prox.titulo)}`
+                : "Tenha um ótimo dia!",
+              href: calendarHref,
+              tag: `briefing-${iso}`,
+            });
+          }
         }
+
+        // Lembretes antes de cada compromisso.
+        const lead = getPrefs().leadMin;
+        const reminded = getReminded(iso);
+        const now = nowMinutes();
+        let changed = false;
+
+        for (const t of pend) {
+          const tm = parseHora(t.hora);
+          if (tm == null) continue;
+          const key = `${t.hora}|${(t.titulo || "").trim().toLowerCase()}`;
+          if (reminded.has(key)) continue;
+          if (now >= tm - lead && now <= tm) {
+            const hora = (t.hora as string).slice(0, 5);
+            const mins = tm - now;
+            deliver({
+              kind: "reminder",
+              title: cleanTitle(t.titulo),
+              body: mins <= 0 ? `Agora — ${hora}` : `Em ${mins} min — às ${hora}`,
+              href: calendarHref,
+              tag: `${iso}-${key}`,
+            });
+            reminded.add(key);
+            changed = true;
+          }
+        }
+
+        if (changed) saveReminded(iso, reminded);
       }
 
-      const reminded = getReminded(iso);
-      const now = nowMinutes();
-      let changed = false;
-
-      for (const t of tasks as { titulo: string; hora: string | null }[]) {
-        const tm = parseHora(t.hora);
-        if (tm == null) continue;
-        const key = `${t.hora}|${(t.titulo || "").trim().toLowerCase()}`;
-        if (reminded.has(key)) continue;
-        if (now >= tm - LEAD_MIN && now <= tm) {
-          fireReminder(t.titulo, t.hora as string, tm - now);
-          reminded.add(key);
-          changed = true;
-        }
-      }
-
-      if (changed) saveReminded(iso, reminded);
+      await checkShareRequests(userId);
     }
 
     resolveUserId().then((id) => {
@@ -200,6 +249,12 @@ export function useTaskReminders() {
       check();
       timer = setInterval(check, CHECK_MS);
     });
+
+    // Ao voltar para a aba, verifica na hora (o navegador atrasa timers em segundo plano).
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session?.user) {
@@ -214,6 +269,7 @@ export function useTaskReminders() {
     return () => {
       cancelled = true;
       if (timer) clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
       sub.subscription.unsubscribe();
     };
   }, [notify]);

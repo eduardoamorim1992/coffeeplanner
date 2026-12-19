@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, UserPlus } from "lucide-react";
+import { ChevronDown, Trash2, UserPlus } from "lucide-react";
 
 const ROLES = [
   "assistente",
@@ -14,6 +14,101 @@ const ROLES = [
 ];
 
 type ManagerOption = { id: string; nome: string };
+
+type DeleteTarget = { id: string; nome?: string | null; email?: string | null };
+
+/** Confirmação de exclusão: exige digitar o e-mail (ou nome) do usuário. */
+function DeleteUserDialog({
+  target,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  target: DeleteTarget;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const [typed, setTyped] = useState("");
+  const expected = String(target.email || target.nome || "").trim().toLowerCase();
+  const matches = expected !== "" && typed.trim().toLowerCase() === expected;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) onCancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onCancel]);
+
+  return (
+    <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" role="presentation">
+      <button
+        type="button"
+        aria-label="Cancelar"
+        className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
+        onClick={() => !busy && onCancel()}
+      />
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-user-title"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-red-900/60 bg-card p-6 shadow-2xl"
+      >
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-500">
+            <Trash2 className="h-5 w-5" aria-hidden />
+          </div>
+          <div className="min-w-0">
+            <h2 id="delete-user-title" className="text-lg font-semibold text-foreground">
+              Excluir conta de {target.nome || "usuário"}?
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Remove o login, o perfil e todos os dados dessa pessoa: atividades, OKRs,
+              insights, vínculos com gestores, compartilhamentos e conexão com o Outlook.
+              <strong className="text-foreground"> Não dá para desfazer.</strong>
+            </p>
+          </div>
+        </div>
+
+        <label htmlFor="delete-user-confirm" className="mt-5 block text-sm text-muted-foreground">
+          Para confirmar, digite{" "}
+          <span className="font-mono font-semibold text-foreground">{expected}</span>
+        </label>
+        <input
+          id="delete-user-confirm"
+          autoFocus
+          autoComplete="off"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && matches && !busy) onConfirm();
+          }}
+          className="mt-1.5 w-full rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-foreground focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500"
+        />
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            className="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={!matches || busy}
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {busy ? "Excluindo…" : "Excluir definitivamente"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Menu escuro — evita select nativo (lista branca / baixo contraste no Windows). */
 function AddManagerMenu({
@@ -105,6 +200,54 @@ export default function AdminUsers() {
   const [successMessage, setSuccessMessage] = useState("");
   /** Filtro da lista (não confundir com email do formulário de novo usuário) */
   const [listSearch, setListSearch] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  /** id (Auth) de quem está logado — não mostramos "Excluir" na própria conta. */
+  const [myAuthId, setMyAuthId] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setMyAuthId(data.user?.id ?? null));
+  }, []);
+
+  function isMe(u: { id: string; auth_id?: string | null }) {
+    return !!myAuthId && (u.id === myAuthId || u.auth_id === myAuthId);
+  }
+
+  // 🔥 EXCLUIR CONTA (via API do servidor; só admin)
+  async function confirmDeleteUser() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      const res = await fetch("/api/delete-user", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ userId: deleteTarget.id }),
+      });
+      const payload = (await res.json().catch(() => null)) as
+        | { error?: string; warning?: string }
+        | null;
+      if (!res.ok) {
+        setErrorMessage(payload?.error || "Não foi possível excluir a conta.");
+        return;
+      }
+      setSuccessMessage(
+        payload?.warning || `Conta de ${deleteTarget.nome || deleteTarget.email || "usuário"} excluída.`
+      );
+      setDeleteTarget(null);
+      await loadData();
+    } catch {
+      setErrorMessage("Erro de conexão ao excluir a conta.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   // 🔥 LOAD
   async function loadData() {
@@ -404,13 +547,22 @@ export default function AdminUsers() {
                   <div className="font-medium text-foreground">{u.nome}</div>
                   <div className="text-xs text-zinc-400">{u.email}</div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => approveUser(u)}
-                  className="shrink-0 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
-                >
-                  Aprovar
-                </button>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(u)}
+                    className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:border-red-500/60 hover:text-red-400"
+                  >
+                    Recusar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => approveUser(u)}
+                    className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                  >
+                    Aprovar
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -578,11 +730,34 @@ export default function AdminUsers() {
                   onPick={(managerId) => void addManager(u.id, managerId)}
                 />
 
+                {isMe(u) ? (
+                  <span className="text-[11px] text-muted-foreground">Sua conta</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(u)}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-red-500/10 hover:text-red-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                    Excluir conta
+                  </button>
+                )}
+
               </div>
             </div>
           );
         })}
       </div>
+
+      {deleteTarget ? (
+        <DeleteUserDialog
+          key={deleteTarget.id}
+          target={deleteTarget}
+          busy={deleting}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void confirmDeleteUser()}
+        />
+      ) : null}
     </div>
   );
 }
