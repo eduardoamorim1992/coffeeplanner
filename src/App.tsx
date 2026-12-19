@@ -13,6 +13,7 @@ import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { TaskReminders } from "@/components/TaskReminders";
 import { PageLoader } from "@/components/PageLoader";
 import Login from "@/pages/Login";
+import Landing from "@/pages/Landing";
 import NotFound from "@/pages/NotFound";
 
 // Páginas carregadas sob demanda: o login abre rápido e cada tela
@@ -203,7 +204,7 @@ export default function App() {
           }
         />
 
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<Landing />} />
         <Route path="*" element={<NotFound />} />
 
         </Routes>

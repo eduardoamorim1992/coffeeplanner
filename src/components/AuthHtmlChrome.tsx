@@ -6,6 +6,7 @@ const AUTH_HTML_BG = "hsl(220, 20%, 7%)";
 
 function isAuthPublicPath(pathname: string): boolean {
   return (
+    pathname === "/" ||
     pathname === "/login" ||
     pathname === "/cadastro" ||
     pathname === "/cadastro/obrigado" ||

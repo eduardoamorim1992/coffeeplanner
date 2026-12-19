@@ -13,23 +13,26 @@
     <link rel="apple-touch-icon" href="/coffee.svg" />
 
     <!-- Nome da aplicação -->
-    <title>CoffePlanner</title>
-    <meta name="description" content="Sistema de planejamento e controle semanal das divisões." />
+    <title>Coffe Planner — Gestão de rotina, metas e equipes</title>
+    <meta name="description" content="Agenda de atividades, lembretes, indicadores e OKRs em um só lugar. Cada pessoa organiza o próprio dia e cada gestor acompanha a equipe em tempo real." />
     <meta name="author" content="CoffePlanner" />
 
     <!-- Favicon -->
     <link rel="icon" href="/coffee.svg" />
+    <link rel="canonical" href="https://coffeplanner.online/" />
 
     <!-- Open Graph -->
-    <meta property="og:title" content="CoffePlanner" />
-    <meta property="og:description" content="Sistema de planejamento semanal corporativo." />
+    <meta property="og:title" content="Coffe Planner — Gestão de rotina, metas e equipes" />
+    <meta property="og:description" content="Agenda, lembretes, indicadores e OKRs para equipes. Cada gestor acompanha a rotina do time em tempo real." />
+    <meta property="og:url" content="https://coffeplanner.online/" />
+    <meta property="og:locale" content="pt_BR" />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/coffee.svg" />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="CoffePlanner" />
-    <meta name="twitter:description" content="Sistema de planejamento semanal corporativo." />
+    <meta name="twitter:title" content="Coffe Planner — Gestão de rotina, metas e equipes" />
+    <meta name="twitter:description" content="Agenda, lembretes, indicadores e OKRs para equipes. Cada gestor acompanha a rotina do time em tempo real." />
     <meta name="twitter:image" content="/coffee.svg" />
   </head>
 
@@ -39,6 +42,7 @@
       (function () {
         var p = location.pathname;
         if (
+          p === "/" ||
           p === "/login" ||
           p === "/cadastro" ||
           p === "/cadastro/obrigado" ||
