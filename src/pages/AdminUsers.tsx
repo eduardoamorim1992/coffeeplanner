@@ -285,9 +285,14 @@ export default function AdminUsers() {
     let notifyError = "";
     if (email) {
       try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
         const notifyRes = await fetch("/api/notify-user-approved", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
           body: JSON.stringify({ email, nome }),
         });
         if (!notifyRes.ok) {

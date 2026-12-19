@@ -25,9 +25,16 @@ import WebGpuLiquidDemo from "@/pages/WebGpuLiquidDemo";
 import { useAuthUser } from "@/hooks/useAuthUser";
 import { supabase } from "@/lib/supabase";
 
-type Gate = "idle" | "loading" | "ok" | "pending" | "no_profile";
+type Gate = "idle" | "loading" | "ok" | "pending" | "no_profile" | "forbidden";
 
-function ProtectedRoute({ children }: { children: ReactNode }) {
+function ProtectedRoute({
+  children,
+  requireAdmin = false,
+}: {
+  children: ReactNode;
+  /** Só libera para role "admin" (lido do banco, não do localStorage). */
+  requireAdmin?: boolean;
+}) {
   const { user, loading: authLoading } = useAuthUser();
   const [gate, setGate] = useState<Gate>("idle");
 
@@ -77,13 +84,18 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
         return;
       }
 
+      if (requireAdmin && row.role !== "admin") {
+        setGate("forbidden");
+        return;
+      }
+
       setGate("ok");
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [user?.id, user?.email, authLoading]);
+  }, [user?.id, user?.email, authLoading, requireAdmin]);
 
   if (authLoading || (user && gate === "loading")) {
     return (
@@ -103,6 +115,19 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 
   if (gate === "no_profile") {
     return <Navigate to="/login" replace />;
+  }
+
+  if (gate === "forbidden") {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  // Evita renderizar a página protegida antes de o gate terminar.
+  if (gate !== "ok") {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-background px-4 text-foreground">
+        <p className="text-sm text-muted-foreground">Carregando sessão…</p>
+      </div>
+    );
   }
 
   return <>{children}</>;
@@ -148,7 +173,7 @@ export default function App() {
         <Route
           path="/admin/users"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute requireAdmin>
               <AdminUsers />
             </ProtectedRoute>
           }

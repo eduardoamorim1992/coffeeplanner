@@ -1,7 +1,10 @@
+import { requireAdmin } from "./_lib/auth.js";
+
 const RESEND_API_URL = "https://api.resend.com/emails";
 
 type AnyReq = {
   method?: string;
+  headers?: Record<string, unknown>;
   body?: {
     email?: string;
     nome?: string;
@@ -13,7 +16,20 @@ type AnyRes = {
   json: (payload: unknown) => void;
 };
 
-function buildHtml(nome: string, loginUrl: string) {
+const EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function buildHtml(rawNome: string, rawLoginUrl: string) {
+  const nome = escapeHtml(rawNome);
+  const loginUrl = escapeHtml(rawLoginUrl);
   return `
   <div style="font-family: Inter, Arial, sans-serif; color: #111827;">
     <h2 style="margin-bottom: 8px;">Cadastro aprovado</h2>
@@ -33,9 +49,13 @@ export default async function handler(req: AnyReq, res: AnyRes) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  // Só administradores podem disparar e-mails em nome do domínio.
+  const caller = await requireAdmin(req, res);
+  if (!caller) return;
+
   const email = String(req.body?.email || "").trim().toLowerCase();
-  const nome = String(req.body?.nome || "").trim();
-  if (!email || !email.includes("@")) {
+  const nome = String(req.body?.nome || "").trim().slice(0, 120);
+  if (!email || !EMAIL_RE.test(email)) {
     return res.status(400).json({ error: "Email inválido." });
   }
 
@@ -64,10 +84,8 @@ export default async function handler(req: AnyReq, res: AnyRes) {
 
     const payload = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      return res.status(502).json({
-        error: "Falha ao enviar e-mail de aprovação.",
-        detail: payload,
-      });
+      console.error("notify-user-approved: Resend falhou", upstream.status, payload);
+      return res.status(502).json({ error: "Falha ao enviar e-mail de aprovação." });
     }
 
     return res.status(200).json({ ok: true, id: payload?.id || null });

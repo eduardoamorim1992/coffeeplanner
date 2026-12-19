@@ -7,6 +7,8 @@ export type AppUser = {
   /** id na tabela public.users — é o que vai em atividades.user_id e outlook_connections.user_id */
   appId: string;
   nome: string | null;
+  /** valor de users.role (ex.: "admin", "gerente"…) */
+  role: string | null;
 };
 
 function readBearer(req: any): string | null {
@@ -31,11 +33,12 @@ export async function requireUser(req: any): Promise<AppUser | null> {
 
   const authUser = data.user;
 
-  let row: { id: string; nome: string | null } | null = null;
+  let row: { id: string; nome: string | null; role: string | null } | null =
+    null;
   {
     const r = await admin
       .from("users")
-      .select("id, nome")
+      .select("id, nome, role")
       .eq("id", authUser.id)
       .maybeSingle();
     row = (r.data as any) ?? null;
@@ -43,7 +46,7 @@ export async function requireUser(req: any): Promise<AppUser | null> {
   if (!row && authUser.email) {
     const r = await admin
       .from("users")
-      .select("id, nome")
+      .select("id, nome, role")
       .eq("email", authUser.email.toLowerCase())
       .maybeSingle();
     row = (r.data as any) ?? null;
@@ -55,7 +58,25 @@ export async function requireUser(req: any): Promise<AppUser | null> {
     email: authUser.email ?? null,
     appId: row.id,
     nome: row.nome ?? null,
+    role: row.role ?? null,
   };
+}
+
+/**
+ * Igual a requireUser, mas só aceita quem tem role "admin" em public.users.
+ * Responde 401/403 por conta própria; retorna null nesses casos.
+ */
+export async function requireAdmin(req: any, res: any): Promise<AppUser | null> {
+  const user = await requireUser(req);
+  if (!user) {
+    res.status(401).json({ error: "Não autenticado." });
+    return null;
+  }
+  if (user.role !== "admin") {
+    res.status(403).json({ error: "Acesso restrito a administradores." });
+    return null;
+  }
+  return user;
 }
 
 function stateSecret(): string {
