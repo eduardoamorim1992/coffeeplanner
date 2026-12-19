@@ -35,7 +35,15 @@ function whatsappLink(phone: string): string {
 }
 
 /** Contatos enviados pelo formulário comercial (/contato). Só para admin. */
-export function LeadsPanel() {
+export function LeadsPanel({
+  embedded = false,
+  onNewCount,
+}: {
+  /** Dentro de uma aba: sem cartão nem título recolhível. */
+  embedded?: boolean;
+  /** Informa quantos contatos estão como "novo" (para o número na aba). */
+  onNewCount?: (n: number) => void;
+} = {}) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -83,13 +91,29 @@ export function LeadsPanel() {
   }
 
   const novos = leads.filter((l) => l.status === "novo").length;
+  useEffect(() => {
+    onNewCount?.(novos);
+  }, [novos, onNewCount]);
+  const isOpen = embedded || open;
   const visible = showClosed
     ? leads
     : leads.filter((l) => l.status === "novo" || l.status === "em_contato");
 
   return (
-    <section className="mb-8 rounded-xl border border-border bg-card/60 p-4">
-      <div className="flex items-center justify-between gap-3">
+    <section className={embedded ? "" : "mb-8 rounded-lg border border-border bg-card p-4"}>
+      {embedded ? (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">Pedidos enviados pelo formulário "Fale com vendas" do site.</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-[13px] font-medium hover:bg-muted"
+          >
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden /> Atualizar
+          </button>
+        </div>
+      ) : null}
+      <div className={embedded ? "hidden" : "flex items-center justify-between gap-3"}>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -115,13 +139,17 @@ export function LeadsPanel() {
         </button>
       </div>
 
-      {open ? (
-        <div className="mt-3">
-          <p className="mb-3 text-sm text-muted-foreground">
-            Pedidos enviados pelo formulário "Fale com vendas" do site.
-          </p>
+      {isOpen ? (
+        <div className={embedded ? "" : "mt-3"}>
+          {!embedded ? (
+            <p className="mb-3 text-sm text-muted-foreground">
+              Pedidos enviados pelo formulário "Fale com vendas" do site.
+            </p>
+          ) : null}
 
-          {error ? <p className="mb-3 text-sm text-amber-500">{error}</p> : null}
+          {error ? (
+            <p className="mb-3 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">{error}</p>
+          ) : null}
 
           {!loading && !error && visible.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
@@ -133,7 +161,7 @@ export function LeadsPanel() {
             {visible.map((l) => {
               const st = STATUS.find((s) => s.value === l.status) ?? STATUS[0];
               return (
-                <li key={l.id} className="rounded-lg border border-border bg-card/80 px-3 py-3">
+                <li key={l.id} className="rounded-lg border border-border bg-card px-4 py-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-medium text-foreground">
@@ -155,7 +183,7 @@ export function LeadsPanel() {
                     <select
                       value={l.status}
                       onChange={(e) => void changeStatus(l.id, e.target.value as Lead["status"])}
-                      className={`rounded border bg-muted/40 px-2 py-1 text-xs font-medium ${st.cls}`}
+                      className={`h-7 rounded-md border bg-background px-2 text-xs font-medium [color-scheme:light] dark:[color-scheme:dark] ${st.cls}`}
                       aria-label={`Status de ${l.empresa}`}
                     >
                       {STATUS.map((s) => (

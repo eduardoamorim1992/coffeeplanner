@@ -9,6 +9,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useState } from "react";
+import { getPreferences } from "@/lib/preferences";
 import type { Dispatch, SetStateAction, ReactNode } from "react";
 
 interface Task {
@@ -44,7 +45,8 @@ export function CalendarView({
   canReplicate,
   actionSlot,
 }: CalendarViewProps) {
-  const [calendarMode, setCalendarMode] = useState<"month" | "week">("month");
+  // Começa na visualização escolhida em Configurações.
+  const [calendarMode, setCalendarMode] = useState<"month" | "week">(() => getPreferences().calendarView);
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   const [viewYear, setViewYear] = useState(today.getFullYear());
 

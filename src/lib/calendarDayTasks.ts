@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { supabase } from "@/lib/supabase";
+import { emitTasksChanged } from "@/lib/taskEvents";
 
 export type CalendarTask = {
   id: string;
@@ -47,4 +48,5 @@ export async function toggleCalendarDayTask(
       )
     ),
   }));
+  emitTasksChanged();
 }

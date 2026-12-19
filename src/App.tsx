@@ -26,10 +26,29 @@ const CadastroObrigado = lazy(() => import("@/pages/CadastroObrigado"));
 const AguardandoAprovacao = lazy(() => import("@/pages/AguardandoAprovacao"));
 const AdminUsers = lazy(() => import("@/pages/AdminUsers"));
 const CompartilhamentoAtividades = lazy(() => import("@/pages/CompartilhamentoAtividades"));
-const AlterarSenha = lazy(() => import("@/pages/AlterarSenha"));
 const DefinirSenha = lazy(() => import("@/pages/DefinirSenha"));
+const Inicio = lazy(() => import("@/pages/Inicio"));
+const Tarefas = lazy(() => import("@/pages/Tarefas"));
+const Equipe = lazy(() => import("@/pages/Equipe"));
+const Configuracoes = lazy(() => import("@/pages/Configuracoes"));
 import { useAuthUser } from "@/hooks/useAuthUser";
 import { supabase } from "@/lib/supabase";
+import { getPreferences } from "@/lib/preferences";
+import { getMyProfile } from "@/lib/tasks";
+
+/** /app → tela inicial escolhida em Configurações (padrão: Início). */
+function HomeRedirect() {
+  const [to, setTo] = useState<string | null>(null);
+  useEffect(() => {
+    const home = getPreferences().home;
+    if (home === "agenda") {
+      void getMyProfile().then((p) => setTo(p ? `/user/${p.id}` : "/inicio"));
+    } else {
+      setTo(home === "tarefas" ? "/tarefas" : home === "dashboard" ? "/dashboard" : "/inicio");
+    }
+  }, []);
+  return to ? <Navigate to={to} replace /> : <PageLoader label="Abrindo…" />;
+}
 
 type Gate = "idle" | "loading" | "ok" | "pending" | "no_profile" | "forbidden";
 
@@ -120,7 +139,7 @@ function ProtectedRoute({
   }
 
   if (gate === "forbidden") {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/inicio" replace />;
   }
 
   // Evita renderizar a página protegida antes de o gate terminar.
@@ -178,11 +197,49 @@ export default function App() {
           }
         />
 
+        <Route path="/alterar-senha" element={<Navigate to="/configuracoes?aba=seguranca" replace />} />
+
         <Route
-          path="/alterar-senha"
+          path="/app"
           element={
             <ProtectedRoute>
-              <AlterarSenha />
+              <HomeRedirect />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/inicio"
+          element={
+            <ProtectedRoute>
+              <Inicio />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/tarefas"
+          element={
+            <ProtectedRoute>
+              <Tarefas />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/equipe"
+          element={
+            <ProtectedRoute>
+              <Equipe />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/configuracoes"
+          element={
+            <ProtectedRoute>
+              <Configuracoes />
             </ProtectedRoute>
           }
         />

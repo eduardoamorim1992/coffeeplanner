@@ -147,7 +147,7 @@ export default function Login() {
     }
 
     setLoading(false);
-    navigate(`/user/${userData.id}`);
+    navigate("/app");
   };
 
   const handleForgotPassword = async () => {

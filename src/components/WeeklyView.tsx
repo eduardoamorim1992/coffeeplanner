@@ -11,6 +11,17 @@ import {
   type CalendarTask,
 } from "@/lib/calendarDayTasks";
 import type { AtividadeRow } from "@/types/db";
+import { toast } from "sonner";
+import {
+  createTasks,
+  deleteTasks,
+  emitTasksChanged,
+  normalizePriority,
+  todayIso,
+  type TaskRepeat,
+} from "@/lib/tasks";
+import { confirmAction, openEditTask } from "@/lib/uiStore";
+import { getPreferences } from "@/lib/preferences";
 
 function parseLocalDate(dateString: string) {
   const [year, month, day] = dateString.split("-").map(Number);
@@ -105,150 +116,52 @@ export function WeeklyView({
     setSelectedDate(formatDateLocal(d));
   }
 
-  function normalizePriority(p: string) {
-    if (!p) return "media";
-    if (p.toLowerCase().includes("alta")) return "alta";
-    if (p.toLowerCase().includes("baixa")) return "baixa";
-    return "media";
-  }
-
-  function buildRecurringDates(
-    startIso: string,
-    repeat: "none" | "daily" | "weekly" | "monthly"
-  ): string[] {
-    const [y, m, d] = startIso.split("-").map(Number);
-    const base = new Date(y, m - 1, d);
-    const fmt = (dt: Date) =>
-      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(
-        dt.getDate()
-      ).padStart(2, "0")}`;
-    const out = [startIso];
-    const push = (count: number, step: (dt: Date, i: number) => void) => {
-      for (let i = 1; i <= count; i++) {
-        const dt = new Date(base);
-        step(dt, i);
-        out.push(fmt(dt));
-      }
-    };
-    if (repeat === "daily") push(13, (dt, i) => dt.setDate(dt.getDate() + i));
-    else if (repeat === "weekly") push(7, (dt, i) => dt.setDate(dt.getDate() + 7 * i));
-    else if (repeat === "monthly") push(5, (dt, i) => dt.setMonth(dt.getMonth() + i));
-    return out;
-  }
-
   async function addTask(
     dayDate: string,
     title: string,
     priority: CalendarTask["priority"],
     time: string,
-    repeat: "none" | "daily" | "weekly" | "monthly" = "none"
+    repeat: TaskRepeat = "none"
   ) {
-
-    if (!title) {
-      alert("Digite uma atividade");
-      return;
+    if (!title.trim()) return;
+    try {
+      const data = await createTasks({
+        title,
+        date: dayDate,
+        time: time && time !== "--:--" ? time : null,
+        priority: normalizePriority(priority),
+        repeat,
+      });
+      setCalendarData((prev) => {
+        const next = { ...prev };
+        for (const r of data) {
+          next[r.data] = sortDayTasks([
+            ...(next[r.data] || []).filter((t) => t.id !== r.id),
+            {
+              id: r.id,
+              title: r.titulo,
+              time: r.hora ? r.hora.slice(0, 5) : null,
+              completed: r.completed,
+              priority: normalizePriority(r.prioridade),
+            },
+          ]);
+        }
+        return next;
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao salvar atividade");
     }
-
-    const userId = await getUserId();
-
-    if (!userId) {
-      alert("Usuário não identificado");
-      return;
-    }
-
-    const safeTime =
-      time && time !== "--:--" ? time : null;
-
-    const safePriority = normalizePriority(priority);
-
-    const rows = buildRecurringDates(dayDate, repeat).map((d) => ({
-      user_id: userId,
-      data: d,
-      hora: safeTime,
-      titulo: title,
-      prioridade: safePriority,
-      completed: false,
-    }));
-
-    const { data, error } = await supabase
-      .from("atividades")
-      .insert(rows)
-      .select();
-
-    if (error) {
-      console.error("ERRO:", error);
-      alert("Erro ao salvar atividade");
-      return;
-    }
-
-    setCalendarData((prev) => {
-      const next = { ...prev };
-      for (const r of data || []) {
-        next[r.data] = sortDayTasks([
-          ...(next[r.data] || []),
-          {
-            id: r.id,
-            title: r.titulo,
-            time: r.hora ? r.hora.slice(0, 5) : null, // 🔥 SEM SEGUNDOS
-            completed: r.completed,
-            priority: r.prioridade,
-          },
-        ]);
-      }
-      return next;
-    });
   }
 
-  async function editTask(dayDate: string, task: CalendarTask) {
-    const nextTitleRaw = window.prompt(
-      "Editar descrição da atividade:",
-      task.title
-    );
-    if (nextTitleRaw === null) return;
-
-    const nextTitle = nextTitleRaw.trim();
-    if (!nextTitle) {
-      alert("A descrição não pode ficar vazia.");
-      return;
-    }
-
-    const nextTimeRaw = window.prompt(
-      "Editar horário (HH:MM). Deixe vazio para remover:",
-      task.time || ""
-    );
-    if (nextTimeRaw === null) return;
-
-    const nextTime = nextTimeRaw.trim();
-    const safeTime = nextTime ? nextTime : null;
-
-    const { error } = await supabase
-      .from("atividades")
-      .update({
-        titulo: nextTitle,
-        hora: safeTime,
-      })
-      .eq("id", task.id);
-
-    if (error) {
-      console.error("Erro ao editar atividade:", error);
-      alert("Não foi possível editar a atividade.");
-      return;
-    }
-
-    setCalendarData((prev) => ({
-      ...prev,
-      [dayDate]: sortDayTasks(
-        (prev[dayDate] || []).map((t) =>
-          t.id === task.id
-            ? {
-                ...t,
-                title: nextTitle,
-                time: safeTime,
-              }
-            : t
-        )
-      ),
-    }));
+  function editTask(dayDate: string, task: CalendarTask) {
+    openEditTask({
+      id: task.id,
+      titulo: task.title,
+      data: dayDate,
+      hora: task.time ?? null,
+      prioridade: task.priority,
+      completed: task.completed,
+    });
   }
 
   async function toggleTask(dayDate: string, taskId: string) {
@@ -261,11 +174,25 @@ export function WeeklyView({
   }
 
   async function deleteTask(dayDate: string, taskId: string) {
+    const task = (calendarData[dayDate] || []).find((t) => t.id === taskId);
+    // A confirmação pode ser desligada em Configurações → Preferências.
+    if (getPreferences().confirmDelete) {
+      const ok = await confirmAction({
+        title: "Excluir atividade?",
+        description: task ? `"${task.title}" será removida. Não dá para desfazer.` : "Não dá para desfazer.",
+        confirmLabel: "Excluir",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
 
-    await supabase
-      .from("atividades")
-      .delete()
-      .eq("id", taskId);
+    try {
+      await deleteTasks([taskId]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível excluir.");
+      return;
+    }
+    toast.success("Atividade excluída");
 
     setCalendarData((prev) => ({
       ...prev,
@@ -370,6 +297,8 @@ export function WeeklyView({
     });
 
     setCalendarData(updated);
+    emitTasksChanged();
+    toast.success(`${inserts.length} atividade${inserts.length === 1 ? "" : "s"} replicada${inserts.length === 1 ? "" : "s"}`);
   }
 
   return (
@@ -422,7 +351,7 @@ export function WeeklyView({
           <WeekCard
             key={day.date}
             day={day}
-            isToday={false}
+            isToday={day.date === todayIso()}
             index={i}
             onToggleTask={(id) => toggleTask(day.date, id)}
             onDeleteTask={(id) => deleteTask(day.date, id)}

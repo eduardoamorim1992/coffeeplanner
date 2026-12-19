@@ -3,21 +3,33 @@ import { useNavigate } from "react-router-dom";
 import {
   CalendarDays,
   CornerDownLeft,
-  KeyRound,
+  Home,
+  Keyboard,
   LayoutDashboard,
+  Lightbulb,
+  ListChecks,
+  LogOut,
+  Plus,
   Search,
+  Settings,
   Share2,
+  SunMoon,
+  UsersRound,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import { initials, roleLabel, useDirectory } from "@/lib/teamDirectory";
+import { openNewTask, openQuickInsight, setShortcutsOpen } from "@/lib/uiStore";
+import { toggleTheme } from "@/hooks/useTheme";
+import { supabase } from "@/lib/supabase";
 
 type Item = {
   id: string;
   label: string;
   hint?: string;
-  group: "Páginas" | "Pessoas";
-  href: string;
+  group: "Ações" | "Páginas" | "Pessoas";
+  href?: string;
+  run?: () => void;
   icon?: LucideIcon;
   avatar?: string;
 };
@@ -35,12 +47,31 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const inputRef = useRef<HTMLInputElement>(null);
 
   const items = useMemo<Item[]>(() => {
+    const actions: Item[] = [
+      { id: "a-new", label: "Nova atividade", hint: "N", group: "Ações", run: () => openNewTask(), icon: Plus },
+      { id: "a-note", label: "Anotação rápida", hint: "Alt+Shift+I", group: "Ações", run: openQuickInsight, icon: Lightbulb },
+      { id: "a-theme", label: "Alternar tema claro/escuro", group: "Ações", run: toggleTheme, icon: SunMoon },
+      { id: "a-keys", label: "Atalhos de teclado", hint: "?", group: "Ações", run: () => setShortcutsOpen(true), icon: Keyboard },
+      {
+        id: "a-out",
+        label: "Sair",
+        group: "Ações",
+        icon: LogOut,
+        run: () => {
+          void supabase.auth.signOut().then(() => navigate("/login"));
+        },
+      },
+    ];
+
     const pages: Item[] = [];
+    pages.push({ id: "p-home", label: "Início", group: "Páginas", href: "/inicio", icon: Home });
     if (me) pages.push({ id: "p-agenda", label: "Minha agenda", group: "Páginas", href: `/user/${me.id}`, icon: CalendarDays });
+    pages.push({ id: "p-tasks", label: "Tarefas", group: "Páginas", href: "/tarefas", icon: ListChecks });
     if (isAdmin || isManager) pages.push({ id: "p-dash", label: "Dashboard", group: "Páginas", href: "/dashboard", icon: LayoutDashboard });
+    if (isAdmin || isManager) pages.push({ id: "p-team", label: "Equipe", group: "Páginas", href: "/equipe", icon: UsersRound });
     pages.push({ id: "p-share", label: "Compartilhamentos", group: "Páginas", href: "/compartilhamentos", icon: Share2 });
     if (isAdmin) pages.push({ id: "p-users", label: "Usuários e contatos", group: "Páginas", href: "/admin/users", icon: Users });
-    pages.push({ id: "p-pass", label: "Alterar senha", group: "Páginas", href: "/alterar-senha", icon: KeyRound });
+    pages.push({ id: "p-settings", label: "Configurações", group: "Páginas", href: "/configuracoes", icon: Settings });
 
     const ppl: Item[] = people
       .filter((p) => p.id !== me?.id)
@@ -54,9 +85,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       }));
 
     const q = normalize(query.trim());
-    const all = [...pages, ...ppl];
+    const all = [...actions, ...pages, ...ppl];
     return q ? all.filter((i) => normalize(`${i.label} ${i.hint ?? ""}`).includes(q)) : all;
-  }, [me, people, isAdmin, isManager, query]);
+  }, [me, people, isAdmin, isManager, query, navigate]);
 
   useEffect(() => {
     if (open) {
@@ -73,7 +104,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const go = (item: Item | undefined) => {
     if (!item) return;
     onClose();
-    navigate(item.href);
+    if (item.run) item.run();
+    else if (item.href) navigate(item.href);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -108,9 +140,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Buscar pessoa ou página…"
+            placeholder="Buscar pessoa, página ou ação…"
             className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:outline-none"
-            aria-label="Buscar pessoa ou página"
+            aria-label="Buscar pessoa, página ou ação"
           />
           <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">Esc</kbd>
         </div>
@@ -145,8 +177,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                       </span>
                     )}
                     <span className="truncate">{item.label}</span>
-                    {item.hint ? <span className="text-xs text-muted-foreground">{item.hint}</span> : null}
-                    {idx === active ? (
+                    {item.hint && item.group === "Ações" ? (
+                      <kbd className="ml-auto rounded border border-border bg-muted px-1.5 py-0.5 font-sans text-[10px] text-muted-foreground">
+                        {item.hint}
+                      </kbd>
+                    ) : item.hint ? (
+                      <span className="text-xs text-muted-foreground">{item.hint}</span>
+                    ) : null}
+                    {idx === active && !(item.hint && item.group === "Ações") ? (
                       <CornerDownLeft className="ml-auto h-3.5 w-3.5 text-muted-foreground" aria-hidden />
                     ) : null}
                   </button>

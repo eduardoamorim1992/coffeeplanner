@@ -1,0 +1,622 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarArrowUp,
+  CheckCheck,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ListChecks,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
+import { AppShell } from "@/components/layout/AppShell";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { EmptyState } from "@/components/ui/Card";
+import { SkeletonRows } from "@/components/ui/Skeleton";
+import { ActionButton } from "@/components/ui/ActionButton";
+import { inputClass } from "@/components/ui/Modal";
+import { PriorityBadge, StatusBadge } from "@/components/tasks/TaskBits";
+import {
+  PERIOD_LABEL,
+  PRIORITY_LABEL,
+  STATUS_LABEL,
+  cleanTitle,
+  compareByDateTime,
+  deleteTasks,
+  downloadCsv,
+  fetchTasks,
+  filterTasks,
+  formatDateBR,
+  getMyProfile,
+  normalizePriority,
+  normalizeTime,
+  onTasksChanged,
+  periodRange,
+  relativeDayLabel,
+  rescheduleTasks,
+  setTasksCompleted,
+  taskStatus,
+  toCsv,
+  todayIso,
+  type PeriodKey,
+  type TaskFilters,
+} from "@/lib/tasks";
+import { confirmAction, openEditTask, openNewTask } from "@/lib/uiStore";
+import { useDirectory } from "@/lib/teamDirectory";
+import type { AtividadeRow, UserRow } from "@/types/db";
+
+const PAGE_SIZE = 50;
+const PERIODS = Object.keys(PERIOD_LABEL) as PeriodKey[];
+const PRIORITY_RANK = { alta: 0, media: 1, baixa: 2 } as const;
+const STATUS_RANK = { atrasada: 0, pendente: 1, concluida: 2 } as const;
+
+type SortKey = "data" | "titulo" | "prioridade" | "status" | "responsavel";
+
+const selectClass =
+  "h-8 rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20 [color-scheme:light] dark:[color-scheme:dark]";
+
+export default function Tarefas() {
+  const [params, setParams] = useSearchParams();
+  const { people, isAdmin, isManager } = useDirectory();
+
+  const period = (PERIODS.includes(params.get("periodo") as PeriodKey) ? params.get("periodo") : "semana") as PeriodKey;
+  const status = (params.get("status") || "todas") as TaskFilters["status"];
+  const prioridade = (params.get("prioridade") || "todas") as TaskFilters["prioridade"];
+  const resp = params.get("resp") || "eu";
+  const customFrom = params.get("de") || "";
+  const customTo = params.get("ate") || "";
+  const [q, setQ] = useState(params.get("q") || "");
+
+  const [me, setMe] = useState<UserRow | null>(null);
+  const [rows, setRows] = useState<AtividadeRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [sortKey, setSortKey] = useState<SortKey>("data");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [page, setPage] = useState(0);
+
+  const today = todayIso();
+  const canSeeTeam = isAdmin || isManager || people.length > 1;
+  const nameById = useMemo(() => new Map(people.map((p) => [p.id, p.nome])), [people]);
+
+  function setParam(key: string, value: string | null) {
+    const next = new URLSearchParams(params);
+    if (value === null || value === "") next.delete(key);
+    else next.set(key, value);
+    setParams(next, { replace: true });
+  }
+
+  // Busca com pequena espera para não reescrever a URL a cada tecla.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if ((params.get("q") || "") !== q) setParam("q", q.trim() || null);
+    }, 300);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+
+  const range = useMemo(
+    () => periodRange(period, today, { from: customFrom, to: customTo }),
+    [period, today, customFrom, customTo]
+  );
+
+  // Só recarrega por mudança na equipe quando a lista mostra a equipe.
+  const teamKey = resp === "equipe" ? people.map((p) => p.id).join(",") : "";
+
+  // Só a resposta da busca mais recente vale (evita uma busca antiga sobrescrever a nova).
+  const reqRef = useRef(0);
+
+  const load = useCallback(async () => {
+    const req = ++reqRef.current;
+    const stale = () => req !== reqRef.current;
+    try {
+      const profile = await getMyProfile();
+      if (stale()) return;
+      if (!profile) {
+        setError("Não foi possível identificar sua conta.");
+        setLoading(false);
+        return;
+      }
+      setMe(profile);
+      const team = teamKey ? teamKey.split(",") : [];
+      const ids = resp === "eu" ? [profile.id] : resp === "equipe" ? [...new Set([profile.id, ...team])] : [resp];
+      const data = await fetchTasks({ userIds: ids, from: range.from, to: range.to, onlyPending: range.onlyPending });
+      if (stale()) return;
+      setRows(data);
+      setError("");
+    } catch {
+      if (!stale()) setError("Não foi possível carregar as atividades.");
+    } finally {
+      if (!stale()) setLoading(false);
+    }
+  }, [resp, teamKey, range]);
+
+  useEffect(() => {
+    setLoading(true);
+    void load();
+    let t: number | undefined;
+    const off = onTasksChanged(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => void load(), 200);
+    });
+    return () => {
+      off();
+      window.clearTimeout(t);
+    };
+  }, [load]);
+
+  // Limpa a seleção e volta à 1ª página quando o filtro muda.
+  useEffect(() => {
+    setSelected(new Set());
+    setPage(0);
+  }, [period, status, prioridade, resp, customFrom, customTo, params]);
+
+  const filtered = useMemo(() => {
+    const f = filterTasks(rows, { status: period === "atrasadas" ? "atrasadas" : status, prioridade, q }, today);
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...f].sort((a, b) => {
+      let c = 0;
+      if (sortKey === "data") c = compareByDateTime(a, b);
+      else if (sortKey === "titulo") c = cleanTitle(a.titulo).localeCompare(cleanTitle(b.titulo), "pt-BR");
+      else if (sortKey === "prioridade") c = PRIORITY_RANK[normalizePriority(a.prioridade)] - PRIORITY_RANK[normalizePriority(b.prioridade)];
+      else if (sortKey === "status") c = STATUS_RANK[taskStatus(a, today)] - STATUS_RANK[taskStatus(b, today)];
+      else c = (nameById.get(a.user_id || "") || "").localeCompare(nameById.get(b.user_id || "") || "", "pt-BR");
+      return (c || compareByDateTime(a, b)) * dir;
+    });
+  }, [rows, period, status, prioridade, q, today, sortKey, sortDir, nameById]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageRows = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const showOwner = resp !== "eu";
+
+  const isMine = (r: AtividadeRow) => Boolean(me && r.user_id === me.id);
+  const selectableOnPage = pageRows.filter(isMine);
+  const allOnPageSelected = selectableOnPage.length > 0 && selectableOnPage.every((r) => selected.has(r.id));
+  const selectedIds = [...selected];
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  function toggleRow(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllOnPage() {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allOnPageSelected) selectableOnPage.forEach((r) => next.delete(r.id));
+      else selectableOnPage.forEach((r) => next.add(r.id));
+      return next;
+    });
+  }
+
+  async function bulk(action: "concluir" | "reabrir" | "hoje" | "excluir") {
+    const ids = selectedIds;
+    if (ids.length === 0) return;
+    const n = ids.length;
+    const plural = n === 1 ? "" : "s";
+    try {
+      if (action === "excluir") {
+        const ok = await confirmAction({
+          title: `Excluir ${n} atividade${plural}?`,
+          description: "As atividades selecionadas serão removidas da agenda. Não dá para desfazer.",
+          confirmLabel: "Excluir",
+          tone: "danger",
+        });
+        if (!ok) return;
+        await deleteTasks(ids);
+        toast.success(`${n} atividade${plural} excluída${plural}`);
+      } else if (action === "hoje") {
+        await rescheduleTasks(ids, today);
+        toast.success(`${n} atividade${plural} movida${plural} para hoje`);
+      } else {
+        await setTasksCompleted(ids, action === "concluir");
+        toast.success(action === "concluir" ? `${n} atividade${plural} concluída${plural}` : `${n} atividade${plural} reaberta${plural}`);
+      }
+      setSelected(new Set());
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível concluir a ação.");
+    }
+  }
+
+  function exportCsv() {
+    const header = ["Data", "Hora", "Atividade", ...(showOwner ? ["Responsável"] : []), "Prioridade", "Situação"];
+    const body = filtered.map((r) => [
+      formatDateBR(r.data),
+      normalizeTime(r.hora) || "",
+      cleanTitle(r.titulo),
+      ...(showOwner ? [nameById.get(r.user_id || "") || (isMine(r) ? me?.nome || "" : "")] : []),
+      PRIORITY_LABEL[normalizePriority(r.prioridade)],
+      STATUS_LABEL[taskStatus(r, today)],
+    ]);
+    downloadCsv(`atividades-${range.from}-a-${range.to}.csv`, toCsv(header, body));
+    toast.success(`${filtered.length} atividade${filtered.length === 1 ? "" : "s"} exportada${filtered.length === 1 ? "" : "s"}`);
+  }
+
+  const counts = useMemo(() => {
+    let pend = 0;
+    let late = 0;
+    let done = 0;
+    for (const r of filtered) {
+      const s = taskStatus(r, today);
+      if (s === "concluida") done++;
+      else if (s === "atrasada") late++;
+      else pend++;
+    }
+    return { pend, late, done };
+  }, [filtered, today]);
+
+  const hasFilters = status !== "todas" || prioridade !== "todas" || q.trim() !== "";
+
+  return (
+    <AppShell crumbs={[{ label: "Principal", to: "/inicio" }, "Tarefas"]}>
+      <PageHeader
+        title="Tarefas"
+        description={
+          loading
+            ? "Carregando…"
+            : `${filtered.length} atividade${filtered.length === 1 ? "" : "s"} · ${counts.pend} pendente${counts.pend === 1 ? "" : "s"} · ${counts.late} atrasada${counts.late === 1 ? "" : "s"} · ${counts.done} concluída${counts.done === 1 ? "" : "s"}`
+        }
+        actions={
+          <>
+            <ActionButton onClick={exportCsv} disabled={loading || filtered.length === 0} icon={<Download aria-hidden />}>
+              Exportar para Excel
+            </ActionButton>
+          </>
+        }
+      />
+
+      {/* Filtros */}
+      <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 lg:flex-row lg:flex-wrap lg:items-center">
+        <div className="relative min-w-0 lg:w-64">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar atividade"
+            aria-label="Buscar atividade"
+            className={`${inputClass} h-8 pl-8 text-[13px]`}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <select aria-label="Período" value={period} onChange={(e) => setParam("periodo", e.target.value === "semana" ? null : e.target.value)} className={selectClass}>
+            {PERIODS.map((p) => (
+              <option key={p} value={p}>
+                {PERIOD_LABEL[p]}
+              </option>
+            ))}
+          </select>
+          {period === "personalizado" ? (
+            <>
+              <input type="date" aria-label="De" value={customFrom || today} onChange={(e) => setParam("de", e.target.value)} className={selectClass} />
+              <input type="date" aria-label="Até" value={customTo || customFrom || today} onChange={(e) => setParam("ate", e.target.value)} className={selectClass} />
+            </>
+          ) : null}
+          <select
+            aria-label="Situação"
+            value={period === "atrasadas" ? "pendentes" : status}
+            disabled={period === "atrasadas"}
+            onChange={(e) => setParam("status", e.target.value === "todas" ? null : e.target.value)}
+            className={selectClass}
+          >
+            <option value="todas">Todas as situações</option>
+            <option value="pendentes">Pendentes</option>
+            <option value="atrasadas">Atrasadas</option>
+            <option value="concluidas">Concluídas</option>
+          </select>
+          <select aria-label="Prioridade" value={prioridade} onChange={(e) => setParam("prioridade", e.target.value === "todas" ? null : e.target.value)} className={selectClass}>
+            <option value="todas">Todas as prioridades</option>
+            <option value="alta">Alta</option>
+            <option value="media">Média</option>
+            <option value="baixa">Baixa</option>
+          </select>
+          {canSeeTeam ? (
+            <select aria-label="Responsável" value={resp} onChange={(e) => setParam("resp", e.target.value === "eu" ? null : e.target.value)} className={selectClass}>
+              <option value="eu">Minhas atividades</option>
+              {isAdmin || isManager ? <option value="equipe">{isAdmin ? "Todas as pessoas" : "Toda a equipe"}</option> : null}
+              {people
+                .filter((p) => p.id !== me?.id)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nome}
+                  </option>
+                ))}
+            </select>
+          ) : null}
+        </div>
+        {hasFilters ? (
+          <button
+            type="button"
+            onClick={() => {
+              setQ("");
+              const next = new URLSearchParams(params);
+              ["status", "prioridade", "q"].forEach((k) => next.delete(k));
+              setParams(next, { replace: true });
+            }}
+            className="inline-flex h-8 items-center gap-1 self-start rounded-md px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground lg:ml-auto lg:self-auto"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden /> Limpar filtros
+          </button>
+        ) : null}
+      </div>
+
+      {/* Ações em massa */}
+      {selectedIds.length > 0 ? (
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 backdrop-blur">
+          <span className="text-[13px] font-medium">
+            {selectedIds.length} selecionada{selectedIds.length === 1 ? "" : "s"}
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5 sm:ml-2">
+            <ActionButton onClick={() => void bulk("concluir")} icon={<CheckCheck aria-hidden />}>
+              Concluir
+            </ActionButton>
+            <ActionButton onClick={() => void bulk("reabrir")} icon={<RotateCcw aria-hidden />}>
+              Reabrir
+            </ActionButton>
+            <ActionButton onClick={() => void bulk("hoje")} icon={<CalendarArrowUp aria-hidden />}>
+              Mover para hoje
+            </ActionButton>
+            <ActionButton onClick={() => void bulk("excluir")} icon={<Trash2 aria-hidden />} className="text-red-600 hover:text-red-600 dark:text-red-400 [&_svg]:!text-current">
+              Excluir
+            </ActionButton>
+          </div>
+          <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-[13px] text-muted-foreground hover:text-foreground">
+            Limpar seleção
+          </button>
+        </div>
+      ) : null}
+
+      {error ? (
+        <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+          {error}{" "}
+          <button type="button" onClick={() => void load()} className="font-medium underline underline-offset-2">
+            Tentar de novo
+          </button>
+        </div>
+      ) : null}
+
+      {/* Tabela */}
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
+        {loading ? (
+          <SkeletonRows rows={8} className="p-4" />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<ListChecks />}
+            title={hasFilters ? "Nenhuma atividade com esses filtros" : "Nenhuma atividade neste período"}
+            description={hasFilters ? "Ajuste a busca ou limpe os filtros." : `Período: ${formatDateBR(range.from)} a ${formatDateBR(range.to)}.`}
+            action={
+              <ActionButton variant="primary" onClick={() => openNewTask()} icon={<Plus aria-hidden />}>
+                Nova atividade
+              </ActionButton>
+            }
+            className="py-14"
+          />
+        ) : (
+          <>
+          {/* Celular e tablet: lista em cartões */}
+          <div className="lg:hidden">
+            {selectableOnPage.length > 0 ? (
+              <label className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={allOnPageSelected}
+                  onChange={toggleAllOnPage}
+                  className="h-4 w-4 rounded border-input accent-[hsl(var(--primary))]"
+                />
+                Selecionar as minhas desta página
+              </label>
+            ) : null}
+            <ul className="divide-y divide-border">
+              {pageRows.map((r) => {
+                const mine = isMine(r);
+                const time = normalizeTime(r.hora);
+                return (
+                  <li key={r.id} className={`flex items-start gap-3 px-3 py-3 ${selected.has(r.id) ? "bg-primary/5" : ""}`}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar "${cleanTitle(r.titulo)}"`}
+                      checked={selected.has(r.id)}
+                      disabled={!mine}
+                      onChange={() => toggleRow(r.id)}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-[hsl(var(--primary))] disabled:opacity-30"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-sm leading-snug ${r.completed ? "text-muted-foreground line-through" : ""}`}>{cleanTitle(r.titulo)}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {relativeDayLabel(r.data, today)} · {formatDateBR(r.data)}
+                        {time ? ` · ${time}` : ""}
+                        {showOwner ? ` · ${mine ? "Você" : nameById.get(r.user_id || "") || "—"}` : ""}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <PriorityBadge value={r.prioridade} />
+                        <StatusBadge status={taskStatus(r, today)} />
+                      </div>
+                    </div>
+                    {mine ? (
+                      <button
+                        type="button"
+                        onClick={() => openEditTask(r)}
+                        className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        aria-label={`Editar "${cleanTitle(r.titulo)}"`}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden />
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {/* Telas largas: tabela */}
+          <div className="hidden overflow-x-auto lg:block">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="w-10 px-3 py-2.5">
+                    <input
+                      type="checkbox"
+                      aria-label="Selecionar as atividades desta página"
+                      checked={allOnPageSelected}
+                      disabled={selectableOnPage.length === 0}
+                      onChange={toggleAllOnPage}
+                      className="h-4 w-4 rounded border-input align-middle accent-[hsl(var(--primary))]"
+                    />
+                  </th>
+                  <SortTh label="Data" k="data" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} className="w-32" />
+                  <SortTh label="Atividade" k="titulo" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                  {showOwner ? <SortTh label="Responsável" k="responsavel" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} className="w-40" /> : null}
+                  <SortTh label="Prioridade" k="prioridade" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} className="w-24" />
+                  <SortTh label="Situação" k="status" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} className="w-28" />
+                  <th className="w-12 px-3 py-2.5">
+                    <span className="sr-only">Ações</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {pageRows.map((r) => {
+                  const mine = isMine(r);
+                  const st = taskStatus(r, today);
+                  const time = normalizeTime(r.hora);
+                  return (
+                    <tr key={r.id} className={`group transition-colors hover:bg-muted/40 ${selected.has(r.id) ? "bg-primary/5" : ""}`}>
+                      <td className="px-3 py-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`Selecionar "${cleanTitle(r.titulo)}"`}
+                          checked={selected.has(r.id)}
+                          disabled={!mine}
+                          title={mine ? undefined : "Só é possível alterar as suas atividades"}
+                          onChange={() => toggleRow(r.id)}
+                          className="h-4 w-4 rounded border-input align-middle accent-[hsl(var(--primary))] disabled:opacity-30"
+                        />
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2">
+                        <div className="text-[13px]">{relativeDayLabel(r.data, today)}</div>
+                        <div className="font-mono text-[11px] text-muted-foreground">
+                          {formatDateBR(r.data)}
+                          {time ? ` · ${time}` : ""}
+                        </div>
+                      </td>
+                      <td className="max-w-0 px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <span className={`truncate ${r.completed ? "text-muted-foreground line-through" : ""}`} title={cleanTitle(r.titulo)}>
+                            {cleanTitle(r.titulo)}
+                          </span>
+                        </div>
+                      </td>
+                      {showOwner ? (
+                        <td className="truncate px-3 py-2 text-[13px] text-muted-foreground">
+                          {mine ? "Você" : nameById.get(r.user_id || "") || "—"}
+                        </td>
+                      ) : null}
+                      <td className="px-3 py-2">
+                        <PriorityBadge value={r.prioridade} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <StatusBadge status={st} />
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {mine ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditTask(r)}
+                            className="rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
+                            aria-label={`Editar "${cleanTitle(r.titulo)}"`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden />
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          </>
+        )}
+
+        {!loading && filtered.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
+            <span>
+              {safePage * PAGE_SIZE + 1}–{Math.min(filtered.length, (safePage + 1) * PAGE_SIZE)} de {filtered.length} · {formatDateBR(range.from)} a {formatDateBR(range.to)}
+            </span>
+            {pageCount > 1 ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  disabled={safePage === 0}
+                  className="rounded-md p-1.5 hover:bg-muted disabled:opacity-40"
+                  aria-label="Página anterior"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="tabular-nums">
+                  {safePage + 1} / {pageCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+                  disabled={safePage >= pageCount - 1}
+                  className="rounded-md p-1.5 hover:bg-muted disabled:opacity-40"
+                  aria-label="Próxima página"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </AppShell>
+  );
+}
+
+function SortTh({
+  label,
+  k,
+  sortKey,
+  sortDir,
+  onSort,
+  className = "",
+}: {
+  label: string;
+  k: SortKey;
+  sortKey: SortKey;
+  sortDir: "asc" | "desc";
+  onSort: (k: SortKey) => void;
+  className?: string;
+}) {
+  const active = sortKey === k;
+  return (
+    <th className={`px-3 py-2.5 font-medium ${className}`} aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" onClick={() => onSort(k)} className={`inline-flex items-center gap-1 hover:text-foreground ${active ? "text-foreground" : ""}`}>
+        {label}
+        {active ? sortDir === "asc" ? <ArrowUp className="h-3 w-3" aria-hidden /> : <ArrowDown className="h-3 w-3" aria-hidden /> : null}
+      </button>
+    </th>
+  );
+}

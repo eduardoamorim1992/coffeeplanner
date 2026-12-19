@@ -7,18 +7,24 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
-  KeyRound,
+  Home,
+  Keyboard,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
   Search,
+  Settings,
   Share2,
   Users,
+  UsersRound,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { MANAGER_ROLES, initials, roleLabel, setDirectory } from "@/lib/teamDirectory";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
+import { addDaysIso, onTasksChanged, todayIso } from "@/lib/tasks";
+import { setShortcutsOpen } from "@/lib/uiStore";
 import type { User as AuthUser } from "@supabase/supabase-js";
 import type { UserRow } from "@/types/db";
 
@@ -88,6 +94,7 @@ export default function AppSidebar() {
   const [me, setMe] = useState<UserRow | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [pendingShareCount, setPendingShareCount] = useState(0);
+  const [overdueCount, setOverdueCount] = useState(0);
   const [filter, setFilter] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -129,8 +136,15 @@ export default function AppSidebar() {
     const onDown = (e: MouseEvent) => {
       if (!profileRef.current?.contains(e.target as Node)) setProfileOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setProfileOpen(false);
+    };
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [profileOpen]);
 
   // Fecha o menu do celular ao trocar de página.
@@ -244,6 +258,55 @@ export default function AppSidebar() {
     }
   }, [users, location.pathname]);
 
+  // Atualiza os números por pessoa quando alguma atividade muda.
+  useEffect(() => {
+    if (users.length === 0) return;
+    let t: number | undefined;
+    const off = onTasksChanged(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => void calculateTotals(), 800);
+    });
+    return () => {
+      off();
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [users]);
+
+  // Minhas atividades atrasadas (aviso no item Início).
+  useEffect(() => {
+    if (!me?.id) return;
+    let alive = true;
+    const load = async () => {
+      if (document.hidden) return;
+      const today = todayIso();
+      const { count, error } = await supabase
+        .from("atividades")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", me.id)
+        .eq("completed", false)
+        .lt("data", today)
+        .gte("data", addDaysIso(today, -90));
+      if (alive && !error) setOverdueCount(count ?? 0);
+    };
+    void load();
+    let t: number | undefined;
+    const off = onTasksChanged(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => void load(), 400);
+    });
+    const onVisible = () => {
+      if (!document.hidden) void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      off();
+      window.clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [me?.id]);
+
   const go = (path: string) => {
     navigate(path);
     setIsMobileOpen(false);
@@ -257,6 +320,8 @@ export default function AppSidebar() {
     path,
     onClick,
     badge,
+    badgeTone = "primary",
+    badgeLabel = "pendentes",
     active,
   }: {
     icon: LucideIcon;
@@ -264,6 +329,8 @@ export default function AppSidebar() {
     path?: string;
     onClick?: () => void;
     badge?: number;
+    badgeTone?: "primary" | "warning";
+    badgeLabel?: string;
     active?: boolean;
   }) {
     const isActive = active ?? (path ? location.pathname === path : false);
@@ -288,9 +355,17 @@ export default function AppSidebar() {
         {!collapsed ? <span className="truncate">{label}</span> : null}
         {badge && badge > 0 ? (
           collapsed ? (
-            <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-primary" aria-label={`${badge} pendentes`} />
+            <span
+              className={`absolute right-1 top-1 h-2 w-2 rounded-full ${badgeTone === "warning" ? "bg-amber-500" : "bg-primary"}`}
+              aria-label={`${badge} ${badgeLabel}`}
+            />
           ) : (
-            <span className="ml-auto rounded bg-primary/15 px-1.5 text-[11px] font-medium tabular-nums text-primary">
+            <span
+              className={`ml-auto rounded px-1.5 text-[11px] font-medium tabular-nums ${
+                badgeTone === "warning" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-primary/15 text-primary"
+              }`}
+              title={`${badge} ${badgeLabel}`}
+            >
               {badge > 99 ? "99+" : badge}
             </span>
           )
@@ -364,9 +439,12 @@ export default function AppSidebar() {
         >
           <SectionLabel>Principal</SectionLabel>
           <div className="space-y-0.5">
+            <NavItem icon={Home} label="Início" path="/inicio" badge={overdueCount} badgeTone="warning" badgeLabel="atrasadas" />
             {me ? <NavItem icon={CalendarDays} label="Minha agenda" path={myAgendaPath} /> : null}
+            <NavItem icon={ListChecks} label="Tarefas" path="/tarefas" />
             {isAdmin || isManager ? <NavItem icon={LayoutDashboard} label="Dashboard" path="/dashboard" /> : null}
-            <NavItem icon={Share2} label="Compartilhamentos" path="/compartilhamentos" badge={pendingShareCount} />
+            {isAdmin || isManager ? <NavItem icon={UsersRound} label="Equipe" path="/equipe" /> : null}
+            <NavItem icon={Share2} label="Compartilhamentos" path="/compartilhamentos" badge={pendingShareCount} badgeLabel="pedidos" />
           </div>
 
           {teammates.length > 0 ? (
@@ -374,7 +452,7 @@ export default function AppSidebar() {
               <SectionLabel
                 extra={<span className="tabular-nums">{teammates.length}</span>}
               >
-                {isAdmin ? "Pessoas" : "Equipe"}
+                Pessoas
               </SectionLabel>
               {!collapsed && teammates.length > 8 ? (
                 <div className="relative mb-1.5">
@@ -459,8 +537,19 @@ export default function AppSidebar() {
                 <div className="truncate text-sm font-medium">{me?.nome}</div>
                 <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
               </div>
-              <button type="button" onClick={() => go("/alterar-senha")} className="mt-1 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] hover:bg-muted">
-                <KeyRound className="h-4 w-4 text-muted-foreground" aria-hidden /> Alterar senha
+              <button type="button" onClick={() => go("/configuracoes")} className="mt-1 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] hover:bg-muted">
+                <Settings className="h-4 w-4 text-muted-foreground" aria-hidden /> Configurações
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen(false);
+                  setShortcutsOpen(true);
+                }}
+                className="hidden w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] hover:bg-muted md:flex"
+              >
+                <Keyboard className="h-4 w-4 text-muted-foreground" aria-hidden /> Atalhos de teclado
+                <kbd className="ml-auto rounded border border-border px-1 font-mono text-[10px] text-muted-foreground">?</kbd>
               </button>
               <button
                 type="button"

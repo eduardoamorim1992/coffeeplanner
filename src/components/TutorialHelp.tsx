@@ -33,7 +33,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-border bg-muted/30 px-3 py-3 sm:px-4">
+    <section className="rounded-lg border border-border bg-muted/30 px-3 py-3 sm:px-4">
       <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
         <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden />
         {title}
@@ -72,12 +72,12 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
     >
       <button
         type="button"
-        className="absolute inset-0 bg-black/75 backdrop-blur-md"
+        className="absolute inset-0 bg-black/50"
         aria-label="Fechar tutorial"
         onClick={onClose}
       />
       <div
-        className="relative z-10 flex max-h-[min(90dvh,760px)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-[0_25px_80px_-12px_rgba(0,0,0,0.65)] ring-1 ring-white/10 dark:bg-zinc-950 dark:ring-white/5"
+        className="relative z-10 flex max-h-[min(90dvh,760px)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-background shadow-xl ring-1 ring-white/10 dark:bg-zinc-950 dark:ring-white/5"
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
           <div className="min-w-0">
@@ -238,7 +238,7 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="w-full rounded-xl bg-primary py-2.5 text-sm font-medium text-primary-foreground hover:opacity-95 active:scale-[0.99]"
+            className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground hover:opacity-95"
           >
             Entendi
           </button>

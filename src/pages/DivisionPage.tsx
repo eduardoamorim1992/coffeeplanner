@@ -1,6 +1,6 @@
 import { useParams } from "react-router-dom";
 import { StreakCard } from "@/components/StreakCard";
-import { AppHeader } from "@/components/AppHeader";
+import { AppHeader, type Crumb } from "@/components/AppHeader";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageTabs } from "@/components/layout/PageTabs";
 import { QuickInsightCapture } from "@/components/QuickInsightCapture";
@@ -15,6 +15,10 @@ import { useEffect, useRef, useState } from "react";
 import { BarChart3, CalendarDays, Target } from "lucide-react";
 import type { AtividadeRow, UserRow } from "@/types/db";
 import type { CalendarTask } from "@/lib/calendarDayTasks";
+import { onTasksChanged } from "@/lib/tasks";
+import { confirmAction } from "@/lib/uiStore";
+import { useDirectory } from "@/lib/teamDirectory";
+import { toast } from "sonner";
 
 // 🔥 FORMATAR DATA
 function formatDateLocal(date: Date) {
@@ -193,6 +197,17 @@ export default function DivisionPage() {
 
   useEffect(() => {
     loadTasks();
+    // Recarrega quando uma atividade muda em outra parte do sistema
+    // (janela "Nova atividade", lista de tarefas, outra aba do calendário).
+    let t: number | undefined;
+    const off = onTasksChanged(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => void loadTasks(), 250);
+    });
+    return () => {
+      off();
+      window.clearTimeout(t);
+    };
   }, [userId]);
 
   useEffect(() => {
@@ -253,9 +268,11 @@ export default function DivisionPage() {
     const sourceLabel = monthFmt.format(new Date(sourceYear, sourceMonthIndex, 1));
     const targetLabel = monthFmt.format(new Date(targetYear, targetMonth, 1));
 
-    const ok = window.confirm(
-      `Replicar as atividades de ${sourceLabel} para os mesmos dias da semana em ${targetLabel}?`
-    );
+    const ok = await confirmAction({
+      title: "Replicar o mês?",
+      description: `As atividades de ${sourceLabel} serão copiadas para os mesmos dias da semana em ${targetLabel}. Atividades iguais que já existem não são duplicadas.`,
+      confirmLabel: "Replicar",
+    });
     if (!ok) return;
 
     setLoadingReplicate(true);
@@ -348,7 +365,12 @@ export default function DivisionPage() {
 
       if (insertError) {
         console.error("Erro ao inserir atividades replicadas:", insertError);
+        toast.error("Não foi possível replicar as atividades.");
+      } else {
+        toast.success(`${inserts.length} atividade${inserts.length === 1 ? "" : "s"} copiada${inserts.length === 1 ? "" : "s"} para ${targetLabel}`);
       }
+    } else {
+      toast.info(`Nenhuma atividade nova para copiar para ${targetLabel}.`);
     }
 
     setLoadingReplicate(false);
@@ -356,9 +378,12 @@ export default function DivisionPage() {
   }
 
   const isOwnAgenda = !userId || userId === me?.id;
+  const dir = useDirectory();
   const pageTitle = isOwnAgenda ? "Minha agenda" : userName || "Agenda";
   const viewLabel = view === "calendar" ? "Calendário" : view === "chart" ? "Gráfico" : "OKRs";
-  const crumbs = isOwnAgenda ? ["Principal", "Minha agenda"] : ["Equipe", userName || "…", viewLabel];
+  const crumbs: Crumb[] = isOwnAgenda
+    ? [{ label: "Principal", to: "/inicio" }, "Minha agenda", viewLabel]
+    : [dir.isAdmin || dir.isManager ? { label: "Equipe", to: "/equipe" } : "Pessoas", userName || "…", viewLabel];
 
   const VIEW_TABS = [
     { value: "calendar" as const, label: "Calendário", icon: CalendarDays },

@@ -358,7 +358,7 @@ export default function Landing() {
   }, []);
 
   const enterLink = loggedIn ? (
-    <Link to="/dashboard" className={secondaryBtn + " h-9 px-4"}>
+    <Link to="/app" className={secondaryBtn + " h-9 px-4"}>
       Ir para o sistema
     </Link>
   ) : (
@@ -409,7 +409,7 @@ export default function Landing() {
               </a>
             ))}
             <div className="mt-3 grid gap-3">
-              <Link to={loggedIn ? "/dashboard" : "/login"} className={secondaryBtn}>
+              <Link to={loggedIn ? "/app" : "/login"} className={secondaryBtn}>
                 {loggedIn ? "Ir para o sistema" : "Entrar"}
               </Link>
               <Link to={CONTACT_HREF} className={primaryBtn}>
@@ -617,7 +617,7 @@ export default function Landing() {
                 <Link to={CONTACT_HREF} className={primaryBtn}>
                   Pedir demonstração <ArrowRight size={17} />
                 </Link>
-                <Link to={loggedIn ? "/dashboard" : "/login"} className={secondaryBtn}>
+                <Link to={loggedIn ? "/app" : "/login"} className={secondaryBtn}>
                   {loggedIn ? "Ir para o sistema" : "Já tenho conta"}
                 </Link>
               </div>

@@ -29,54 +29,33 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
 
   const { dailySeries, monthlySeries, totals } = useMemo(() => {
-    const dailyMap: Record<string, { completed: number; pending: number }> = {};
+    // Todos os dias do mês e todos os meses do ano (zeros incluídos),
+    // para o gráfico não "pular" dias sem atividade.
+    const daysInMonth = new Date(selectedYear, selectedMonth, 0).getDate();
+    const daily = Array.from({ length: daysInMonth }, (_, i) => ({
+      day: String(i + 1).padStart(2, "0"),
+      completed: 0,
+      pending: 0,
+    }));
+    const monthly = MONTH_LABELS.map((month) => ({ month, completed: 0, pending: 0 }));
 
     Object.entries(calendarData).forEach(([date, tasks]) => {
-      const [year, month] = date.split("-").map(Number);
-      const isSelectedPeriod = year === selectedYear && month === selectedMonth;
-
+      const [year, month, day] = date.split("-").map(Number);
+      if (year !== selectedYear || !monthly[month - 1]) return;
       tasks.forEach((task) => {
-        if (isSelectedPeriod) {
-          if (!dailyMap[date]) {
-            dailyMap[date] = { completed: 0, pending: 0 };
-          }
-        }
-
-        if (task.completed) {
-          if (isSelectedPeriod) {
-            dailyMap[date].completed += 1;
-          }
-        } else {
-          if (isSelectedPeriod) {
-            dailyMap[date].pending += 1;
-          }
-        }
+        const key = task.completed ? "completed" : "pending";
+        monthly[month - 1][key] += 1;
+        if (month === selectedMonth && daily[day - 1]) daily[day - 1][key] += 1;
       });
     });
 
-    const sortedDaily = Object.entries(dailyMap)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, values]) => ({
-        day: date.slice(8),
-        completed: values.completed,
-        pending: values.pending,
-      }));
-
-    const completedTotal = sortedDaily.reduce((acc, i) => acc + i.completed, 0);
-    const pendingTotal = sortedDaily.reduce((acc, i) => acc + i.pending, 0);
+    const completedTotal = daily.reduce((acc, i) => acc + i.completed, 0);
+    const pendingTotal = daily.reduce((acc, i) => acc + i.pending, 0);
     const total = completedTotal + pendingTotal;
-    const selectedPeriodLabel = `${MONTH_LABELS[selectedMonth - 1]}/${selectedYear}`;
-    const filteredMonthly = [
-      {
-        month: selectedPeriodLabel,
-        completed: completedTotal,
-        pending: pendingTotal,
-      },
-    ];
 
     return {
-      dailySeries: sortedDaily,
-      monthlySeries: filteredMonthly,
+      dailySeries: daily,
+      monthlySeries: monthly,
       totals: {
         total,
         completed: completedTotal,
@@ -103,28 +82,36 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
 
   const selectedPeriodLabel = `${MONTH_LABELS[selectedMonth - 1]}/${selectedYear}`;
 
-  const chartTick = { fontSize: 11 };
+  const chartTick = { fontSize: 11, fill: "hsl(var(--muted-foreground))" };
+  const tooltipStyle = {
+    contentStyle: {
+      background: "hsl(var(--popover))",
+      border: "1px solid hsl(var(--border))",
+      borderRadius: 6,
+      fontSize: 12,
+      color: "hsl(var(--popover-foreground))",
+      boxShadow: "0 4px 16px rgb(0 0 0 / 0.12)",
+    },
+    labelStyle: { color: "hsl(var(--muted-foreground))", marginBottom: 2 },
+    cursor: { fill: "hsl(var(--muted) / 0.5)" },
+  };
+  const DONE = "#10b981";
+  const PENDING = "#94a3b8";
+  const selectCls =
+    "h-8 rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20 [color-scheme:light] dark:[color-scheme:dark]";
 
   return (
-    <div className="space-y-3 sm:space-y-4 transition-all duration-300">
-      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
-        <select
-          value={selectedMonth}
-          onChange={(e) => setSelectedMonth(Number(e.target.value))}
-          className="text-sm min-h-[44px] flex-1 sm:flex-none px-3 py-2 rounded-xl bg-muted border border-border text-foreground"
-        >
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">Período do gráfico</span>
+        <select aria-label="Mês" value={selectedMonth} onChange={(e) => setSelectedMonth(Number(e.target.value))} className={selectCls}>
           {MONTH_LABELS.map((month, i) => (
             <option key={month} value={i + 1}>
               {month}
             </option>
           ))}
         </select>
-
-        <select
-          value={selectedYear}
-          onChange={(e) => setSelectedYear(Number(e.target.value))}
-          className="text-sm min-h-[44px] flex-1 sm:flex-none px-3 py-2 rounded-xl bg-muted border border-border text-foreground"
-        >
+        <select aria-label="Ano" value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))} className={selectCls}>
           {years.map((year) => (
             <option key={year} value={year}>
               {year}
@@ -133,68 +120,81 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
         </select>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
-        <div className="bg-card border border-border rounded-xl p-3 sm:p-4">
-          <p className="text-xs sm:text-sm text-muted-foreground leading-tight">Total ({selectedMonth}/{selectedYear})</p>
-          <p className="text-xl sm:text-2xl font-bold tabular-nums">{totals.total}</p>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="rounded-lg border border-border bg-card p-4">
+          <p className="text-xs text-muted-foreground">Total · {selectedPeriodLabel}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{totals.total}</p>
         </div>
-        <div className="bg-card border border-border rounded-xl p-3 sm:p-4">
-          <p className="text-xs sm:text-sm text-muted-foreground">Concluídas</p>
-          <p className={`text-xl sm:text-2xl font-bold tabular-nums ${kpiCompletedColor(totals.completed)}`}>{totals.completed}</p>
+        <div className="rounded-lg border border-border bg-card p-4">
+          <p className="text-xs text-muted-foreground">Concluídas</p>
+          <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiCompletedColor(totals.completed)}`}>{totals.completed}</p>
         </div>
-        <div className="bg-card border border-border rounded-xl p-3 sm:p-4">
-          <p className="text-xs sm:text-sm text-muted-foreground">Pendentes</p>
-          <p className={`text-xl sm:text-2xl font-bold tabular-nums ${kpiPendingColor(totals.pending)}`}>{totals.pending}</p>
+        <div className="rounded-lg border border-border bg-card p-4">
+          <p className="text-xs text-muted-foreground">Pendentes</p>
+          <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiPendingColor(totals.pending)}`}>{totals.pending}</p>
         </div>
-        <div className="bg-card border border-border rounded-xl p-3 sm:p-4">
-          <p className="text-xs sm:text-sm text-muted-foreground">Taxa</p>
-          <p className={`text-xl sm:text-2xl font-bold tabular-nums ${kpiRateColor(totals.rate, totals.total)}`}>
-            {totals.rate}%
-          </p>
+        <div className="rounded-lg border border-border bg-card p-4">
+          <p className="text-xs text-muted-foreground">Taxa de conclusão</p>
+          <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiRateColor(totals.rate, totals.total)}`}>{totals.rate}%</p>
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${totals.rate}%` }} />
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-4">
-        <div className="bg-card border border-border rounded-xl p-3 sm:p-4 overflow-hidden">
-          <h3 className="text-xs sm:text-sm font-semibold mb-2 sm:mb-3 leading-snug">
-            Atividades por dia — {selectedPeriodLabel}
-          </h3>
-          <div className="relative h-56 sm:h-64 md:h-72 w-full min-w-0">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <h3 className="text-sm font-semibold">Atividades por dia</h3>
+            <span className="text-xs text-muted-foreground">{selectedPeriodLabel}</span>
+          </div>
+          <div className="relative h-60 w-full min-w-0 p-3 sm:h-72">
             {totals.total === 0 && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
-                <p className="rounded-lg bg-card/90 px-3 py-2 text-xs text-muted-foreground sm:text-sm">
-                  Nenhuma atividade neste mês. Adicione tarefas no calendário para ver o gráfico.
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6 text-center">
+                <p className="rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground sm:text-sm">
+                  Nenhuma atividade neste mês.
                 </p>
               </div>
             )}
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={dailySeries} margin={{ top: 4, right: 4, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                <XAxis dataKey="day" tick={chartTick} interval="preserveStartEnd" />
-                <YAxis width={28} tick={chartTick} />
-                <Tooltip />
-                <Legend wrapperStyle={{ fontSize: "12px" }} />
-                <Area type="monotone" dataKey="completed" stroke="#22c55e" fill="#22c55e33" name="Concluídas" />
-                <Area type="monotone" dataKey="pending" stroke="#ef4444" fill="#ef444433" name="Pendentes" />
+              <AreaChart data={dailySeries} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="fillDone" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={DONE} stopOpacity={0.28} />
+                    <stop offset="100%" stopColor={DONE} stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="fillPending" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={PENDING} stopOpacity={0.25} />
+                    <stop offset="100%" stopColor={PENDING} stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
+                <XAxis dataKey="day" tick={chartTick} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+                <YAxis width={32} tick={chartTick} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip {...tooltipStyle} cursor={{ stroke: "hsl(var(--border))" }} />
+                <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "12px", paddingTop: 4 }} />
+                <Area type="monotone" dataKey="completed" stackId="day" stroke={DONE} strokeWidth={2} fill="url(#fillDone)" name="Concluídas" />
+                <Area type="monotone" dataKey="pending" stackId="day" stroke={PENDING} strokeWidth={2} fill="url(#fillPending)" name="Pendentes" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-xl p-3 sm:p-4 overflow-hidden">
-          <h3 className="text-xs sm:text-sm font-semibold mb-2 sm:mb-3 leading-snug">
-            Atividades por mês — {selectedPeriodLabel}
-          </h3>
-          <div className="h-56 sm:h-64 md:h-72 w-full min-w-0">
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <h3 className="text-sm font-semibold">Atividades por mês</h3>
+            <span className="text-xs text-muted-foreground">{selectedYear}</span>
+          </div>
+          <div className="h-60 w-full min-w-0 p-3 sm:h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlySeries} margin={{ top: 4, right: 4, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                <XAxis dataKey="month" tick={chartTick} />
-                <YAxis width={28} tick={chartTick} />
-                <Tooltip />
-                <Legend wrapperStyle={{ fontSize: "12px" }} />
-                <Bar dataKey="completed" fill="#22c55e" name="Concluídas" />
-                <Bar dataKey="pending" fill="#ef4444" name="Pendentes" />
+              <BarChart data={monthlySeries} margin={{ top: 8, right: 8, left: -16, bottom: 0 }} barGap={2}>
+                <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
+                <XAxis dataKey="month" tick={chartTick} tickLine={false} axisLine={false} />
+                <YAxis width={32} tick={chartTick} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip {...tooltipStyle} />
+                <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "12px", paddingTop: 4 }} />
+                <Bar dataKey="completed" stackId="a" fill={DONE} name="Concluídas" maxBarSize={22} />
+                <Bar dataKey="pending" stackId="a" fill={PENDING} name="Pendentes" radius={[3, 3, 0, 0]} maxBarSize={22} />
               </BarChart>
             </ResponsiveContainer>
           </div>

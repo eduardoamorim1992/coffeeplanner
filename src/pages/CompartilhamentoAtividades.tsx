@@ -267,17 +267,16 @@ export default function CompartilhamentoAtividades() {
   const pendentesRecebidas = incoming.filter((r) => r.status === "pending");
 
   return (
-    <AppShell crumbs={["Principal", "Compartilhamentos"]} maxWidth="max-w-2xl">
-      <div>
+    <AppShell crumbs={[{ label: "Principal", to: "/inicio" }, "Compartilhamentos"]} maxWidth="max-w-2xl">
+      <div className="space-y-5">
         <PageHeader
           title="Compartilhamentos"
           description="Peça permissão para ver o calendário e as atividades de um colega. Ele recebe a solicitação e pode aprovar ou recusar."
         />
-        <div className="mt-5" />
         {dbNotReady ? (
           <div
             role="alert"
-            className="mb-6 rounded-xl border border-amber-400 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-100"
+            className="rounded-lg border border-amber-400 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-100"
           >
             <p className="font-medium text-amber-900 dark:text-amber-50">
               Banco de dados: tabela ainda não criada
@@ -295,7 +294,7 @@ export default function CompartilhamentoAtividades() {
             <button
               type="button"
               onClick={() => void loadLists()}
-              className="mt-3 rounded-lg border border-amber-600/60 bg-amber-100 dark:bg-amber-900/40 px-3 py-1.5 text-xs font-medium text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/60"
+              className="mt-3 rounded-md border border-amber-600/60 bg-amber-100 dark:bg-amber-900/40 px-3 py-1.5 text-xs font-medium text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/60"
             >
               Tentar de novo
             </button>
@@ -303,9 +302,9 @@ export default function CompartilhamentoAtividades() {
         ) : null}
 
         <section
-          className={`mb-8 rounded-xl border border-border bg-card/60 p-4 shadow-sm ${dbNotReady ? "opacity-55" : ""}`}
+          className={`rounded-lg border border-border bg-card p-4 ${dbNotReady ? "opacity-55" : ""}`}
         >
-          <h2 className="mb-2 text-sm font-medium">Nova solicitação</h2>
+          <h2 className="mb-1 text-sm font-semibold">Nova solicitação</h2>
           <p className="mb-3 text-xs text-muted-foreground">
             Informe o email cadastrado da pessoa cujas atividades você quer
             acompanhar.
@@ -317,13 +316,13 @@ export default function CompartilhamentoAtividades() {
               value={email}
               disabled={dbNotReady || listLoading}
               onChange={(e) => setEmail(e.target.value)}
-              className="min-w-0 flex-1 rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-sm outline-none ring-offset-background transition focus:border-primary/50 focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed"
+              className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm outline-none transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed"
             />
             <button
               type="button"
               disabled={loading || listLoading || dbNotReady}
               onClick={() => void enviarSolicitacao()}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-red-600 px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/20 transition hover:opacity-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50"
             >
               {loading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -338,7 +337,7 @@ export default function CompartilhamentoAtividades() {
         {message ? (
           <div
             role="status"
-            className={`mb-4 flex gap-2 rounded-lg border px-3 py-2 text-sm ${
+            className={`flex gap-2 rounded-md border px-3 py-2 text-sm ${
               message.includes("enviada") || message.includes("Solicitação")
                 ? "border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-200"
                 : "border-red-300 dark:border-red-800/60 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-200"
@@ -356,7 +355,7 @@ export default function CompartilhamentoAtividades() {
         ) : (
           <>
             {pendentesRecebidas.length > 0 ? (
-              <section className="mb-8">
+              <section>
                 <h2 className="mb-2 text-sm font-semibold text-amber-600 dark:text-amber-400">
                   Precisa da sua resposta ({pendentesRecebidas.length})
                 </h2>
@@ -401,7 +400,7 @@ export default function CompartilhamentoAtividades() {
               </section>
             ) : null}
 
-            <section className="mb-8">
+            <section>
               <h2 className="mb-2 text-sm font-semibold">
                 Solicitações que você enviou
               </h2>

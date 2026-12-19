@@ -95,7 +95,7 @@ export function ReplicateTaskDialog({
       <button
         type="button"
         aria-label="Fechar"
-        className="absolute inset-0 bg-black/40 backdrop-blur-[2px] dark:bg-black/60"
+        className="absolute inset-0 bg-black/50"
         onClick={onClose}
       />
 
@@ -103,31 +103,31 @@ export function ReplicateTaskDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="replicate-task-title"
-        className="relative flex max-h-[min(92vh,640px)] w-full flex-col overflow-hidden rounded-t-3xl border border-border bg-card text-card-foreground shadow-[0_-12px_40px_rgba(15,23,42,0.12)] animate-in fade-in duration-200 dark:border-zinc-700/90 dark:bg-zinc-950 dark:shadow-[0_-8px_40px_rgba(0,0,0,0.45)] sm:max-w-md sm:rounded-3xl sm:shadow-xl"
+        className="relative flex max-h-[min(92vh,640px)] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-card text-card-foreground shadow-xl animate-in fade-in duration-150 sm:max-w-md sm:rounded-lg"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-border px-5 pb-3 pt-5 dark:border-zinc-800/90">
+        <div className="flex items-start justify-between gap-3 border-b border-border px-5 pb-3 pt-4">
           <div className="min-w-0 space-y-1">
             <p
               id="replicate-task-title"
-              className="text-sm font-semibold leading-snug text-foreground dark:text-zinc-100"
+              className="text-base font-semibold leading-snug text-foreground"
             >
               Replicar atividade
             </p>
             <p className="text-xs leading-relaxed text-muted-foreground">
               No mês de{" "}
-              <span className="font-medium text-foreground dark:text-zinc-300">
+              <span className="font-medium text-foreground">
                 {monthLabel}
               </span>
               , criar a mesma tarefa em todos os dias que coincidirem com os
               dias da semana marcados abaixo.
             </p>
-            <div className="mt-2 rounded-xl border border-border bg-muted/40 px-3 py-2 dark:border-zinc-800/80 dark:bg-zinc-900/50">
+            <div className="mt-2 rounded-md border border-border bg-muted/40 px-3 py-2">
               <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                 Tarefa
               </p>
-              <p className="mt-0.5 break-words text-sm text-foreground dark:text-zinc-100">
+              <p className="mt-0.5 break-words text-sm text-foreground">
                 {task.time ? (
-                  <span className="mr-1.5 font-mono tabular-nums text-muted-foreground dark:text-zinc-400">
+                  <span className="mr-1.5 font-mono tabular-nums text-muted-foreground">
                     {task.time}
                   </span>
                 ) : null}
@@ -138,7 +138,7 @@ export function ReplicateTaskDialog({
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 rounded-xl p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground dark:text-zinc-500 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-200"
+            className="-mr-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             aria-label="Fechar diálogo"
           >
             <X className="w-5 h-5" />
@@ -155,28 +155,28 @@ export function ReplicateTaskDialog({
                 type="button"
                 onClick={() => applyPreset(busyWeekdays)}
                 disabled={busyWeekdays.size === 0}
-                className="rounded-full border border-violet-300 bg-violet-100 px-3 py-1.5 text-xs font-medium text-violet-900 hover:bg-violet-200/90 disabled:pointer-events-none disabled:opacity-40 dark:border-violet-500/40 dark:bg-violet-950/40 dark:text-violet-200 dark:hover:bg-violet-900/50 transition active:scale-[0.98]"
+                className="h-7 rounded-md border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15 disabled:pointer-events-none disabled:opacity-40"
               >
                 Dias com atividades (esta semana)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset(new Set([1, 2, 3, 4, 5]))}
-                className="rounded-full border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted dark:border-zinc-600/80 dark:bg-zinc-900/60 dark:text-zinc-200 dark:hover:bg-zinc-800/90 transition active:scale-[0.98]"
+                className="h-7 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
               >
                 Segunda a sexta
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset(new Set([0, 1, 2, 3, 4, 5, 6]))}
-                className="rounded-full border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted dark:border-zinc-600/80 dark:bg-zinc-900/60 dark:text-zinc-200 dark:hover:bg-zinc-800/90 transition active:scale-[0.98]"
+                className="h-7 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
               >
                 Toda a semana
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset(new Set([sourceDow]))}
-                className="rounded-full border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted dark:border-zinc-600/80 dark:bg-zinc-900/60 dark:text-zinc-200 dark:hover:bg-zinc-800/90 transition active:scale-[0.98]"
+                className="h-7 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
               >
                 Só o mesmo dia da semana
               </button>
@@ -196,10 +196,10 @@ export function ReplicateTaskDialog({
                     key={dow}
                     type="button"
                     onClick={() => toggleDay(dow)}
-                    className={`relative min-h-[44px] rounded-xl text-xs font-semibold transition active:scale-[0.97] ${
+                    className={`relative h-10 rounded-md text-xs font-medium transition-colors ${
                       on
-                        ? "bg-gradient-to-br from-primary to-red-600 text-primary-foreground shadow-md ring-1 ring-primary/25 dark:shadow-red-900/30 dark:ring-red-400/25"
-                        : "border border-border bg-muted/50 text-muted-foreground hover:border-primary/25 hover:text-foreground dark:border-zinc-700/90 dark:bg-zinc-900/40 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:text-zinc-200"
+                        ? "bg-primary text-primary-foreground"
+                        : "border border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground"
                     }`}
                     aria-pressed={on}
                     aria-label={`${WEEKDAY_LABEL[dow]}${on ? ", selecionado" : ""}`}
@@ -207,7 +207,7 @@ export function ReplicateTaskDialog({
                     {WEEKDAY_LABEL[dow]}
                     {isSource ? (
                       <span
-                        className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500/90 px-0.5 text-[7px] font-bold uppercase tracking-tight text-zinc-950"
+                        className="absolute -right-1 -top-1.5 rounded bg-amber-500 px-1 text-[8px] font-semibold uppercase leading-[14px] text-zinc-950"
                         title="Dia da semana desta tarefa"
                       >
                         base
@@ -224,21 +224,15 @@ export function ReplicateTaskDialog({
           </div>
         </div>
 
-        <div className="flex gap-2 border-t border-border bg-muted/30 px-5 py-4 dark:border-zinc-800/90 dark:bg-zinc-950/80">
-          <ActionButton
-            onClick={onClose}
-            variant="secondary"
-            size="md"
-            className="flex-1"
-          >
+        <div className="flex justify-end gap-2 border-t border-border bg-muted/30 px-5 py-3">
+          <ActionButton onClick={onClose} variant="secondary" className="flex-1 sm:flex-none">
             Cancelar
           </ActionButton>
           <ActionButton
             disabled={selected.size === 0}
             onClick={() => onConfirm(selected)}
             variant="primary"
-            size="md"
-            className="flex-1"
+            className="flex-1 sm:flex-none"
           >
             Replicar
           </ActionButton>

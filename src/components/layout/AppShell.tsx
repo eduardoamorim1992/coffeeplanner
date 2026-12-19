@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import AppSidebar from "@/components/AppSidebar";
-import { AppHeader } from "@/components/AppHeader";
+import { AppHeader, type Crumb } from "@/components/AppHeader";
+import { QuickInsightCapture } from "@/components/QuickInsightCapture";
 
 /** Estrutura padrão das telas internas: menu lateral + barra do topo + conteúdo rolável. */
 export function AppShell({
@@ -8,19 +9,22 @@ export function AppShell({
   children,
   maxWidth = "max-w-[1400px]",
 }: {
-  crumbs: string[];
+  crumbs: Crumb[];
   children: ReactNode;
   maxWidth?: string;
 }) {
+  const last = crumbs[crumbs.length - 1];
+  const label = typeof last === "string" ? last : last?.label ?? "";
   return (
     <div className="flex h-[100dvh] min-h-0 overflow-hidden bg-background text-foreground">
       <AppSidebar />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <AppHeader crumbs={crumbs} />
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-10 pt-4 sm:px-4 md:px-6 md:pt-5">
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-24 pt-4 sm:px-4 md:px-6 md:pb-10 md:pt-5">
           <div className={`mx-auto w-full ${maxWidth} space-y-5`}>{children}</div>
         </main>
       </div>
+      <QuickInsightCapture contextLabel={label} />
     </div>
   );
 }

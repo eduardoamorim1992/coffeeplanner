@@ -1,0 +1,173 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/supabase", () => ({
+  supabase: { auth: { onAuthStateChange: vi.fn() } },
+}));
+
+import {
+  addDaysIso,
+  buildRecurringDates,
+  cleanTitle,
+  compareByDateTime,
+  endOfMonthIso,
+  filterTasks,
+  formatDateBR,
+  isOverdue,
+  normalizePriority,
+  normalizeTime,
+  periodRange,
+  relativeDayLabel,
+  startOfWeekIso,
+  summarizeTasks,
+  taskStatus,
+  toCsv,
+} from "./tasks";
+
+const TODAY = "2026-12-19"; // sábado
+
+describe("datas", () => {
+  it("soma dias atravessando mês e ano", () => {
+    expect(addDaysIso("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDaysIso("2026-03-01", -1)).toBe("2026-02-28");
+  });
+
+  it("começa a semana na segunda-feira", () => {
+    expect(startOfWeekIso(TODAY)).toBe("2026-12-14");
+    expect(startOfWeekIso("2026-12-14")).toBe("2026-12-14");
+    expect(startOfWeekIso("2026-12-20")).toBe("2026-12-14"); // domingo
+  });
+
+  it("acha o último dia do mês", () => {
+    expect(endOfMonthIso("2028-02-10")).toBe("2028-02-29");
+    expect(endOfMonthIso("2026-04-01")).toBe("2026-04-30");
+  });
+
+  it("formata no padrão brasileiro", () => {
+    expect(formatDateBR("2026-12-19")).toBe("19/12/2026");
+  });
+
+  it("usa Hoje, Amanhã e Ontem", () => {
+    expect(relativeDayLabel(TODAY, TODAY)).toBe("Hoje");
+    expect(relativeDayLabel("2026-12-20", TODAY)).toBe("Amanhã");
+    expect(relativeDayLabel("2026-12-18", TODAY)).toBe("Ontem");
+    expect(relativeDayLabel("2026-12-25", TODAY)).not.toMatch(/Hoje|Amanhã|Ontem/);
+  });
+});
+
+describe("repetição", () => {
+  it("diária gera 14 dias seguidos", () => {
+    const d = buildRecurringDates("2026-12-30", "daily");
+    expect(d).toHaveLength(14);
+    expect(d[0]).toBe("2026-12-30");
+    expect(d[2]).toBe("2027-01-01");
+  });
+
+  it("semanal gera 8 semanas", () => {
+    const d = buildRecurringDates(TODAY, "weekly");
+    expect(d).toHaveLength(8);
+    expect(d[1]).toBe("2026-12-26");
+  });
+
+  it("mensal no dia 31 cai no último dia dos meses curtos", () => {
+    expect(buildRecurringDates("2027-01-31", "monthly")).toEqual([
+      "2027-01-31",
+      "2027-02-28",
+      "2027-03-31",
+      "2027-04-30",
+      "2027-05-31",
+      "2027-06-30",
+    ]);
+  });
+
+  it("sem repetição devolve só a data", () => {
+    expect(buildRecurringDates(TODAY, "none")).toEqual([TODAY]);
+  });
+});
+
+describe("regras", () => {
+  it("normaliza prioridade e horário", () => {
+    expect(normalizePriority("Alta")).toBe("alta");
+    expect(normalizePriority(null)).toBe("media");
+    expect(normalizeTime("08:30:00")).toBe("08:30");
+    expect(normalizeTime("8:05")).toBe("08:05");
+    expect(normalizeTime("25:00")).toBeNull();
+    expect(normalizeTime("")).toBeNull();
+  });
+
+  it("marca atrasada só o que está pendente antes de hoje", () => {
+    expect(isOverdue({ data: "2026-12-18", completed: false }, TODAY)).toBe(true);
+    expect(isOverdue({ data: "2026-12-18", completed: true }, TODAY)).toBe(false);
+    expect(isOverdue({ data: TODAY, completed: false }, TODAY)).toBe(false);
+    expect(taskStatus({ data: "2026-12-01", completed: false }, TODAY)).toBe("atrasada");
+    expect(taskStatus({ data: TODAY, completed: true }, TODAY)).toBe("concluida");
+  });
+
+  it("resume total, concluídas, atrasadas e taxa", () => {
+    const s = summarizeTasks(
+      [
+        { data: "2026-12-10", completed: true },
+        { data: "2026-12-11", completed: false },
+        { data: TODAY, completed: false },
+        { data: "2026-12-22", completed: true },
+      ],
+      TODAY
+    );
+    expect(s).toEqual({ total: 4, completed: 2, pending: 2, overdue: 1, rate: 50 });
+    expect(summarizeTasks([], TODAY).rate).toBe(0);
+  });
+
+  it("ordena por data e hora, sem hora no fim do dia", () => {
+    const rows = [
+      { id: "c", data: TODAY, hora: null },
+      { id: "b", data: TODAY, hora: "14:00:00" },
+      { id: "a", data: TODAY, hora: "08:00" },
+      { id: "z", data: "2026-12-18", hora: "23:00" },
+    ];
+    expect([...rows].sort(compareByDateTime).map((r) => r.id)).toEqual(["z", "a", "b", "c"]);
+  });
+
+  it("filtra por situação, prioridade e busca sem acento", () => {
+    const rows = [
+      { data: "2026-12-18", completed: false, titulo: "Reunião de orçamento", prioridade: "alta" },
+      { data: TODAY, completed: true, titulo: "Relatório", prioridade: "media" },
+      { data: "2026-12-21", completed: false, titulo: "Visita técnica", prioridade: "baixa" },
+    ];
+    const all = { status: "todas", prioridade: "todas", q: "" } as const;
+    expect(filterTasks(rows, { ...all, status: "atrasadas" }, TODAY)).toHaveLength(1);
+    expect(filterTasks(rows, { ...all, status: "concluidas" }, TODAY)[0].titulo).toBe("Relatório");
+    expect(filterTasks(rows, { ...all, prioridade: "baixa" }, TODAY)[0].titulo).toBe("Visita técnica");
+    expect(filterTasks(rows, { ...all, q: "reuniao ORCAMENTO" }, TODAY)).toHaveLength(1);
+  });
+
+  it("tira o prefixo de importação do título", () => {
+    expect(cleanTitle("[Outlook] Reunião")).toBe("Reunião");
+    expect(cleanTitle(null)).toBe("");
+  });
+});
+
+describe("períodos", () => {
+  it("semana vai de segunda a domingo", () => {
+    expect(periodRange("semana", TODAY)).toEqual({ from: "2026-12-14", to: "2026-12-20", onlyPending: false });
+  });
+
+  it("atrasadas termina ontem e só traz pendentes", () => {
+    const r = periodRange("atrasadas", TODAY);
+    expect(r.to).toBe("2026-12-18");
+    expect(r.onlyPending).toBe(true);
+  });
+
+  it("personalizado corrige fim antes do início", () => {
+    expect(periodRange("personalizado", TODAY, { from: "2026-12-10", to: "2026-12-01" })).toEqual({
+      from: "2026-12-10",
+      to: "2026-12-10",
+      onlyPending: false,
+    });
+  });
+});
+
+describe("CSV", () => {
+  it("usa ponto e vírgula e escapa aspas, quebras e separador", () => {
+    const csv = toCsv(["Atividade", "Obs"], [["Reunião; diretoria", 'Disse "ok"'], ["Linha\nnova", null]]);
+    expect(csv).toBe('Atividade;Obs\r\n"Reunião; diretoria";"Disse ""ok"""\r\n"Linha\nnova";');
+  });
+});

@@ -2,8 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { supabase } from "@/lib/supabase";
-import { useNavigate } from "react-router-dom";
-import { ChevronDown, Trash2, UserPlus } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { createPortal } from "react-dom";
+import { toast } from "sonner";
+import { CheckCircle2, Clock, Plus, Search, Trash2, UserPlus, UsersRound, X } from "lucide-react";
+import { ActionButton } from "@/components/ui/ActionButton";
+import { Field, Modal, inputClass } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/Card";
+import { initials, roleLabel } from "@/lib/teamDirectory";
 import type { UserManagerRow, UserRow } from "@/types/db";
 import { LeadsPanel } from "@/components/LeadsPanel";
 
@@ -18,6 +24,13 @@ const ROLES = [
 ];
 
 type ManagerOption = { id: string; nome: string };
+
+type AdminTab = "usuarios" | "aprovacoes" | "contatos";
+const ADMIN_TAB_LABEL: Record<AdminTab, string> = {
+  usuarios: "Usuários",
+  aprovacoes: "Aprovações",
+  contatos: "Contatos comerciais",
+};
 
 type LastLogin = { lastSignInAt: string | null; createdAt: string | null };
 
@@ -99,21 +112,21 @@ function DeleteUserDialog({
       <button
         type="button"
         aria-label="Cancelar"
-        className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-black/50"
         onClick={() => !busy && onCancel()}
       />
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="delete-user-title"
-        className="relative z-10 w-full max-w-md rounded-2xl border border-red-300 dark:border-red-900/60 bg-card p-6 shadow-2xl"
+        className="relative z-10 w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-xl"
       >
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-500">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-red-500/10 text-red-600 dark:text-red-400">
             <Trash2 className="h-5 w-5" aria-hidden />
           </div>
           <div className="min-w-0">
-            <h2 id="delete-user-title" className="text-lg font-semibold text-foreground">
+            <h2 id="delete-user-title" className="text-base font-semibold text-foreground">
               Excluir conta de {target.nome || "usuário"}?
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -137,7 +150,7 @@ function DeleteUserDialog({
           onKeyDown={(e) => {
             if (e.key === "Enter" && matches && !busy) onConfirm();
           }}
-          className="mt-1.5 w-full rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-foreground focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500"
+          className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/20"
         />
 
         <div className="mt-5 flex justify-end gap-2">
@@ -145,7 +158,7 @@ function DeleteUserDialog({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+            className="h-9 rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -153,7 +166,7 @@ function DeleteUserDialog({
             type="button"
             onClick={onConfirm}
             disabled={!matches || busy}
-            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="h-9 rounded-md bg-red-600 px-3 text-sm font-medium text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy ? "Excluindo…" : "Excluir definitivamente"}
           </button>
@@ -163,7 +176,7 @@ function DeleteUserDialog({
   );
 }
 
-/** Menu escuro — evita select nativo (lista branca / baixo contraste no Windows). */
+/** Menu de gestores. Fica por cima da tabela (não é cortado pela rolagem). */
 function AddManagerMenu({
   candidates,
   onPick,
@@ -172,70 +185,100 @@ function AddManagerMenu({
   onPick: (managerId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (rootRef.current?.contains(e.target as Node)) return;
-      setOpen(false);
+    const inside = (t: EventTarget | null) =>
+      Boolean(btnRef.current?.contains(t as Node) || menuRef.current?.contains(t as Node));
+    const onDown = (e: MouseEvent) => {
+      if (!inside(e.target)) setOpen(false);
     };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onScroll = (e: Event) => {
+      if (!menuRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onScroll);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", onScroll, true);
+    };
   }, [open]);
 
+  function toggle() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) {
+      const width = 224;
+      const height = Math.min(208, Math.max(1, candidates.length) * 36 + 8);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      const top = window.innerHeight - r.bottom < height + 12 ? Math.max(8, r.top - height - 4) : r.bottom + 4;
+      setPos({ top, left });
+    }
+    setOpen(true);
+  }
+
   return (
-    <div
-      ref={rootRef}
-      className="relative ml-auto w-full max-w-[min(100%,14rem)]"
-    >
+    <>
       <button
+        ref={btnRef}
         type="button"
         aria-expanded={open}
         aria-haspopup="listbox"
-        onClick={() => setOpen((v) => !v)}
-        className="flex h-10 w-full cursor-pointer items-center rounded-xl border-0 bg-gradient-to-br from-muted/80 to-muted/40 py-2 pl-9 pr-9 text-left text-xs font-semibold text-foreground shadow-sm ring-1 ring-border/70 transition hover:from-muted hover:to-muted/60 hover:ring-primary/35 focus:outline-none focus:ring-2 focus:ring-primary/45"
+        onClick={toggle}
+        className="inline-flex h-7 items-center gap-1 rounded-md border border-dashed border-border px-2 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
       >
-        <span className="truncate">Adicionar gestor</span>
+        <Plus className="h-3 w-3" aria-hidden /> Gestor
       </button>
-      <UserPlus
-        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-primary"
-        aria-hidden
-      />
-      <ChevronDown
-        className={`pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition ${open ? "rotate-180" : ""}`}
-        aria-hidden
-      />
-
-      {open ? (
-        <ul
-          role="listbox"
-          className="absolute right-0 z-50 mt-1 max-h-52 min-w-full overflow-auto rounded-xl border border-border bg-background py-1 shadow-xl shadow-black/40 ring-1 ring-white/10"
-        >
-          {candidates.length === 0 ? (
-            <li className="px-3 py-2 text-xs text-muted-foreground">
-              Nenhum gestor disponível
-            </li>
-          ) : (
-            candidates.map((m) => (
-              <li key={m.id}>
-                <button
-                  type="button"
-                  role="option"
-                  className="w-full px-3 py-2 text-left text-sm text-foreground transition hover:bg-muted active:bg-zinc-800/80"
-                  onClick={() => {
-                    onPick(m.id);
-                    setOpen(false);
-                  }}
-                >
-                  {m.nome}
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      ) : null}
-    </div>
+      {open && pos
+        ? createPortal(
+            <ul
+              ref={menuRef}
+              role="listbox"
+              aria-label="Escolher gestor"
+              style={{ position: "fixed", top: pos.top, left: pos.left, width: 224 }}
+              className="z-[300] max-h-52 overflow-auto rounded-md border border-border bg-popover py-1 text-popover-foreground shadow-lg"
+            >
+              {candidates.length === 0 ? (
+                <li className="px-3 py-2 text-xs text-muted-foreground">Nenhum gestor disponível</li>
+              ) : (
+                candidates.map((m) => (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] transition-colors hover:bg-muted"
+                      onClick={() => {
+                        onPick(m.id);
+                        setOpen(false);
+                      }}
+                    >
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground">
+                        {initials(m.nome)}
+                      </span>
+                      <span className="truncate">{m.nome}</span>
+                    </button>
+                  </li>
+                ))
+              )}
+            </ul>,
+            document.body
+          )
+        : null}
+    </>
   );
 }
 
@@ -253,6 +296,16 @@ export default function AdminUsers() {
   const [successMessage, setSuccessMessage] = useState("");
   /** Filtro da lista (não confundir com email do formulário de novo usuário) */
   const [listSearch, setListSearch] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newLeads, setNewLeads] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Avisos de sucesso viram notificação rápida.
+  useEffect(() => {
+    if (!successMessage) return;
+    toast.success(successMessage);
+    setSuccessMessage("");
+  }, [successMessage]);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleting, setDeleting] = useState(false);
   /** Último login por id do Auth e por e-mail (vem de /api/users-last-login). */
@@ -436,6 +489,7 @@ export default function AdminUsers() {
       }
 
       setSuccessMessage(`Usuário ${nome.trim()} criado e já aprovado.`);
+      setCreateOpen(false);
       setNome("");
       setEmail("");
       setPassword("");
@@ -554,276 +608,356 @@ export default function AdminUsers() {
     [users]
   );
 
+  const tab = (["usuarios", "aprovacoes", "contatos"].includes(searchParams.get("aba") || "")
+    ? searchParams.get("aba")
+    : "usuarios") as AdminTab;
+  const setTab = (t: AdminTab) => setSearchParams(t === "usuarios" ? {} : { aba: t }, { replace: true });
+
+  const selectCls =
+    "h-8 rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20 [color-scheme:light] dark:[color-scheme:dark]";
+
   return (
-    <AppShell crumbs={["Administração", "Usuários e contatos"]}>
+    <AppShell crumbs={[{ label: "Administração", to: "/admin/users" }, ADMIN_TAB_LABEL[tab]]}>
       <PageHeader
-        title="Usuários e contatos"
-        description="Aprove cadastros, defina papéis e gestores, e acompanhe os contatos comerciais."
+        title="Administração"
+        description="Usuários, papéis e gestores, aprovações de cadastro e contatos comerciais."
+        actions={
+          tab === "usuarios" ? (
+            <ActionButton
+              variant="primary"
+              onClick={() => {
+                setErrorMessage("");
+                setCreateOpen(true);
+              }}
+              icon={<UserPlus aria-hidden />}
+            >
+              Novo usuário
+            </ActionButton>
+          ) : null
+        }
       />
 
-      <LeadsPanel />
-
-      {pendentesAprovacao.length > 0 ? (
-        <div className="mb-8 rounded-xl border-2 border-amber-600/50 bg-amber-50 dark:bg-amber-950/25 p-4">
-          <h2 className="text-lg font-semibold text-amber-800 dark:text-amber-200 mb-1">
-            Aprovar cadastros
-          </h2>
-          <p className="mb-4 text-sm text-muted-foreground">
-            Estes usuários pediram acesso pelo formulário de cadastro. Confira
-            o papel informado (cargos de gestão ficam destacados) e aprove para
-            liberar o login.
-          </p>
-          <ul className="space-y-2">
-            {pendentesAprovacao.map((u) => (
-              <li
-                key={u.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card/80 px-3 py-2"
+      <div role="tablist" aria-label="Seções da administração" className="flex gap-5 overflow-x-auto border-b border-border">
+        {(
+          [
+            ["usuarios", "Usuários", users.length, "muted"],
+            ["aprovacoes", "Aprovações", pendentesAprovacao.length, "warning"],
+            ["contatos", "Contatos comerciais", newLeads, "primary"],
+          ] as const
+        ).map(([id, label, count, tone]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors ${
+              tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {label}
+            {count > 0 ? (
+              <span
+                className={`rounded px-1.5 text-[11px] tabular-nums ${
+                  tone === "warning"
+                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                    : tone === "primary"
+                      ? "bg-primary/15 text-primary"
+                      : "bg-muted text-muted-foreground"
+                }`}
               >
-                <div>
-                  <div className="font-medium text-foreground">{u.nome}</div>
-                  <div className="text-xs text-muted-foreground">{u.email}</div>
-                  {u.created_at ? (
-                    <div className="text-[11px] text-muted-foreground">
-                      Cadastrou-se em {new Date(u.created_at).toLocaleDateString("pt-BR")}
-                    </div>
-                  ) : null}
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    Papel
-                    <select
-                      value={u.role || "assistente"}
-                      onChange={(e) => updateRole(u.id, e.target.value)}
-                      title="Papel informado no cadastro — confira antes de aprovar"
-                      className={`rounded border bg-muted/40 px-2 py-1.5 text-sm text-foreground ${
-                        ["diretor", "gerente", "admin"].includes(u.role)
-                          ? "border-amber-500/70"
-                          : "border-border"
-                      }`}
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {r.charAt(0).toUpperCase() + r.slice(1)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(u)}
-                    className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:border-red-500/60 hover:text-red-600 dark:hover:text-red-400"
-                  >
-                    Recusar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => approveUser(u)}
-                    className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
-                  >
-                    Aprovar
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {/* FORM */}
-      <div className="flex gap-2 mb-6">
-        <input
-          placeholder="Nome"
-          value={nome}
-          onChange={(e) => setNome(e.target.value)}
-          className="w-56 rounded border border-border bg-muted/40 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-        />
-
-        <input
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-64 rounded border border-border bg-muted/40 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-        />
-
-        <input
-          type="password"
-          placeholder="Senha"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-52 rounded border border-border bg-muted/40 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-        />
-
-        <select
-          value={role}
-          onChange={(e) => setRole(e.target.value)}
-          className="rounded border border-border bg-muted/40 px-3 py-2 text-sm text-foreground"
-        >
-          {ROLES.map((r) => (
-            <option key={r}>{r}</option>
-          ))}
-        </select>
-
-        <button
-          type="button"
-          onClick={handleCreateUser}
-          disabled={loading}
-          className="rounded bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
-        >
-          {loading ? "Criando..." : "Cadastrar"}
-        </button>
+                {count}
+              </span>
+            ) : null}
+          </button>
+        ))}
       </div>
 
-      {errorMessage ? (
-        <div className="mb-4 rounded border border-red-400 dark:border-red-700 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-700 dark:text-red-300">
-          {errorMessage}
+      {errorMessage && !createOpen ? (
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+          <span className="flex-1">{errorMessage}</span>
+          <button type="button" onClick={() => setErrorMessage("")} aria-label="Fechar aviso" className="rounded p-0.5 hover:bg-red-500/10">
+            <X className="h-4 w-4" aria-hidden />
+          </button>
         </div>
       ) : null}
 
-      {successMessage ? (
-        <div className="mb-4 rounded border border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
-          {successMessage}
-        </div>
-      ) : null}
-
-      <div className="mb-4 max-w-xl">
-        <label htmlFor="admin-users-search" className="mb-1 block text-sm text-muted-foreground">
-          Buscar na lista
-        </label>
-        <input
-          id="admin-users-search"
-          type="search"
-          placeholder="Nome ou e-mail…"
-          value={listSearch}
-          onChange={(e) => setListSearch(e.target.value)}
-          autoComplete="off"
-          className="w-full rounded border border-border bg-muted/40 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-        />
-        {listSearch.trim() ? (
-          <p className="mt-1.5 text-xs text-muted-foreground">
-            {filteredUsers.length === 0
-              ? "Nenhum usuário encontrado."
-              : `Exibindo ${filteredUsers.length} de ${users.length} usuário${users.length === 1 ? "" : "s"}.`}
-          </p>
-        ) : null}
-      </div>
-
-      {lastLoginError ? (
-        <p className="mb-3 text-xs text-muted-foreground">{lastLoginError}</p>
-      ) : null}
-
-      {/* LISTA */}
-      <div className="space-y-3">
-        {filteredUsers.map((u) => {
-          const managersIds = getManagers(u.id);
-
-          return (
-            <div
-              key={u.id}
-              className="flex justify-between rounded border border-border bg-card/50 p-4"
+      {tab === "usuarios" ? (
+        <>
+          {pendentesAprovacao.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setTab("aprovacoes")}
+              className="flex w-full items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-left text-sm text-amber-800 transition-colors hover:bg-amber-500/10 dark:text-amber-300"
             >
-              {/* INFO */}
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{u.nome}</span>
-                  {u.aprovado === false ? (
-                    <span className="rounded bg-amber-100 dark:bg-amber-900/80 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-800 dark:text-amber-200">
-                      Pendente
-                    </span>
-                  ) : null}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {u.email}
-                </div>
-                {(() => {
-                  const acc = describeAccess(u.last_seen_at, lastLoginOf(u));
-                  return acc ? (
-                    <div
-                      className={`mt-1 space-y-0.5 text-xs ${acc.stale ? "text-amber-500" : "text-muted-foreground"}`}
-                    >
-                      {acc.lines.map((line) => (
-                        <div key={line}>{line}</div>
-                      ))}
-                    </div>
-                  ) : null;
-                })()}
-              </div>
+              <Clock className="h-4 w-4 shrink-0" aria-hidden />
+              {pendentesAprovacao.length} cadastro{pendentesAprovacao.length === 1 ? "" : "s"} aguardando aprovação
+              <span className="ml-auto text-xs font-medium underline underline-offset-2">Revisar</span>
+            </button>
+          ) : null}
 
-              {/* AÇÕES */}
-              <div className="flex flex-col items-end gap-2">
-
-                {/* ROLE */}
-                <select
-                  value={u.role}
-                  onChange={(e) =>
-                    updateRole(u.id, e.target.value)
-                  }
-                  className="rounded border border-border bg-muted/40 px-2 py-1 text-sm text-foreground"
-                >
-                  {ROLES.map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
-
-                {/* GESTORES */}
-                <div className="flex flex-wrap gap-1 justify-end">
-                  {managersIds.map((mId: string) => {
-                    const manager = users.find(
-                      (x) => x.id === mId
-                    );
-
-                    return (
-                      <div
-                        key={mId}
-                        className="flex items-center gap-2 rounded border border-border bg-muted px-2 py-1 text-sm"
-                      >
-                        {manager?.nome || "?"}
-
-                        <button
-                          onClick={() =>
-                            removeManager(u.id, mId)
-                          }
-                          className="text-red-600 dark:text-red-400"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* ADICIONAR GESTOR — menu custom (lista nativa do select fica clara no Windows) */}
-                <AddManagerMenu
-                  candidates={users
-                    .filter(
-                      (x) =>
-                        (x.role === "diretor" ||
-                          x.role === "coordenador" ||
-                          x.role === "supervisor" ||
-                          x.role === "gerente") &&
-                        !managersIds.includes(x.id)
-                    )
-                    .map((x) => ({ id: x.id, nome: x.nome }))}
-                  onPick={(managerId) => void addManager(u.id, managerId)}
+          <div className="overflow-hidden rounded-lg border border-border bg-card">
+            <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                <input
+                  id="admin-users-search"
+                  type="search"
+                  placeholder="Buscar por nome ou e-mail"
+                  aria-label="Buscar usuários"
+                  value={listSearch}
+                  onChange={(e) => setListSearch(e.target.value)}
+                  autoComplete="off"
+                  className={`${inputClass} h-8 pl-8 text-[13px]`}
                 />
-
-                {isMe(u) ? (
-                  <span className="text-[11px] text-muted-foreground">Sua conta</span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(u)}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                    Excluir conta
-                  </button>
-                )}
-
               </div>
+              <span className="text-xs text-muted-foreground sm:ml-auto">
+                {listSearch.trim()
+                  ? `${filteredUsers.length} de ${users.length} usuário${users.length === 1 ? "" : "s"}`
+                  : `${users.length} usuário${users.length === 1 ? "" : "s"}`}
+              </span>
             </div>
-          );
-        })}
+            {lastLoginError ? <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">{lastLoginError}</p> : null}
+
+            {filteredUsers.length === 0 ? (
+              <EmptyState
+                icon={<UsersRound />}
+                title={listSearch.trim() ? "Nenhum usuário encontrado" : "Nenhum usuário ainda"}
+                description={listSearch.trim() ? "Confira o nome ou o e-mail digitado." : undefined}
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[880px] text-sm">
+                  <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2.5 font-medium">Pessoa</th>
+                      <th className="w-40 px-3 py-2.5 font-medium">Papel</th>
+                      <th className="px-3 py-2.5 font-medium">Gestores</th>
+                      <th className="w-56 px-3 py-2.5 font-medium">Acesso</th>
+                      <th className="w-12 px-3 py-2.5">
+                        <span className="sr-only">Ações</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredUsers.map((u) => {
+                      const managersIds = getManagers(u.id);
+                      const acc = describeAccess(u.last_seen_at, lastLoginOf(u));
+                      return (
+                        <tr key={u.id} className="align-top transition-colors hover:bg-muted/30">
+                          <td className="px-3 py-3">
+                            <div className="flex items-center gap-2.5">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground">
+                                {initials(u.nome)}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-medium">{u.nome}</span>
+                                  {isMe(u) ? <span className="text-xs text-muted-foreground">(você)</span> : null}
+                                  {u.aprovado === false ? (
+                                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                                      Pendente
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="truncate text-xs text-muted-foreground">{u.email}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-3">
+                            <select value={u.role} onChange={(e) => updateRole(u.id, e.target.value)} aria-label={`Papel de ${u.nome}`} className={selectCls}>
+                              {ROLES.map((r) => (
+                                <option key={r} value={r}>
+                                  {roleLabel(r)}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {managersIds.map((mId: string) => {
+                                const manager = users.find((x) => x.id === mId);
+                                return (
+                                  <span key={mId} className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-muted/50 pl-2 pr-1 text-xs">
+                                    {manager?.nome || "?"}
+                                    <button
+                                      type="button"
+                                      onClick={() => removeManager(u.id, mId)}
+                                      aria-label={`Remover ${manager?.nome || "gestor"} dos gestores de ${u.nome}`}
+                                      className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                                    >
+                                      <X className="h-3 w-3" aria-hidden />
+                                    </button>
+                                  </span>
+                                );
+                              })}
+                              <AddManagerMenu
+                                candidates={users
+                                  .filter(
+                                    (x) =>
+                                      x.id !== u.id &&
+                                      (x.role === "diretor" || x.role === "coordenador" || x.role === "supervisor" || x.role === "gerente") &&
+                                      !managersIds.includes(x.id)
+                                  )
+                                  .map((x) => ({ id: x.id, nome: x.nome }))}
+                                onPick={(managerId) => void addManager(u.id, managerId)}
+                              />
+                            </div>
+                          </td>
+                          <td className="px-3 py-3">
+                            {acc ? (
+                              <div className={`space-y-0.5 text-xs ${acc.stale ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
+                                {acc.lines.map((line) => (
+                                  <div key={line}>{line}</div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-right">
+                            {isMe(u) ? null : (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(u)}
+                                aria-label={`Excluir a conta de ${u.nome}`}
+                                title="Excluir conta"
+                                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      ) : null}
+
+      {tab === "aprovacoes" ? (
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          {pendentesAprovacao.length === 0 ? (
+            <EmptyState
+              icon={<CheckCircle2 />}
+              title="Nenhum cadastro aguardando"
+              description="Quando alguém pedir acesso pelo formulário de cadastro, o pedido aparece aqui."
+            />
+          ) : (
+            <>
+              <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
+                Confira o papel informado (cargos de gestão ficam destacados) e aprove para liberar o login.
+              </p>
+              <ul className="divide-y divide-border">
+                {pendentesAprovacao.map((u) => (
+                  <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                        {initials(u.nome)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-medium">{u.nome}</div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {u.email}
+                          {u.created_at ? ` · cadastro em ${new Date(u.created_at).toLocaleDateString("pt-BR")}` : ""}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        Papel
+                        <select
+                          value={u.role || "assistente"}
+                          onChange={(e) => updateRole(u.id, e.target.value)}
+                          title="Papel informado no cadastro — confira antes de aprovar"
+                          className={`${selectCls} ${["diretor", "gerente", "admin"].includes(u.role) ? "border-amber-500/70" : ""}`}
+                        >
+                          {ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {roleLabel(r)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <ActionButton onClick={() => setDeleteTarget(u)}>Recusar</ActionButton>
+                      <button
+                        type="button"
+                        onClick={() => approveUser(u)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-sm font-medium text-white transition-colors hover:bg-emerald-500 sm:h-8"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden /> Aprovar
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {/* Sempre montado: assim o número de contatos novos aparece na aba. */}
+      <div className={tab === "contatos" ? "" : "hidden"}>
+        <LeadsPanel embedded onNewCount={setNewLeads} />
       </div>
+
+      <Modal
+        open={createOpen}
+        onClose={() => {
+          if (!loading) setCreateOpen(false);
+        }}
+        title="Novo usuário"
+        description="A conta já nasce aprovada. Passe a senha inicial para a pessoa por um canal seguro."
+        footer={
+          <>
+            <ActionButton onClick={() => setCreateOpen(false)} disabled={loading}>
+              Cancelar
+            </ActionButton>
+            <ActionButton type="submit" form="create-user-form" variant="primary" disabled={loading}>
+              {loading ? "Criando…" : "Criar usuário"}
+            </ActionButton>
+          </>
+        }
+      >
+        <form
+          id="create-user-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleCreateUser();
+          }}
+          className="space-y-3"
+        >
+          <Field label="Nome" htmlFor="nu-nome">
+            <input id="nu-nome" data-autofocus autoComplete="off" value={nome} onChange={(e) => setNome(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="E-mail" htmlFor="nu-email">
+            <input id="nu-email" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+          </Field>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Senha inicial" htmlFor="nu-pass" hint="Pelo menos 8 caracteres.">
+              <input id="nu-pass" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label="Papel" htmlFor="nu-role">
+              <select id="nu-role" value={role} onChange={(e) => setRole(e.target.value)} className={`${inputClass} [color-scheme:light] dark:[color-scheme:dark]`}>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {roleLabel(r)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          {errorMessage ? (
+            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+              {errorMessage}
+            </p>
+          ) : null}
+        </form>
+      </Modal>
 
       {deleteTarget ? (
         <DeleteUserDialog

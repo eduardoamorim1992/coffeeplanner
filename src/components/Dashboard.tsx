@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { MotivationalBar } from "@/components/MotivationalBar";
 import { QuickInsightCapture } from "@/components/QuickInsightCapture";
 import { useEffect, useState } from "react";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { supabase } from "@/lib/supabase";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
 import type { AtividadeRow, GlobalCalendarData, UserRow } from "@/types/db";
@@ -321,8 +322,17 @@ export default function Dashboard() {
           <MotivationalBar />
 
           {loading ? (
-            <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">
-              Carregando indicadores…
+            <div className="space-y-4" role="status" aria-label="Carregando indicadores">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Skeleton key={i} className={`h-[92px] ${i === 0 ? "col-span-2 lg:col-span-1" : ""}`} />
+                ))}
+              </div>
+              <Skeleton className="h-72" />
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <Skeleton className="h-64" />
+                <Skeleton className="h-64" />
+              </div>
             </div>
           ) : (
             <>
@@ -371,17 +381,25 @@ export default function Dashboard() {
                   data={chartData}
                   margin={{ top: 8, right: 8, left: -8, bottom: range === "365" ? 8 : 4 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
 
                   <XAxis
                     dataKey="day"
-                    tick={{ fontSize: 10 }}
+                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tickLine={false}
+                    axisLine={false}
                     interval={chartTickInterval}
                     angle={range === "365" ? -35 : 0}
                     textAnchor={range === "365" ? "end" : "middle"}
                     height={range === "365" ? 48 : 28}
                   />
-                  <YAxis width={36} tick={{ fontSize: 11 }} allowDecimals={false} />
+                  <YAxis
+                    width={36}
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                    tickLine={false}
+                    axisLine={false}
+                    allowDecimals={false}
+                  />
 
                   <Tooltip
                     content={({ active, payload }) => {
@@ -392,39 +410,39 @@ export default function Dashboard() {
                         pendente: number;
                       };
                       return (
-                        <div className="rounded-lg border border-border bg-card px-3 py-2 shadow-md text-sm">
-                          <p className="font-medium text-foreground mb-1.5">
-                            {row.date ? formatDateBR(row.date) : "—"}
+                        <div className="rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg">
+                          <p className="mb-1 text-muted-foreground">{row.date ? formatDateBR(row.date) : "—"}</p>
+                          <p className="flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />
+                            Concluídas: <span className="font-medium tabular-nums">{row.concluido}</span>
                           </p>
-                          <p className="text-green-600 dark:text-green-400">
-                            Concluídas: {row.concluido}
-                          </p>
-                          <p className="text-red-600 dark:text-red-400">
-                            Pendentes: {row.pendente}
+                          <p className="flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full bg-slate-400" aria-hidden />
+                            Pendentes: <span className="font-medium tabular-nums">{row.pendente}</span>
                           </p>
                         </div>
                       );
                     }}
                   />
-                  <Legend />
+                  <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "12px", paddingTop: 4 }} />
 
                   <Line
                     type="monotone"
                     dataKey="concluido"
-                    stroke="#22c55e"
+                    stroke="#10b981"
                     strokeWidth={2}
                     dot={false}
-                    activeDot={{ r: 6 }}
+                    activeDot={{ r: 4 }}
                     name="Concluídas"
                   />
 
                   <Line
                     type="monotone"
                     dataKey="pendente"
-                    stroke="#ef4444"
+                    stroke="#94a3b8"
                     strokeWidth={2}
                     dot={false}
-                    activeDot={{ r: 6 }}
+                    activeDot={{ r: 4 }}
                     name="Pendentes"
                   />
 

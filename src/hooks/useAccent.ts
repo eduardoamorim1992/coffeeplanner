@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export type AccentId =
   | "crimson"
@@ -22,20 +22,39 @@ export const ACCENTS: { id: AccentId; label: string; swatch: string }[] = [
 
 const STORAGE_KEY = "accent";
 const DEFAULT: AccentId = "crimson";
+const listeners = new Set<() => void>();
 
-function getStored(): AccentId {
-  const v = localStorage.getItem(STORAGE_KEY) as AccentId | null;
-  return v && ACCENTS.some((a) => a.id === v) ? v : DEFAULT;
+export function readStoredAccent(): AccentId {
+  try {
+    const v = localStorage.getItem(STORAGE_KEY) as AccentId | null;
+    return v && ACCENTS.some((a) => a.id === v) ? v : DEFAULT;
+  } catch {
+    return DEFAULT;
+  }
 }
 
-/** Aplica o tema de cor via `data-accent` no <html> e persiste no localStorage. */
+let current: AccentId = readStoredAccent();
+
+/** Aplica o tema de cor via `data-accent` no <html>, salva e avisa todas as telas. */
+export function setAccent(next: AccentId): void {
+  current = next;
+  document.documentElement.dataset.accent = next;
+  try {
+    localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    /* modo privado sem storage */
+  }
+  listeners.forEach((l) => l());
+}
+
 export function useAccent() {
-  const [accent, setAccent] = useState<AccentId>(getStored);
-
-  useEffect(() => {
-    document.documentElement.dataset.accent = accent;
-    localStorage.setItem(STORAGE_KEY, accent);
-  }, [accent]);
-
+  const accent = useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => current,
+    () => current
+  );
   return { accent, setAccent, accents: ACCENTS };
 }

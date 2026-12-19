@@ -423,7 +423,7 @@ function InsightListCard({
   return (
     <li
       className={cn(
-        "rounded-xl border border-border bg-muted/30 p-3 text-sm",
+        "rounded-lg border border-border bg-muted/30 p-3 text-sm",
         completed && "border-emerald-500/25 bg-emerald-500/[0.06]"
       )}
     >
@@ -825,8 +825,13 @@ export function QuickInsightCapture({
         setOpen(true);
       }
     };
+    const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("quick-insight:open", onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("quick-insight:open", onOpen);
+    };
   }, []);
 
   useEffect(() => {
@@ -846,22 +851,16 @@ export function QuickInsightCapture({
         title="Insight rápido — Alt+Shift+I"
         aria-label="Abrir captura de insight rápido"
         className={cn(
-          "fixed z-50 flex h-14 w-14 items-center justify-center rounded-2xl",
-          "bg-gradient-to-br from-primary to-red-600 text-primary-foreground",
-          "shadow-lg shadow-primary/30 ring-2 ring-white/20 transition",
-          "hover:scale-[1.04] hover:shadow-xl active:scale-[0.98]",
+          // No computador o acesso fica na barra do topo (ícone de lâmpada).
+          "fixed z-40 flex h-12 w-12 items-center justify-center rounded-full md:hidden",
+          "bg-primary text-primary-foreground shadow-lg shadow-black/25 transition",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
           reserveMobileNav
-            ? "bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] right-4 md:bottom-8 md:right-8"
-            : "bottom-8 right-4 md:right-8"
+            ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-4"
+            : "bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-4"
         )}
       >
-        <span className="relative flex h-9 w-9 items-center justify-center">
-          <Sparkles className="h-6 w-6" strokeWidth={2} />
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[9px] font-bold text-amber-950 shadow">
-            +
-          </span>
-        </span>
+        <Lightbulb className="h-5 w-5" strokeWidth={2} />
       </button>
 
       <Drawer.Root
@@ -871,13 +870,13 @@ export function QuickInsightCapture({
         shouldScaleBackground={isMobile}
       >
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-[2px]" />
+          <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/40" />
           <Drawer.Content
             className={cn(
               "fixed z-[61] flex flex-col border-border bg-card shadow-2xl",
               drawerDir === "bottom"
                 ? "inset-x-0 bottom-0 mt-24 max-h-[90vh] rounded-t-[20px] border-t"
-                : "bottom-2 right-2 top-2 w-[min(100vw-1rem,440px)] rounded-xl border"
+                : "bottom-2 right-2 top-2 w-[min(100vw-1rem,440px)] rounded-lg border"
             )}
           >
             <div
@@ -1079,7 +1078,7 @@ export function QuickInsightCapture({
                     onChange={(e) => setDraft(e.target.value)}
                     rows={4}
                     placeholder="Capture o insight em uma ou duas frases…"
-                    className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                   {speechSupported ? (
                     <button
@@ -1116,7 +1115,7 @@ export function QuickInsightCapture({
                     type="button"
                     onClick={() => void handleSave()}
                     disabled={saving || !tagPresets.length}
-                    className="inline-flex flex-1 min-w-[8rem] items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-95 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60"
+                    className="inline-flex flex-1 min-w-[8rem] items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-95 disabled:pointer-events-none disabled:opacity-60"
                   >
                     {saving ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -1126,7 +1125,7 @@ export function QuickInsightCapture({
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted"
+                    className="rounded-lg border border-border bg-muted/50 px-4 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted"
                   >
                     Fechar
                   </button>

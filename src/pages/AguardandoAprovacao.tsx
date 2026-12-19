@@ -34,7 +34,7 @@ export default function AguardandoAprovacao() {
         data.role === "admin" ||
         data.aprovado !== false;
       if (ok) {
-        navigate("/dashboard", { replace: true });
+        navigate("/app", { replace: true });
       }
     };
 

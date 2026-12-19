@@ -6,8 +6,10 @@ import {
   Trash2,
   Repeat,
   Pencil,
+  Plus,
+  SlidersHorizontal,
 } from "lucide-react";
-import { ActionButton } from "@/components/ui/ActionButton";
+import { openNewTask } from "@/lib/uiStore";
 import { getHolidayName } from "@/lib/holidays";
 import type { CalendarTask } from "@/lib/calendarDayTasks";
 
@@ -44,11 +46,13 @@ export function WeekCard({
 }: WeekCardProps) {
 
   const [newTask, setNewTask] = useState("");
-  const [taskTime, setTaskTime] = useState("");
-  const [priority, setPriority] =
-    useState<"alta" | "media" | "baixa">("media");
-  const [repeat, setRepeat] =
-    useState<"none" | "daily" | "weekly" | "monthly">("none");
+
+  function quickAdd() {
+    const title = newTask.trim();
+    if (!title) return;
+    onAddTask(title, "media", "", "none");
+    setNewTask("");
+  }
 
   const holiday = getHolidayName(day.date);
 
@@ -77,25 +81,28 @@ export function WeekCard({
 
   return (
     <div
-      className={`glass-card flex flex-col w-full min-w-0 flex-1 transition-all duration-300 ${
+      className={`flex w-full min-w-0 flex-1 flex-col rounded-lg border bg-card ${
         isToday
-          ? "border-primary/50 glow-red"
+          ? "border-primary/60 ring-1 ring-primary/30"
           : holiday
             ? "border-amber-500/50"
-            : ""
+            : "border-border"
       }`}
-      style={{ animationDelay: `${index * 60}ms` }}
+      data-index={index}
     >
 
       {/* HEADER */}
       <div className="flex items-center justify-between border-b border-border/50 px-2.5 py-1.5 sm:px-4 sm:py-2">
         <div className="min-w-0">
           <p
-            className={`text-xs font-semibold ${
+            className={`flex items-center gap-1.5 text-xs font-semibold ${
               holiday ? "text-amber-600 dark:text-amber-400" : ""
             }`}
           >
             {capitalizeFirst(day.dayName)}
+            {isToday ? (
+              <span className="rounded bg-primary/15 px-1.5 text-[10px] font-medium text-primary">Hoje</span>
+            ) : null}
           </p>
 
           <p className="text-[10px] text-muted-foreground font-mono">
@@ -194,7 +201,7 @@ export function WeekCard({
                 }
                 title="Editar atividade"
               >
-                <Pencil className="w-3 h-3 text-amber-400 hover:text-amber-300" />
+                <Pencil className="h-3.5 w-3.5 text-muted-foreground hover:text-foreground" />
               </button>
 
               <button
@@ -203,15 +210,16 @@ export function WeekCard({
                 }
                 title="Replicar nos dias da semana escolhidos"
               >
-                <Repeat className="w-3 h-3 text-blue-400 hover:text-blue-300" />
+                <Repeat className="h-3.5 w-3.5 text-muted-foreground hover:text-foreground" />
               </button>
 
               <button
                 onClick={() =>
                   onDeleteTask(task.id)
                 }
+                title="Excluir atividade"
               >
-                <Trash2 className="w-3 h-3 text-red-500 hover:text-red-400" />
+                <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-red-500" />
               </button>
 
             </div>
@@ -220,78 +228,34 @@ export function WeekCard({
 
         ))}
 
-        {/* ADD TASK */}
-        <div className="flex flex-col gap-1 pt-1">
-
-          <input
-            type="text"
-            value={newTask}
-            onChange={(e) =>
-              setNewTask(e.target.value)
-            }
-            placeholder="Nova atividade..."
-            className="text-[11px] px-2 py-0.5 rounded bg-muted/30 border border-border"
-          />
-
-          <input
-            type="time"
-            value={taskTime}
-            onChange={(e) =>
-              setTaskTime(e.target.value)
-            }
-            className="text-[11px] px-2 py-0.5 rounded bg-muted/30 border border-border"
-          />
-
-          <select
-            value={priority}
-            onChange={(e) =>
-              setPriority(
-                e.target.value as
-                  | "alta"
-                  | "media"
-                  | "baixa"
-              )
-            }
-            className="text-[11px] px-2 py-0.5 rounded bg-muted/30 border border-border"
+        {/* ADICIONAR — Enter cria com prioridade média; o botão ao lado abre todas as opções */}
+        <div className="flex items-center gap-1 pt-1">
+          <div className="relative min-w-0 flex-1">
+            <Plus className="pointer-events-none absolute left-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <input
+              type="text"
+              value={newTask}
+              onChange={(e) => setNewTask(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  quickAdd();
+                }
+              }}
+              placeholder="Adicionar atividade"
+              aria-label={`Adicionar atividade em ${day.displayDate}`}
+              className="h-8 w-full rounded-md border border-transparent bg-transparent pl-6 pr-2 text-[12px] outline-none transition-colors placeholder:text-muted-foreground hover:bg-muted/50 focus:border-input focus:bg-background"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => openNewTask(day.date)}
+            title="Mais opções (horário, prioridade, repetição)"
+            aria-label="Nova atividade com mais opções"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            <option value="alta">Alta prioridade</option>
-            <option value="media">Média prioridade</option>
-            <option value="baixa">Baixa prioridade</option>
-          </select>
-
-          <select
-            value={repeat}
-            onChange={(e) =>
-              setRepeat(
-                e.target.value as "none" | "daily" | "weekly" | "monthly"
-              )
-            }
-            className="text-[11px] px-2 py-0.5 rounded bg-muted/30 border border-border"
-          >
-            <option value="none">Não repetir</option>
-            <option value="daily">Repetir todo dia (2 semanas)</option>
-            <option value="weekly">Repetir toda semana (8x)</option>
-            <option value="monthly">Repetir todo mês (6x)</option>
-          </select>
-
-          <ActionButton
-            onClick={() => {
-
-              if (!newTask.trim()) return;
-
-              onAddTask(newTask, priority, taskTime, repeat);
-
-              setNewTask("");
-              setTaskTime("");
-              setRepeat("none");
-
-            }}
-            variant="primary"
-            className="w-full sm:min-h-0 sm:w-auto sm:rounded sm:px-2 sm:py-0.5 sm:text-[11px]"
-          >
-            Adicionar
-          </ActionButton>
-
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+          </button>
         </div>
 
       </div>

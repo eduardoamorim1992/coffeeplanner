@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, Target } from "lucide-react";
+import { CalendarDays, CheckCircle2, Plus, RotateCcw, Target, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
+import { ActionButton } from "@/components/ui/ActionButton";
+import { Field, inputClass } from "@/components/ui/Modal";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { confirmAction } from "@/lib/uiStore";
 import { supabase } from "@/lib/supabase";
 
 interface OKRItem {
@@ -159,7 +164,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
     const cleanKeyResults = keyResults.map((k) => k.trim()).filter(Boolean);
 
     if (!cleanObjective || cleanKeyResults.length === 0) {
-      alert("Preencha o objetivo e pelo menos 1 resultado-chave.");
+      toast.error("Preencha o objetivo e pelo menos 1 resultado-chave.");
       return;
     }
 
@@ -217,10 +222,20 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
     setTargetDateInput("");
     setKeyResults([""]);
     setSaving(false);
+    toast.success("Objetivo salvo");
   }
 
-  async function removeOKR(id: string) {
+  async function removeOKR(id: string, objectiveText?: string) {
     setMessage("");
+    const ok = await confirmAction({
+      title: "Excluir objetivo?",
+      description: objectiveText
+        ? `"${objectiveText}" e os resultados-chave dele serão removidos. Não dá para desfazer.`
+        : "O objetivo e os resultados-chave serão removidos. Não dá para desfazer.",
+      confirmLabel: "Excluir",
+      tone: "danger",
+    });
+    if (!ok) return;
 
     const { error } = await supabase
       .from("okrs")
@@ -233,6 +248,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
     }
 
     setOkrs((prev) => prev.filter((okr) => okr.id !== id));
+    toast.success("Objetivo excluído");
   }
 
   async function setOKRCompleted(id: string, completed: boolean) {
@@ -256,10 +272,11 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       prev.map((o) => (o.id === id ? { ...o, completed } : o))
     );
     setToggleBusyId(null);
+    toast.success(completed ? "Objetivo concluído" : "Objetivo reaberto");
   }
 
   return (
-    <div className="space-y-2 transition-all duration-300 sm:space-y-3 md:space-y-4">
+    <div className="space-y-3 md:space-y-4">
       {message ? (
         <div className="rounded border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs text-red-800 sm:px-3 sm:py-2 sm:text-sm dark:border-red-700 dark:bg-red-950/40 dark:text-red-300">
           {message}
@@ -270,12 +287,12 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       viewerProfileId &&
       okrOwnerProfileId &&
       viewerProfileId !== okrOwnerProfileId ? (
-        <div className="rounded-lg border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground sm:px-3 sm:py-2 sm:text-sm dark:border-zinc-700/80 dark:bg-zinc-900/50 dark:text-zinc-400">
+        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground sm:text-sm">
           Visualização dos OKRs
           {viewedUserName ? (
             <>
               {" "}
-              de <span className="font-medium text-foreground dark:text-zinc-200">{viewedUserName}</span>
+              de <span className="font-medium text-foreground">{viewedUserName}</span>
             </>
           ) : null}
           . Apenas o próprio usuário pode criar ou alterar OKRs aqui.
@@ -283,184 +300,176 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       ) : null}
 
       {canEdit ? (
-      <div className="space-y-2 rounded-lg border border-border bg-card p-2.5 sm:space-y-3 sm:rounded-xl sm:p-3 md:p-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold sm:text-base md:text-lg">
-          <Target className="h-4 w-4 shrink-0 text-primary sm:h-5 sm:w-5" aria-hidden />
-          Planejamento de OKRs
-        </h3>
+        <div className="rounded-lg border border-border bg-card">
+          <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+            <Target className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+            <h3 className="text-sm font-semibold">Novo objetivo</h3>
+            <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">
+              Objetivo + resultados-chave mensuráveis
+            </span>
+          </div>
+          <div className="space-y-3 p-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_200px]">
+              <Field label="Objetivo" htmlFor="okr-objective">
+                <input
+                  id="okr-objective"
+                  value={objective}
+                  onChange={(e) => setObjective(e.target.value)}
+                  placeholder="Ex.: aumentar a eficiência operacional"
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Prazo (opcional)" htmlFor="okr-target">
+                <input
+                  id="okr-target"
+                  type="date"
+                  value={targetDateInput}
+                  onChange={(e) => setTargetDateInput(e.target.value)}
+                  className={`${inputClass} [color-scheme:light] dark:[color-scheme:dark]`}
+                />
+              </Field>
+            </div>
 
-        <input
-          value={objective}
-          onChange={(e) => setObjective(e.target.value)}
-          placeholder="Objetivo (ex.: aumentar a eficiência operacional)"
-          className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-muted/30 border border-border text-base sm:text-sm"
-        />
-
-        <div className="space-y-1.5">
-          <label className="block text-xs font-medium text-muted-foreground">
-            Prazo para atingir a meta
-          </label>
-          <input
-            type="date"
-            value={targetDateInput}
-            onChange={(e) => setTargetDateInput(e.target.value)}
-            className="w-full sm:max-w-[240px] min-h-[44px] px-3 py-2.5 rounded-xl bg-muted/30 border border-border text-base sm:text-sm [color-scheme:dark]"
-          />
-          <p className="text-[11px] text-muted-foreground/90">
-            Opcional. Ajuda a lembrar até quando o objetivo deve ser concluído.
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          {keyResults.map((kr, index) => (
-            <div key={index} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <input
-                value={kr}
-                onChange={(e) => updateKeyResult(index, e.target.value)}
-                placeholder={`Resultado-chave ${index + 1}`}
-                className="flex-1 min-h-[44px] px-3 py-2.5 rounded-xl bg-muted/30 border border-border text-base sm:text-sm"
-              />
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-muted-foreground">Resultados-chave</span>
+              {keyResults.map((kr, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <span className="w-5 shrink-0 text-right font-mono text-[11px] text-muted-foreground">{index + 1}.</span>
+                  <input
+                    value={kr}
+                    onChange={(e) => updateKeyResult(index, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && kr.trim()) {
+                        e.preventDefault();
+                        addKeyResultField();
+                      }
+                    }}
+                    placeholder={index === 0 ? "Ex.: reduzir o retrabalho para menos de 5%" : `Resultado-chave ${index + 1}`}
+                    aria-label={`Resultado-chave ${index + 1}`}
+                    className={`${inputClass} flex-1`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeKeyResultField(index)}
+                    disabled={keyResults.length === 1}
+                    aria-label={`Remover resultado-chave ${index + 1}`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
+              ))}
               <button
                 type="button"
-                onClick={() => removeKeyResultField(index)}
-                disabled={keyResults.length === 1}
-                className="min-h-[44px] px-3 py-2 rounded-xl border border-border text-sm disabled:opacity-50 active:scale-[0.98] transition shrink-0"
+                onClick={addKeyResultField}
+                className="ml-7 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-primary hover:bg-primary/10"
               >
-                Remover
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                Adicionar resultado-chave
               </button>
             </div>
-          ))}
+          </div>
+          <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+            <ActionButton variant="primary" onClick={() => void saveOKR()} disabled={saving}>
+              {saving ? "Salvando…" : "Salvar objetivo"}
+            </ActionButton>
+          </div>
         </div>
-
-        <div className="flex flex-col sm:flex-row gap-2">
-          <button
-            type="button"
-            onClick={addKeyResultField}
-            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-muted text-sm font-medium active:scale-[0.98] transition"
-          >
-            + Adicionar KR
-          </button>
-          <button
-            type="button"
-            onClick={saveOKR}
-            disabled={saving}
-            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-primary text-white text-sm font-medium disabled:opacity-60 active:scale-[0.98] transition"
-          >
-            {saving ? "Salvando..." : "Salvar OKR"}
-          </button>
-        </div>
-      </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-2 pb-2 sm:gap-3 lg:grid-cols-2 md:pb-0">
-        {loading && (
-          <div className="text-sm text-muted-foreground">
-            Carregando OKRs...
-          </div>
-        )}
+      <div className="grid grid-cols-1 gap-3 pb-2 lg:grid-cols-2 md:pb-0">
+        {loading ? (
+          <>
+            <Skeleton className="h-36" />
+            <Skeleton className="hidden h-36 lg:block" />
+          </>
+        ) : null}
 
         {!loading && okrs.length === 0 ? (
-          <div className="text-sm text-muted-foreground lg:col-span-2">
-            Nenhum OKR cadastrado
-            {viewedUserName && !canEdit ? ` para ${viewedUserName}` : ""}.
+          <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center lg:col-span-2">
+            <Target className="mx-auto h-6 w-6 text-muted-foreground/60" aria-hidden />
+            <p className="mt-2 text-sm font-medium">Nenhum objetivo cadastrado{viewedUserName && !canEdit ? ` para ${viewedUserName}` : ""}</p>
+            {canEdit ? (
+              <p className="mt-1 text-xs text-muted-foreground">Defina um objetivo e de 2 a 5 resultados-chave para acompanhar.</p>
+            ) : null}
           </div>
         ) : null}
 
-        {okrs.map((okr) => (
-          <div
-            key={okr.id}
-            className={`space-y-2 rounded-lg border p-2.5 transition-colors sm:space-y-3 sm:rounded-xl sm:p-3 md:p-4 ${
-              okr.completed
-                ? "bg-emerald-950/35 border-emerald-500/60 ring-1 ring-emerald-500/25"
-                : "bg-card border-border"
-            }`}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                {okr.completed ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-400 mb-1.5">
-                    ✓ OKR concluído
-                  </span>
-                ) : null}
-                <h4
-                  className={`font-semibold text-sm sm:text-base leading-snug pr-2 ${
-                    okr.completed ? "text-emerald-50" : ""
-                  }`}
-                >
-                  {okr.objective}
-                </h4>
-                {okr.targetDate ? (
-                  <p
-                    className={`mt-1.5 text-xs ${
-                      okr.completed
-                        ? "text-emerald-300/90"
-                        : isTargetOverdue(okr.targetDate, okr.completed)
-                          ? "text-amber-400 font-medium"
-                          : "text-muted-foreground"
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <CalendarDays className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden />
-                      Meta até
-                    </span>{" "}
-                    <span className="tabular-nums">
-                      {formatTargetDateBR(okr.targetDate)}
-                    </span>
-                    {!okr.completed &&
-                    isTargetOverdue(okr.targetDate, okr.completed) ? (
-                      <span className="ml-1.5 text-amber-500">
-                        (prazo vencido)
-                      </span>
-                    ) : null}
-                  </p>
-                ) : null}
-              </div>
-              {canEdit ? (
-                <button
-                  type="button"
-                  onClick={() => removeOKR(okr.id)}
-                  className="min-h-[36px] min-w-[36px] shrink-0 text-xs text-red-400 hover:text-red-300 px-2 rounded-lg active:bg-red-500/10"
-                >
-                  Excluir
-                </button>
-              ) : null}
-            </div>
-
-            <ul
-              className={`space-y-1 text-sm ${
-                okr.completed ? "text-emerald-100/85" : "text-muted-foreground"
+        {okrs.map((okr) => {
+          const overdue = isTargetOverdue(okr.targetDate, okr.completed);
+          return (
+            <div
+              key={okr.id}
+              className={`flex flex-col rounded-lg border bg-card transition-colors ${
+                okr.completed ? "border-emerald-500/40" : overdue ? "border-amber-500/40" : "border-border"
               }`}
             >
-              {okr.keyResults.map((kr, index) => (
-                <li key={index}>• {kr}</li>
-              ))}
-            </ul>
-
-            {canEdit ? (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {!okr.completed ? (
+              <div className="flex items-start gap-3 px-4 pt-4">
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                    {okr.completed ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="h-3 w-3" aria-hidden /> Concluído
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        Em andamento
+                      </span>
+                    )}
+                    {okr.targetDate ? (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                          overdue ? "bg-amber-500/10 text-amber-700 dark:text-amber-400" : "text-muted-foreground"
+                        }`}
+                      >
+                        <CalendarDays className="h-3 w-3" aria-hidden />
+                        {overdue ? "Venceu em " : "Até "}
+                        <span className="tabular-nums">{formatTargetDateBR(okr.targetDate)}</span>
+                      </span>
+                    ) : null}
+                  </div>
+                  <h4 className={`text-sm font-semibold leading-snug ${okr.completed ? "text-muted-foreground" : ""}`}>{okr.objective}</h4>
+                </div>
+                {canEdit ? (
                   <button
                     type="button"
-                    disabled={toggleBusyId === okr.id}
-                    onClick={() => setOKRCompleted(okr.id, true)}
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold shadow-sm shadow-emerald-900/40 disabled:opacity-60 active:scale-[0.98] transition"
+                    onClick={() => void removeOKR(okr.id, okr.objective)}
+                    aria-label={`Excluir o objetivo "${okr.objective}"`}
+                    title="Excluir objetivo"
+                    className="-mr-1.5 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
                   >
-                    {toggleBusyId === okr.id ? "Salvando..." : "OKR concluído"}
+                    <Trash2 className="h-4 w-4" aria-hidden />
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={toggleBusyId === okr.id}
-                    onClick={() => setOKRCompleted(okr.id, false)}
-                    className="min-h-[40px] px-4 py-2 rounded-xl border border-emerald-500/50 bg-emerald-950/40 text-emerald-200 text-sm font-medium hover:bg-emerald-900/50 disabled:opacity-60 active:scale-[0.98] transition"
-                  >
-                    {toggleBusyId === okr.id ? "Salvando..." : "Reabrir OKR"}
-                  </button>
-                )}
+                ) : null}
               </div>
-            ) : null}
-          </div>
-        ))}
+
+              <ul className="flex-1 space-y-1.5 px-4 py-3 text-[13px]">
+                {okr.keyResults.map((kr, index) => (
+                  <li key={index} className="flex items-start gap-2">
+                    <span className="mt-0.5 font-mono text-[11px] text-muted-foreground">{index + 1}.</span>
+                    <span className={okr.completed ? "text-muted-foreground" : ""}>{kr}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2.5">
+                <span className="text-xs text-muted-foreground">
+                  {okr.keyResults.length} resultado{okr.keyResults.length === 1 ? "" : "s"}-chave
+                  {okr.createdAt ? ` · criado em ${new Date(okr.createdAt).toLocaleDateString("pt-BR")}` : ""}
+                </span>
+                {canEdit ? (
+                  <ActionButton
+                    onClick={() => void setOKRCompleted(okr.id, !okr.completed)}
+                    disabled={toggleBusyId === okr.id}
+                    icon={okr.completed ? <RotateCcw aria-hidden /> : <CheckCircle2 aria-hidden />}
+                  >
+                    {toggleBusyId === okr.id ? "Salvando…" : okr.completed ? "Reabrir" : "Concluir"}
+                  </ActionButton>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
