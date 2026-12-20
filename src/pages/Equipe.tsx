@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { AlarmClock, ArrowDown, ArrowUp, ChevronRight, Download, Gauge, Search, UserPlus, UserX, UsersRound } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, ChevronRight, Download, Eye, EyeOff, Gauge, Link2, Search, UserPlus, UserX, UsersRound } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, StatTile } from "@/components/ui/Card";
@@ -9,7 +9,10 @@ import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { inputClass } from "@/components/ui/Modal";
 import { addDaysIso, downloadCsv, fetchTasks, formatDateBR, onTasksChanged, summarizeTasks, toCsv, todayIso, type TaskSummary } from "@/lib/tasks";
-import { initials, roleLabel, useDirectory } from "@/lib/teamDirectory";
+import { initials, requestDirectoryRefresh, roleLabel, useDirectory } from "@/lib/teamDirectory";
+import { supabase } from "@/lib/supabase";
+import { rpcErrorMessage, useOrgContext } from "@/lib/organization";
+import { NovoColaboradorModal } from "@/components/team/NovoColaboradorModal";
 import type { AtividadeRow } from "@/types/db";
 
 const RANGES = [7, 30, 90] as const;
@@ -19,7 +22,14 @@ type Row = { id: string; nome: string; role: string; isMe: boolean } & TaskSumma
 
 export default function Equipe() {
   const navigate = useNavigate();
-  const { me, people, isAdmin, isManager } = useDirectory();
+  const { me, people, isAdmin, isManager, monitoredIds } = useDirectory();
+  const org = useOrgContext();
+  const company = org.context?.organization ?? null;
+  // Empresa que paga mensalidade (não é cortesia): mostra o custo ao cadastrar.
+  const pagaMensalidade = Boolean(company && !(company.plano === "cliente" && !company.temAssinatura));
+  const [novoOpen, setNovoOpen] = useState(false);
+  const [toggling, setToggling] = useState<string | null>(null);
+  const monitored = useMemo(() => new Set(monitoredIds), [monitoredIds]);
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
   const [tasks, setTasks] = useState<AtividadeRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -109,6 +119,23 @@ export default function Equipe() {
     }
   }
 
+  /** Admin: liga/desliga a pessoa da lista lateral (vira "gestor de" quem acompanha). */
+  async function toggleMonitor(personId: string) {
+    if (!me || toggling) return;
+    setToggling(personId);
+    const on = monitored.has(personId);
+    const { error: err } = on
+      ? await supabase.from("user_managers").delete().eq("manager_id", me.id).eq("user_id", personId)
+      : await supabase.from("user_managers").insert({ manager_id: me.id, user_id: personId });
+    setToggling(null);
+    if (err) {
+      toast.error(rpcErrorMessage(err, "Não foi possível mudar. Tente de novo."));
+      return;
+    }
+    toast.success(on ? "Saiu da sua lista" : "Entrou na sua lista");
+    requestDirectoryRefresh();
+  }
+
   function exportCsv() {
     const header = ["Pessoa", "Cargo", "Atividades", "Concluídas", "Pendentes", "Atrasadas", "Conclusão (%)"];
     const body = visible.map((r) => [r.nome, roleLabel(r.role), r.total, r.completed, r.pending, r.overdue, r.total ? r.rate : ""]);
@@ -161,10 +188,13 @@ export default function Equipe() {
               Exportar
             </ActionButton>
             {isAdmin ? (
-              <ActionButton onClick={() => navigate("/configuracoes?aba=empresa")} icon={<UserPlus aria-hidden />}>
-                Convidar
+              <ActionButton onClick={() => navigate("/configuracoes?aba=empresa")} icon={<Link2 aria-hidden />}>
+                Convidar por link
               </ActionButton>
             ) : null}
+            <ActionButton variant="primary" onClick={() => setNovoOpen(true)} icon={<UserPlus aria-hidden />}>
+              Cadastrar colaborador
+            </ActionButton>
           </>
         }
       />
@@ -210,7 +240,9 @@ export default function Equipe() {
               className={`${inputClass} h-8 pl-8 text-[13px]`}
             />
           </div>
-          <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">Clique numa pessoa para abrir a agenda dela.</span>
+          <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">
+            {isAdmin ? "Use o olho para escolher quem aparece na sua lista lateral." : "Clique numa pessoa para abrir a agenda dela."}
+          </span>
         </div>
 
         {loading ? (
@@ -228,6 +260,9 @@ export default function Equipe() {
                   <Th label="Pendentes" k="pending" {...{ sortKey, sortDir }} onSort={toggleSort} align="right" />
                   <Th label="Atrasadas" k="overdue" {...{ sortKey, sortDir }} onSort={toggleSort} align="right" />
                   <Th label="Conclusão" k="rate" {...{ sortKey, sortDir }} onSort={toggleSort} className="w-48" />
+                  {isAdmin ? (
+                    <th className="w-24 px-3 py-2.5 text-center font-medium">Na lista</th>
+                  ) : null}
                   <th className="w-10 px-3 py-2.5">
                     <span className="sr-only">Abrir</span>
                   </th>
@@ -277,6 +312,27 @@ export default function Equipe() {
                         <span className="text-xs text-muted-foreground">Sem atividades</span>
                       )}
                     </td>
+                    {isAdmin ? (
+                      <td className="px-3 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
+                        {r.isMe ? null : (
+                          <button
+                            type="button"
+                            onClick={() => void toggleMonitor(r.id)}
+                            disabled={toggling === r.id}
+                            aria-pressed={monitored.has(r.id)}
+                            aria-label={monitored.has(r.id) ? `Tirar ${r.nome} da sua lista` : `Colocar ${r.nome} na sua lista`}
+                            title={monitored.has(r.id) ? "Na sua lista lateral: clique para tirar" : "Fora da sua lista: clique para acompanhar"}
+                            className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors disabled:opacity-50 ${
+                              monitored.has(r.id)
+                                ? "bg-primary/10 text-primary hover:bg-primary/15"
+                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                            }`}
+                          >
+                            {monitored.has(r.id) ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                          </button>
+                        )}
+                      </td>
+                    ) : null}
                     <td className="px-3 py-2.5 text-muted-foreground">
                       <ChevronRight className="h-4 w-4 opacity-0 transition group-hover:opacity-100" aria-hidden />
                     </td>
@@ -287,6 +343,14 @@ export default function Equipe() {
           </div>
         )}
       </div>
+
+      <NovoColaboradorModal
+        open={novoOpen}
+        onClose={() => setNovoOpen(false)}
+        myRole={me?.role ?? ""}
+        pessoasNaEmpresa={people.length}
+        mostrarCusto={isAdmin && pagaMensalidade}
+      />
     </AppShell>
   );
 }

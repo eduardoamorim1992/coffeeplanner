@@ -15,6 +15,11 @@ export type Organization = {
   plano: OrganizationPlan;
   trialEndsAt: string | null;
   createdAt: string | null;
+  /** Até quando a mensalidade está paga (Asaas). */
+  pagoAte?: string | null;
+  assinaturaStatus?: "pendente" | "ativa" | "atrasada" | "cancelada" | null;
+  /** Tem assinatura no Asaas (mesmo cancelada). */
+  temAssinatura?: boolean;
 };
 
 export type OrgContext = {
@@ -101,6 +106,8 @@ function str(v: unknown): string | null {
   return typeof v === "string" && v ? v : null;
 }
 
+const ASSINATURA_STATUS = ["pendente", "ativa", "atrasada", "cancelada"] as const;
+
 /** Converte a resposta de my_context() para o formato do app. */
 export function mapContext(raw: unknown): OrgContext | null {
   if (!raw || typeof raw !== "object") return null;
@@ -118,6 +125,11 @@ export function mapContext(raw: unknown): OrgContext | null {
           plano: o.plano === "cliente" ? "cliente" : "teste",
           trialEndsAt: str(o.trial_ends_at),
           createdAt: str(o.created_at),
+          pagoAte: str(o.pago_ate),
+          assinaturaStatus: ASSINATURA_STATUS.includes(o.assinatura_status as never)
+            ? (o.assinatura_status as Organization["assinaturaStatus"])
+            : null,
+          temAssinatura: o.tem_assinatura === true,
         }
       : null,
   };
@@ -145,6 +157,29 @@ export function planLabel(org: Pick<Organization, "plano" | "trialEndsAt"> | nul
     return end > (now ?? new Date()).getTime() ? "Teste grátis · termina hoje" : "Teste encerrado";
   }
   return `Teste grátis · ${days} dia${days === 1 ? "" : "s"}`;
+}
+
+/**
+ * Acesso liberado pela assinatura?
+ * - cliente sem assinatura no Asaas (cortesia ou cobrado por fora): sempre;
+ * - no teste grátis ou com a mensalidade paga: sim;
+ * - teste encerrado sem pagamento: bloqueado (os dados ficam guardados).
+ */
+export function billingAccess(
+  org: Pick<Organization, "plano" | "trialEndsAt" | "pagoAte" | "temAssinatura"> | null | undefined,
+  now: Date = new Date()
+): "ok" | "bloqueada" {
+  if (!org) return "ok";
+  if (org.plano === "cliente" && !org.temAssinatura) return "ok";
+  // Teste sem data de fim (definido à mão pelo dono da plataforma): não bloqueia.
+  if (org.plano === "teste" && !org.trialEndsAt && !org.temAssinatura) return "ok";
+  const t = now.getTime();
+  const ate = (iso: string | null | undefined) => {
+    if (!iso) return false;
+    const v = new Date(iso).getTime();
+    return !Number.isNaN(v) && v > t;
+  };
+  return ate(org.trialEndsAt) || ate(org.pagoAte) ? "ok" : "bloqueada";
 }
 
 /** Link que a pessoa convidada abre para criar o acesso. */

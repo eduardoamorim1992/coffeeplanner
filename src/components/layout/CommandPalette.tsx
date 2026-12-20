@@ -19,6 +19,7 @@ import {
   UsersRound,
   Users,
   type LucideIcon,
+  Link2,
 } from "lucide-react";
 import { initials, roleLabel, useDirectory } from "@/lib/teamDirectory";
 import { openNewTask, openQuickInsight, setShortcutsOpen } from "@/lib/uiStore";
@@ -83,6 +84,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     if (isAdmin || isManager) pages.push({ id: "p-dash", label: "Dashboard", group: "Páginas", href: "/dashboard", icon: LayoutDashboard });
     if (isAdmin || isManager) pages.push({ id: "p-team", label: "Equipe", group: "Páginas", href: "/equipe", icon: UsersRound });
     pages.push({ id: "p-share", label: "Compartilhamentos", group: "Páginas", href: "/compartilhamentos", icon: Share2 });
+    pages.push({ id: "p-links", label: "Links", group: "Páginas", href: "/links", icon: Link2 });
     if (isAdmin) pages.push({ id: "p-users", label: "Administração · usuários", group: "Páginas", href: "/admin/users", icon: Users });
     pages.push({ id: "p-settings", label: "Configurações", group: "Páginas", href: "/configuracoes", icon: Settings });
     pages.push({ id: "p-company", label: "Empresa", group: "Páginas", href: "/configuracoes?aba=empresa", icon: Building2 });

@@ -1,0 +1,159 @@
+/**
+ * Preços e regras da assinatura. Arquivo sem dependências: usado pelo servidor
+ * (cobrança no Asaas) e pelas telas. Para mudar um preço, mude só aqui.
+ */
+export const PRECOS = {
+  /** Uma pessoa usando sozinha (R$ por mês). */
+  individual: 30,
+  /** Gestor com até 3 colaboradores (R$ por mês). */
+  equipe: 50,
+  /** Pessoas incluídas no plano Equipe: o gestor + 3 colaboradores. */
+  incluidasNaEquipe: 4,
+  /** Cada pessoa além das incluídas (R$ por mês). */
+  porPessoaExtra: 10,
+} as const;
+
+/** Dias de folga depois do vencimento antes de bloquear o acesso. */
+export const CARENCIA_DIAS = 5;
+
+export type Mensalidade = {
+  plano: "individual" | "equipe";
+  pessoas: number;
+  extras: number;
+  valor: number;
+};
+
+/** Mensalidade da empresa pelo número de pessoas ativas. */
+export function calcularMensalidade(pessoas: number): Mensalidade {
+  const n = Math.max(1, Math.floor(Number.isFinite(pessoas) ? pessoas : 1));
+  if (n === 1) return { plano: "individual", pessoas: 1, extras: 0, valor: PRECOS.individual };
+  const extras = Math.max(0, n - PRECOS.incluidasNaEquipe);
+  return { plano: "equipe", pessoas: n, extras, valor: PRECOS.equipe + extras * PRECOS.porPessoaExtra };
+}
+
+/** Quanto a mensalidade sobe ao cadastrar mais uma pessoa. */
+export function acrescimoAoCadastrar(pessoasAtuais: number): number {
+  return calcularMensalidade(pessoasAtuais + 1).valor - calcularMensalidade(pessoasAtuais).valor;
+}
+
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+/** "R$ 50,00" (com espaço comum, para caber em qualquer texto). */
+export function formatarReais(valor: number): string {
+  return BRL.format(valor).replace(/\u00a0/g, " ");
+}
+
+/** "Plano Equipe: 6 pessoas = R$ 50,00 + 2 × R$ 10,00". */
+export function descreverMensalidade(m: Mensalidade): string {
+  if (m.plano === "individual") return `Plano Individual: 1 pessoa = ${formatarReais(m.valor)}`;
+  const base = `Plano Equipe: ${m.pessoas} pessoas = ${formatarReais(PRECOS.equipe)}`;
+  return m.extras > 0 ? `${base} + ${m.extras} × ${formatarReais(PRECOS.porPessoaExtra)}` : base;
+}
+
+/* ------------------------------------------------------------------ */
+/* Datas (sempre no fuso de São Paulo)                                  */
+/* ------------------------------------------------------------------ */
+
+const DIA_SP = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** "AAAA-MM-DD" do dia em São Paulo. */
+export function diaEmSaoPaulo(data: Date): string {
+  return DIA_SP.format(data);
+}
+
+function partes(iso: string): [number, number, number] | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+function iso(y: number, mo: number, d: number): string {
+  return `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** Soma meses sem pular mês (31/01 + 1 mês = 28 ou 29/02). */
+export function somarMeses(diaIso: string, meses: number): string {
+  const p = partes(diaIso);
+  if (!p) return diaIso;
+  const [y, mo, d] = p;
+  const total = y * 12 + (mo - 1) + meses;
+  const ny = Math.floor(total / 12);
+  const nmo = (total % 12) + 1;
+  const ultimo = new Date(Date.UTC(ny, nmo, 0)).getUTCDate();
+  return iso(ny, nmo, Math.min(d, ultimo));
+}
+
+export function somarDias(diaIso: string, dias: number): string {
+  const p = partes(diaIso);
+  if (!p) return diaIso;
+  const t = Date.UTC(p[0], p[1] - 1, p[2]) + dias * 86_400_000;
+  const dt = new Date(t);
+  return iso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+
+/**
+ * Até quando o acesso fica liberado depois de pagar a mensalidade que vence em
+ * `vencimento`: o mês seguinte inteiro mais a carência, até 23:59 de São Paulo.
+ */
+export function pagoAteDoVencimento(vencimento: string, carenciaDias: number = CARENCIA_DIAS): string | null {
+  if (!partes(vencimento)) return null;
+  return `${somarDias(somarMeses(vencimento, 1), carenciaDias)}T23:59:59-03:00`;
+}
+
+/** Primeiro vencimento ao assinar: o fim do teste (se ainda não passou) ou hoje. */
+export function primeiroVencimento(trialEndsAt: string | null | undefined, agora: Date = new Date()): string {
+  const hoje = diaEmSaoPaulo(agora);
+  if (!trialEndsAt) return hoje;
+  const fim = new Date(trialEndsAt);
+  if (Number.isNaN(fim.getTime())) return hoje;
+  const diaFim = diaEmSaoPaulo(fim);
+  return diaFim > hoje ? diaFim : hoje;
+}
+
+/* ------------------------------------------------------------------ */
+/* Cobranças de uma assinatura                                          */
+/* ------------------------------------------------------------------ */
+
+/** O que importa de uma cobrança do Asaas para decidir o acesso. */
+export type PagamentoResumo = {
+  status: string;
+  dueDate: string;
+  invoiceUrl?: string | null;
+  deleted?: boolean;
+};
+
+const PAGOS = new Set(["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"]);
+const EM_ABERTO = new Set(["PENDING", "OVERDUE"]);
+
+export type ResumoPagamentos = {
+  /** Até quando o acesso está pago (null = nenhuma mensalidade paga). */
+  pagoAte: string | null;
+  /** Fatura em aberto mais antiga, para a empresa pagar. */
+  link: string | null;
+  status: "pendente" | "ativa" | "atrasada";
+  algumPago: boolean;
+};
+
+/** Lê as cobranças de uma assinatura: até quando está pago e qual fatura falta pagar. */
+export function resumirPagamentos(pagamentos: PagamentoResumo[]): ResumoPagamentos {
+  const validos = pagamentos.filter((p) => !p.deleted && /^\d{4}-\d{2}-\d{2}/.test(p.dueDate || ""));
+  const pagos = validos
+    .filter((p) => PAGOS.has(p.status))
+    .map((p) => p.dueDate.slice(0, 10))
+    .sort();
+  const abertos = validos
+    .filter((p) => EM_ABERTO.has(p.status))
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const ultimoPago = pagos.length ? pagos[pagos.length - 1] : null;
+  const atrasada = abertos.some((p) => p.status === "OVERDUE");
+  return {
+    pagoAte: ultimoPago ? pagoAteDoVencimento(ultimoPago) : null,
+    link: abertos[0]?.invoiceUrl || null,
+    status: atrasada ? "atrasada" : ultimoPago ? "ativa" : "pendente",
+    algumPago: Boolean(ultimoPago),
+  };
+}

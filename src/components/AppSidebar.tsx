@@ -21,8 +21,9 @@ import {
   UsersRound,
   X,
   type LucideIcon,
+  Link2,
 } from "lucide-react";
-import { MANAGER_ROLES, initials, roleLabel, setDirectory } from "@/lib/teamDirectory";
+import { MANAGER_ROLES, initials, onDirectoryRefresh, roleLabel, setDirectory } from "@/lib/teamDirectory";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
 import { addDaysIso, onTasksChanged, todayIso } from "@/lib/tasks";
 import { setShortcutsOpen } from "@/lib/uiStore";
@@ -96,6 +97,10 @@ export default function AppSidebar() {
     }
   });
   const [users, setUsers] = useState<UserRow[]>([]);
+  // Quem o usuário acompanha (gestor de quem) e, para o admin, quem aparece
+  // na lista "Pessoas" (só quem ele acompanha + quem compartilhou com ele).
+  const [monitoredIds, setMonitoredIds] = useState<string[]>([]);
+  const [sidebarScope, setSidebarScope] = useState<Set<string> | null>(null);
   const [pendingTotals, setPendingTotals] = useState<Record<string, number>>({});
   const [me, setMe] = useState<UserRow | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -110,9 +115,12 @@ export default function AppSidebar() {
   const isManager = MANAGER_ROLES.includes(myRole);
 
   const teammates = useMemo(
-    () => sortUsersByHierarchy(users.filter((u) => u.id !== me?.id)),
-    [users, me?.id]
+    () => sortUsersByHierarchy(users.filter((u) => u.id !== me?.id && (!sidebarScope || sidebarScope.has(u.id)))),
+    [users, me?.id, sidebarScope]
   );
+  const teammatesRef = useRef<UserRow[]>([]);
+  teammatesRef.current = teammates;
+  const teammatesKey = teammates.map((u) => u.id).join(",");
   const visibleTeammates = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return q ? teammates.filter((u) => u.nome.toLowerCase().includes(q)) : teammates;
@@ -133,8 +141,9 @@ export default function AppSidebar() {
       people: users.map((u) => ({ id: u.id, nome: u.nome, role: u.role })),
       isAdmin,
       isManager,
+      monitoredIds,
     });
-  }, [users, me, isAdmin, isManager]);
+  }, [users, me, isAdmin, isManager, monitoredIds]);
 
   // Fecha o menu do perfil ao clicar fora.
   useEffect(() => {
@@ -190,11 +199,15 @@ export default function AppSidebar() {
     setPendingShareCount(!pendingErr ? (pendingIn ?? 0) : 0);
 
     if (role === "admin") {
-      // Admin → todos (inclui datas para o controle de pagamento)
-      const { data } = await supabase
-        .from("users")
-        .select("id, nome, role, created_at, ultimo_pagamento")
-        .order("nome");
+      // Admin → todos para a busca, a tela Equipe e as datas de cadastro;
+      // na lista lateral, só quem ele acompanha + quem compartilhou com ele.
+      const [{ data }, { data: relations }] = await Promise.all([
+        supabase.from("users").select("id, nome, role, created_at, ultimo_pagamento").order("nome"),
+        supabase.from("user_managers").select("user_id").eq("manager_id", meData.id),
+      ]);
+      const monitored = [...new Set((relations ?? []).map((r) => r.user_id as string))];
+      setMonitoredIds(monitored);
+      setSidebarScope(new Set([...monitored, ...sharedIds]));
       setUsers(data || []);
     } else if (MANAGER_ROLES.includes(role)) {
       // Gestor → equipe + quem autorizou
@@ -203,13 +216,16 @@ export default function AppSidebar() {
         .select("user_id")
         .eq("manager_id", meData.id);
 
-      const ids = [
-        ...new Set([meData.id, ...(relations?.map((r) => r.user_id) || []), ...sharedIds]),
-      ];
+      const team = (relations ?? []).map((r) => r.user_id as string);
+      const ids = [...new Set([meData.id, ...team, ...sharedIds])];
 
       const { data } = await supabase.from("users").select("id, nome, role").in("id", ids).order("nome");
+      setMonitoredIds(team);
+      setSidebarScope(null);
       setUsers(data || []);
     } else {
+      setMonitoredIds([]);
+      setSidebarScope(null);
       // Demais → só a própria conta + quem autorizou ver atividades
       const ids = [...new Set([meData.id, ...sharedIds])];
       if (ids.length <= 1) {
@@ -226,8 +242,9 @@ export default function AppSidebar() {
     // Aba em segundo plano: não consulta (economiza banco com muitos usuários).
     if (typeof document !== "undefined" && document.hidden) return;
 
+    // Só quem aparece na lista lateral.
     const results = await Promise.all(
-      users.map(async (u) => {
+      teammatesRef.current.map(async (u) => {
         const { count } = await supabase
           .from("atividades")
           .select("id", { count: "exact", head: true })
@@ -242,10 +259,15 @@ export default function AppSidebar() {
 
   useEffect(() => {
     if (user) loadUsers();
+    // Recarrega quando outra tela muda quem a pessoa acompanha.
+    return onDirectoryRefresh(() => {
+      if (user) void loadUsers();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   useEffect(() => {
-    if (users.length > 0) {
+    if (teammatesKey) {
       calculateTotals();
 
       // A cada 60 s e logo que a aba volta a ficar visível.
@@ -262,11 +284,11 @@ export default function AppSidebar() {
         document.removeEventListener("visibilitychange", onVisible);
       };
     }
-  }, [users, location.pathname]);
+  }, [teammatesKey, location.pathname]);
 
   // Atualiza os números por pessoa quando alguma atividade muda.
   useEffect(() => {
-    if (users.length === 0) return;
+    if (!teammatesKey) return;
     let t: number | undefined;
     const off = onTasksChanged(() => {
       window.clearTimeout(t);
@@ -276,8 +298,7 @@ export default function AppSidebar() {
       off();
       window.clearTimeout(t);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [users]);
+  }, [teammatesKey]);
 
   // Minhas atividades atrasadas (aviso no item Início).
   useEffect(() => {
@@ -448,7 +469,7 @@ export default function AppSidebar() {
           {trialDays !== null && !collapsed ? (
             <button
               type="button"
-              onClick={() => navigate("/configuracoes?aba=empresa")}
+              onClick={() => navigate("/configuracoes?aba=plano")}
               className={`mt-2 flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-[11.5px] transition-colors ${
                 trialDays <= 3
                   ? "border-amber-500/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
@@ -464,11 +485,24 @@ export default function AppSidebar() {
             <NavItem icon={Home} label="Início" path="/inicio" badge={overdueCount} badgeTone="warning" badgeLabel="atrasadas" />
             {me ? <NavItem icon={CalendarDays} label="Minha agenda" path={myAgendaPath} /> : null}
             <NavItem icon={ListChecks} label="Tarefas" path="/tarefas" />
+            <NavItem icon={Link2} label="Links" path="/links" />
             {isAdmin || isManager ? <NavItem icon={LayoutDashboard} label="Dashboard" path="/dashboard" /> : null}
             {isAdmin || isManager ? <NavItem icon={UsersRound} label="Equipe" path="/equipe" /> : null}
             <NavItem icon={Share2} label="Compartilhamentos" path="/compartilhamentos" badge={pendingShareCount} badgeLabel="pedidos" />
           </div>
 
+          {isAdmin && teammates.length === 0 && !collapsed ? (
+            <>
+              <SectionLabel>Pessoas</SectionLabel>
+              <button
+                type="button"
+                onClick={() => go("/equipe")}
+                className="w-full rounded-md px-2.5 py-2 text-left text-xs leading-relaxed text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+              >
+                Escolha quem acompanhar aqui em <span className="font-medium text-sidebar-foreground">Equipe</span>.
+              </button>
+            </>
+          ) : null}
           {teammates.length > 0 ? (
             <>
               <SectionLabel
@@ -535,6 +569,15 @@ export default function AppSidebar() {
                 })}
                 {!collapsed && visibleTeammates.length === 0 ? (
                   <p className="px-2.5 py-2 text-xs text-muted-foreground">Ninguém encontrado.</p>
+                ) : null}
+                {isAdmin && !collapsed ? (
+                  <button
+                    type="button"
+                    onClick={() => go("/equipe")}
+                    className="w-full rounded-md px-2 py-1.5 text-left text-[11.5px] text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                  >
+                    Escolher quem aparece aqui
+                  </button>
                 ) : null}
               </div>
             </>

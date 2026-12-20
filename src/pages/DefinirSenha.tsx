@@ -93,6 +93,8 @@ export default function DefinirSenha() {
   const [message, setMessage] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [showPwd2, setShowPwd2] = useState(false);
+  // Conta criada pelo gestor com senha temporária: troca no primeiro acesso.
+  const [primeiroAcesso, setPrimeiroAcesso] = useState(false);
 
   const initSession = useCallback(async () => {
     setMessage("");
@@ -103,6 +105,8 @@ export default function DefinirSenha() {
       return;
     }
     setSessionReady(true);
+    const { data } = await supabase.auth.getUser();
+    setPrimeiroAcesso(data.user?.user_metadata?.senha_temporaria === true);
   }, []);
 
   useEffect(() => {
@@ -134,8 +138,8 @@ export default function DefinirSenha() {
       return;
     }
 
-    if (senha.length < 6) {
-      setMessage("Use pelo menos 6 caracteres (recomendado: letras e números).");
+    if (senha.length < 8) {
+      setMessage("Use pelo menos 8 caracteres (recomendado: letras e números).");
       return;
     }
 
@@ -157,11 +161,23 @@ export default function DefinirSenha() {
 
     const { error } = await supabase.auth.updateUser({
       password: senha,
+      data: { senha_temporaria: false },
     });
 
     if (error) {
-      setMessage(error.message);
+      setMessage(
+        /different|same/i.test(error.message)
+          ? "A nova senha precisa ser diferente da senha temporária."
+          : error.message
+      );
       setLoading(false);
+      return;
+    }
+
+    if (primeiroAcesso) {
+      // Continua logado e segue para o sistema.
+      setLoading(false);
+      navigate("/app", { replace: true });
       return;
     }
 
@@ -187,7 +203,7 @@ export default function DefinirSenha() {
       <LoginMouseBackground />
       <div className="relative z-10 w-full max-w-sm space-y-4 rounded-xl border border-border bg-card p-6 shadow-lg">
         <h1 className="text-lg font-semibold text-foreground">
-          Definir nova senha
+          {primeiroAcesso ? "Crie sua senha" : "Definir nova senha"}
         </h1>
 
         {message ? (
@@ -211,8 +227,9 @@ export default function DefinirSenha() {
         {sessionReady ? (
           <>
             <p className="text-xs text-muted-foreground">
-              Escolha uma senha forte (mínimo 6 caracteres). Você será deslogado
-              deste link após salvar.
+              {primeiroAcesso
+                ? "Bem-vindo! Por segurança, troque a senha temporária que você recebeu por uma só sua (mínimo 8 caracteres)."
+                : "Escolha uma senha forte (mínimo 8 caracteres). Você será deslogado deste link após salvar."}
             </p>
 
             <div className="relative">
@@ -262,7 +279,7 @@ export default function DefinirSenha() {
               size="md"
               className="w-full"
             >
-              {loading ? "Salvando..." : "Salvar nova senha"}
+              {loading ? "Salvando..." : primeiroAcesso ? "Salvar e entrar" : "Salvar nova senha"}
             </ActionButton>
           </>
         ) : null}

@@ -7,9 +7,11 @@ export type DirectoryState = {
   people: DirectoryPerson[];
   isAdmin: boolean;
   isManager: boolean;
+  /** Pessoas que o usuário acompanha (user_managers com ele como gestor). */
+  monitoredIds: string[];
 };
 
-let state: DirectoryState = { me: null, people: [], isAdmin: false, isManager: false };
+let state: DirectoryState = { me: null, people: [], isAdmin: false, isManager: false, monitoredIds: [] };
 const listeners = new Set<() => void>();
 
 export function setDirectory(next: DirectoryState): void {
@@ -26,6 +28,20 @@ export function useDirectory(): DirectoryState {
     () => state,
     () => state
   );
+}
+
+const refreshListeners = new Set<() => void>();
+
+/** Pede ao menu lateral para recarregar as pessoas (ex.: depois de cadastrar alguém). */
+export function requestDirectoryRefresh(): void {
+  refreshListeners.forEach((l) => l());
+}
+
+export function onDirectoryRefresh(cb: () => void): () => void {
+  refreshListeners.add(cb);
+  return () => {
+    refreshListeners.delete(cb);
+  };
 }
 
 export const MANAGER_ROLES = ["diretor", "gerente", "supervisor", "coordenador"];

@@ -1,5 +1,6 @@
 import { requireAdmin } from "./_lib/auth.js";
 import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
+import { sincronizarValorSemFalhar } from "./_lib/billing.js";
 import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 
 /**
@@ -84,6 +85,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     console.error("delete-user: users", rowError);
     return res.status(500).json({ error: "Falha ao remover o perfil do usuário." });
   }
+
+  // Mensalidade acompanha o número de pessoas.
+  await sincronizarValorSemFalhar(caller.organizationId);
 
   // Remove o login (Auth). O id do Auth é auth_id (ou o próprio id em linhas antigas).
   const authId: string = target.auth_id || appId;

@@ -32,11 +32,13 @@ const Tarefas = lazy(() => import("@/pages/Tarefas"));
 const Equipe = lazy(() => import("@/pages/Equipe"));
 const Configuracoes = lazy(() => import("@/pages/Configuracoes"));
 const SemEmpresa = lazy(() => import("@/pages/SemEmpresa"));
+const AssinaturaPendente = lazy(() => import("@/pages/AssinaturaPendente"));
+const Links = lazy(() => import("@/pages/Links"));
 import { useAuthUser } from "@/hooks/useAuthUser";
 import { supabase } from "@/lib/supabase";
 import { getPreferences } from "@/lib/preferences";
 import { getMyProfile } from "@/lib/tasks";
-import { loadOrgContext } from "@/lib/organization";
+import { billingAccess, loadOrgContext } from "@/lib/organization";
 
 /** /app → tela inicial escolhida em Configurações (padrão: Início). */
 function HomeRedirect() {
@@ -52,7 +54,7 @@ function HomeRedirect() {
   return to ? <Navigate to={to} replace /> : <PageLoader label="Abrindo…" />;
 }
 
-type Gate = "idle" | "loading" | "ok" | "pending" | "no_profile" | "forbidden" | "no_org" | "suspended";
+type Gate = "idle" | "loading" | "ok" | "pending" | "no_profile" | "forbidden" | "no_org" | "suspended" | "billing";
 
 function ProtectedRoute({
   children,
@@ -116,6 +118,11 @@ function ProtectedRoute({
           setGate("suspended");
           return;
         }
+        // Teste grátis encerrado sem pagamento: só a tela de assinatura.
+        if (billingAccess(org.context.organization) === "bloqueada" && !org.context.isPlatformAdmin) {
+          setGate("billing");
+          return;
+        }
       }
 
       const pendente =
@@ -147,6 +154,11 @@ function ProtectedRoute({
     return <Navigate to="/login" replace />;
   }
 
+  // Conta criada com senha temporária: troca a senha antes de tudo.
+  if (user.user_metadata?.senha_temporaria === true) {
+    return <Navigate to="/definir-senha" replace />;
+  }
+
   if (gate === "pending") {
     return <Navigate to="/aguardando-aprovacao" replace />;
   }
@@ -165,6 +177,10 @@ function ProtectedRoute({
 
   if (gate === "suspended") {
     return <SemEmpresa kind="suspensa" />;
+  }
+
+  if (gate === "billing") {
+    return <AssinaturaPendente />;
   }
 
   // Evita renderizar a página protegida antes de o gate terminar.
@@ -223,6 +239,14 @@ export default function App() {
         />
 
         <Route path="/alterar-senha" element={<Navigate to="/configuracoes?aba=seguranca" replace />} />
+        <Route
+          path="/links"
+          element={
+            <ProtectedRoute>
+              <Links />
+            </ProtectedRoute>
+          }
+        />
 
         <Route
           path="/app"

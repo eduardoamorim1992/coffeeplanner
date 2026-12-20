@@ -21,6 +21,8 @@ import {
   CalendarCheck2,
   Lightbulb,
   HelpCircle,
+  Link2,
+  UserPlus,
 } from "lucide-react";
 
 function Section({
@@ -104,19 +106,30 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5 sm:py-4">
           <Section icon={Sparkles} title="Primeiro acesso">
             <p>
-              Faça login com o email e senha cadastrados. Se ainda não tiver
-              conta, use <strong className="text-foreground">Cadastrar novo usuário</strong>{" "}
-              na tela de login — um administrador precisa aprovar antes de você
-              acessar o painel.
+              Faça login com o e-mail e a senha cadastrados. Se a sua empresa
+              ainda não usa o sistema, clique em{" "}
+              <strong className="text-foreground">Criar conta grátis</strong> na
+              tela de login: você cria a conta da empresa e entra como
+              administrador. Se alguém da sua empresa já usa, peça a ele o{" "}
+              <strong className="text-foreground">link de convite</strong>.
+            </p>
+            <p>
+              Depois do cadastro, abra o link de confirmação que enviamos para o
+              seu e-mail antes de entrar.
             </p>
           </Section>
 
           <Section icon={Users} title="Menu lateral (usuários)">
             <p>
-              À esquerda aparecem os <strong className="text-foreground">usuários</strong>{" "}
-              que você pode visualizar: você mesmo, sua equipe (se for gestor)
-              ou colegas que autorizaram ver as atividades deles em{" "}
+              À esquerda aparecem as <strong className="text-foreground">pessoas</strong>{" "}
+              que você acompanha: sua equipe (se for gestor) e colegas que
+              autorizaram ver as atividades deles em{" "}
               <strong className="text-foreground">Compartilhamentos</strong>.
+            </p>
+            <p>
+              O administrador escolhe quem aparece na lista em{" "}
+              <strong className="text-foreground">Equipe</strong>, clicando no
+              ícone de olho ao lado de cada pessoa.
             </p>
             <p>
               Toque no nome para abrir o <strong className="text-foreground">calendário</strong>{" "}
@@ -224,10 +237,32 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
             </p>
           </Section>
 
+          <Section icon={UserPlus} title="Cadastrar colaborador (gestores)">
+            <p>
+              Em <strong className="text-foreground">Equipe</strong>, o botão{" "}
+              <strong className="text-foreground">Cadastrar colaborador</strong>{" "}
+              cria o acesso na hora, com uma senha temporária. Envie o acesso por
+              WhatsApp ou copie a mensagem: no primeiro login a pessoa cria a
+              senha dela.
+            </p>
+            <p>
+              Quem você cadastra já entra na sua lista do menu lateral.
+            </p>
+          </Section>
+
+          <Section icon={Link2} title="Links">
+            <p>
+              Guarde em <strong className="text-foreground">Links</strong> os
+              endereços que você abre todo dia (ERP, portais, planilhas). Um
+              clique abre o site numa aba nova do navegador. Os mais recentes
+              também aparecem no Início.
+            </p>
+          </Section>
+
           <Section icon={KeyRound} title="Senha e conta">
             <p>
-              Use <strong className="text-foreground">Alterar senha</strong> no
-              rodapé do menu quando quiser atualizar a senha. Em{" "}
+              Para trocar a senha, abra{" "}
+              <strong className="text-foreground">Configurações → Segurança</strong>. Em{" "}
               <strong className="text-foreground">Esqueci minha senha</strong>{" "}
               na tela de login você recebe um link por email para redefinir.
             </p>

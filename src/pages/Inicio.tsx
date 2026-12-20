@@ -19,6 +19,7 @@ import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { PriorityDot, TaskCheck } from "@/components/tasks/TaskBits";
 import { StreakCard } from "@/components/StreakCard";
+import { LinksCard } from "@/components/LinksCard";
 import {
   addDaysIso,
   cleanTitle,
@@ -396,6 +397,8 @@ export default function Inicio() {
               </div>
             )}
           </Card>
+
+          <LinksCard />
         </div>
       </div>
     </AppShell>

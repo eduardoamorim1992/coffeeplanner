@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Sun,
   UserRound,
+  CreditCard,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -42,10 +43,13 @@ import { disconnectOutlook, getOutlookStatus, startOutlookConnect, syncOutlook, 
 import { confirmAction } from "@/lib/uiStore";
 import type { UserRow } from "@/types/db";
 import { CompanySettings } from "@/components/settings/CompanySettings";
+import { BillingSettings } from "@/components/settings/BillingSettings";
+import { useOrgContext } from "@/lib/organization";
 
 const TABS = [
   { id: "perfil", label: "Perfil", icon: UserRound },
   { id: "empresa", label: "Empresa", icon: Building2 },
+  { id: "plano", label: "Plano", icon: CreditCard },
   { id: "preferencias", label: "Preferências", icon: SlidersHorizontal },
   { id: "notificacoes", label: "Notificações", icon: Bell },
   { id: "seguranca", label: "Segurança", icon: KeyRound },
@@ -56,8 +60,11 @@ type TabId = (typeof TABS)[number]["id"];
 
 export default function Configuracoes() {
   const [params, setParams] = useSearchParams();
-  const tab = (TABS.some((t) => t.id === params.get("aba")) ? params.get("aba") : "perfil") as TabId;
-  const current = TABS.find((t) => t.id === tab)!;
+  const org = useOrgContext();
+  // Plano e pagamento: só para quem administra a empresa.
+  const tabs = TABS.filter((t) => t.id !== "plano" || org.context?.role === "admin");
+  const tab = (tabs.some((t) => t.id === params.get("aba")) ? params.get("aba") : "perfil") as TabId;
+  const current = tabs.find((t) => t.id === tab) ?? TABS[0];
 
   return (
     <AppShell crumbs={[{ label: "Configurações", to: "/configuracoes" }, current.label]} maxWidth="max-w-5xl">
@@ -65,7 +72,7 @@ export default function Configuracoes() {
 
       <div className="flex flex-col gap-5 md:flex-row">
         <nav aria-label="Seções" className="flex gap-1 overflow-x-auto md:w-52 md:shrink-0 md:flex-col">
-          {TABS.map(({ id, label, icon: Icon }) => {
+          {tabs.map(({ id, label, icon: Icon }) => {
             const active = id === tab;
             return (
               <button
@@ -88,6 +95,7 @@ export default function Configuracoes() {
         <div className="min-w-0 flex-1 space-y-4">
           {tab === "perfil" ? <ProfileTab /> : null}
           {tab === "empresa" ? <CompanySettings /> : null}
+          {tab === "plano" ? <BillingSettings /> : null}
           {tab === "preferencias" ? <PreferencesTab /> : null}
           {tab === "notificacoes" ? <NotificationsTab /> : null}
           {tab === "seguranca" ? <SecurityTab /> : null}
@@ -444,7 +452,7 @@ function SecurityTab() {
     if (password.length < 8) return setError("A senha precisa ter pelo menos 8 caracteres.");
     if (password !== confirm) return setError("As duas senhas não são iguais.");
     setBusy(true);
-    const { error: err } = await supabase.auth.updateUser({ password });
+    const { error: err } = await supabase.auth.updateUser({ password, data: { senha_temporaria: false } });
     if (err) {
       setBusy(false);
       setError(err.message.includes("different") ? "A nova senha precisa ser diferente da atual." : "Não foi possível alterar a senha. Tente novamente.");

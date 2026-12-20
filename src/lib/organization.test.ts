@@ -85,8 +85,40 @@ describe("mapContext", () => {
         plano: "teste",
         trialEndsAt: "2027-01-02T00:00:00Z",
         createdAt: "2026-12-19T00:00:00Z",
+        pagoAte: null,
+        assinaturaStatus: null,
+        temAssinatura: false,
       },
     });
+  });
+
+  it("traz os dados da assinatura", () => {
+    const ctx = mapContext({
+      profile_id: "u1",
+      role: "admin",
+      is_platform_admin: false,
+      organization: {
+        id: "o1",
+        nome: "E",
+        status: "ativa",
+        plano: "cliente",
+        pago_ate: "2027-01-25T23:59:59-03:00",
+        assinatura_status: "atrasada",
+        tem_assinatura: true,
+      },
+    });
+    expect(ctx?.organization).toMatchObject({
+      pagoAte: "2027-01-25T23:59:59-03:00",
+      assinaturaStatus: "atrasada",
+      temAssinatura: true,
+    });
+    const estranho = mapContext({
+      profile_id: "u1",
+      role: "admin",
+      is_platform_admin: false,
+      organization: { id: "o1", nome: "E", status: "ativa", plano: "cliente", assinatura_status: "outra" },
+    });
+    expect(estranho?.organization?.assinaturaStatus).toBeNull();
   });
 
   it("conta sem empresa e respostas vazias", () => {
