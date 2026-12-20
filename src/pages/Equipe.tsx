@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { AlarmClock, ArrowDown, ArrowUp, ChevronRight, Download, Gauge, Search, UserX, UsersRound } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, ChevronRight, Download, Gauge, Search, UserPlus, UserX, UsersRound } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, StatTile } from "@/components/ui/Card";
@@ -160,6 +160,11 @@ export default function Equipe() {
             <ActionButton onClick={exportCsv} disabled={loading || visible.length === 0} icon={<Download aria-hidden />}>
               Exportar
             </ActionButton>
+            {isAdmin ? (
+              <ActionButton onClick={() => navigate("/configuracoes?aba=empresa")} icon={<UserPlus aria-hidden />}>
+                Convidar
+              </ActionButton>
+            ) : null}
           </>
         }
       />

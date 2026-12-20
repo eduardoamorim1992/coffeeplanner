@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { emitTasksChanged } from "@/lib/taskEvents";
 
@@ -8,6 +9,8 @@ export type CalendarTask = {
   time?: string | null;
   completed: boolean;
   priority: "alta" | "media" | "baixa";
+  /** Tarefa de quem só compartilhou com você: dá para ver, não para alterar. */
+  readOnly?: boolean;
 };
 
 export function sortDayTasks(tasks: CalendarTask[]): CalendarTask[] {
@@ -26,17 +29,21 @@ export async function toggleCalendarDayTask(
 ): Promise<void> {
   const tasks = calendarData[dayDate] || [];
   const task = tasks.find((t) => t.id === taskId);
-  if (!task) return;
+  if (!task || task.readOnly) return;
 
   const newStatus = !task.completed;
 
-  const { error } = await supabase
+  // Sem permissão o banco não dá erro: só não altera nada. Por isso confere
+  // se a linha voltou antes de mudar a tela.
+  const { data, error } = await supabase
     .from("atividades")
     .update({ completed: newStatus })
-    .eq("id", taskId);
+    .eq("id", taskId)
+    .select("id");
 
-  if (error) {
-    console.error("toggleCalendarDayTask:", error);
+  if (error || !data?.length) {
+    if (error) console.error("toggleCalendarDayTask:", error);
+    toast.error("Não foi possível atualizar a atividade.");
     return;
   }
 

@@ -96,6 +96,8 @@ export default function DivisionPage() {
   const [userName, setUserName] = useState("");
   const [loadingReplicate, setLoadingReplicate] = useState(false);
   const [me, setMe] = useState<UserRow | null>(null);
+  /** Agenda de quem só compartilhou as atividades: dá para ver, não para alterar. */
+  const [readOnlyAgenda, setReadOnlyAgenda] = useState(false);
   const notifiedTasksRef = useRef<Set<string>>(new Set());
 
   // 🔥 CARREGAR ATIVIDADES COM PERMISSÃO
@@ -135,6 +137,10 @@ export default function DivisionPage() {
       allowedUserIds = [meData.id];
     }
 
+    // Pode alterar: as próprias, as da equipe (gestor) e, para o admin, todas.
+    // Compartilhamento é só para ver (o banco aplica a mesma regra).
+    const editableIds = new Set(allowedUserIds);
+
     // Quem aprovou compartilhamento de atividades com você
     if (role !== "admin") {
       const sharedIds = await fetchApprovedShareTargetIds(meData.id);
@@ -145,6 +151,7 @@ export default function DivisionPage() {
 
     if (userId && allowedUserIds.includes(userId)) {
       finalUserIds = [userId];
+      setReadOnlyAgenda(!editableIds.has(userId));
 
       const { data: userData } = await supabase
         .from("users")
@@ -154,6 +161,7 @@ export default function DivisionPage() {
 
       setUserName(userData?.nome || "");
     } else {
+      setReadOnlyAgenda(false);
       setUserName(meData.nome);
     }
 
@@ -189,6 +197,7 @@ export default function DivisionPage() {
         time: task.hora ? task.hora.slice(0, 5) : null,
         completed: task.completed,
         priority: (task.prioridade || "media") as CalendarTask["priority"],
+        readOnly: !editableIds.has(String(task.user_id)),
       });
     });
 
@@ -405,6 +414,8 @@ export default function DivisionPage() {
               description={
                 isOwnAgenda && me?.id ? (
                   <StreakCard userId={me.id} compact />
+                ) : readOnlyAgenda ? (
+                  `Só para ver: ${userName || "esta pessoa"} compartilhou as atividades com você.`
                 ) : (
                   "Visualizando a agenda de um colaborador."
                 )

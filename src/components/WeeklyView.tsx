@@ -154,6 +154,7 @@ export function WeeklyView({
   }
 
   function editTask(dayDate: string, task: CalendarTask) {
+    if (task.readOnly) return;
     openEditTask({
       id: task.id,
       titulo: task.title,
@@ -175,6 +176,7 @@ export function WeeklyView({
 
   async function deleteTask(dayDate: string, taskId: string) {
     const task = (calendarData[dayDate] || []).find((t) => t.id === taskId);
+    if (task?.readOnly) return;
     // A confirmação pode ser desligada em Configurações → Preferências.
     if (getPreferences().confirmDelete) {
       const ok = await confirmAction({

@@ -10,6 +10,13 @@ export type AppUser = {
   nome: string | null;
   /** valor de users.role (ex.: "admin", "gerente"…) */
   role: string | null;
+  /** Empresa do usuário (users.organization_id). null = sem empresa. */
+  organizationId: string | null;
+  /**
+   * true quando o banco já tem a migração multiempresa (coluna
+   * users.organization_id). Com false, o servidor funciona como antes.
+   */
+  multiOrg: boolean;
 };
 
 function readBearer(req: ApiRequest): string | null {
@@ -18,6 +25,45 @@ function readBearer(req: ApiRequest): string | null {
   if (!header || typeof header !== "string") return null;
   const match = header.match(/^Bearer\s+(.+)$/i);
   return match ? match[1].trim() : null;
+}
+
+type DbError = { code?: string; message?: string } | null | undefined;
+
+/** Coluna inexistente (banco ainda sem a migração multiempresa). */
+export function isMissingColumn(error: DbError): boolean {
+  if (!error) return false;
+  return error.code === "42703" || error.code === "PGRST204" || /column .* does not exist/i.test(error.message || "");
+}
+
+/** Tabela inexistente (banco ainda sem a migração multiempresa). */
+export function isMissingTable(error: DbError): boolean {
+  if (!error) return false;
+  return (
+    error.code === "42P01" ||
+    error.code === "PGRST205" ||
+    /relation .* does not exist|could not find the table/i.test(error.message || "")
+  );
+}
+
+type UserLookup = { id: string; nome: string | null; role: string | null; organization_id?: string | null };
+
+async function findUserRow(
+  column: "id" | "email",
+  value: string
+): Promise<{ row: UserLookup | null; multiOrg: boolean }> {
+  const admin = getSupabaseAdmin();
+  const full = await admin
+    .from("users")
+    .select("id, nome, role, organization_id")
+    .eq(column, value)
+    .maybeSingle();
+  if (!full.error) return { row: (full.data as UserLookup | null) ?? null, multiOrg: true };
+
+  if (isMissingColumn(full.error)) {
+    const legacy = await admin.from("users").select("id, nome, role").eq(column, value).maybeSingle();
+    return { row: (legacy.data as UserLookup | null) ?? null, multiOrg: false };
+  }
+  return { row: null, multiOrg: true };
 }
 
 /**
@@ -35,24 +81,11 @@ export async function requireUser(req: ApiRequest): Promise<AppUser | null> {
 
   const authUser = data.user;
 
-  type UserLookup = { id: string; nome: string | null; role: string | null };
-  let row: UserLookup | null = null;
-  {
-    const r = await admin
-      .from("users")
-      .select("id, nome, role")
-      .eq("id", authUser.id)
-      .maybeSingle();
-    row = (r.data as UserLookup | null) ?? null;
+  let found = await findUserRow("id", authUser.id);
+  if (!found.row && authUser.email) {
+    found = await findUserRow("email", authUser.email.toLowerCase());
   }
-  if (!row && authUser.email) {
-    const r = await admin
-      .from("users")
-      .select("id, nome, role")
-      .eq("email", authUser.email.toLowerCase())
-      .maybeSingle();
-    row = (r.data as UserLookup | null) ?? null;
-  }
+  const row = found.row;
   if (!row) return null;
 
   return {
@@ -61,12 +94,41 @@ export async function requireUser(req: ApiRequest): Promise<AppUser | null> {
     appId: row.id,
     nome: row.nome ?? null,
     role: row.role ?? null,
+    organizationId: row.organization_id ?? null,
+    multiOrg: found.multiOrg,
   };
 }
 
+/** Empresa existe e não está suspensa. */
+export async function isOrganizationActive(organizationId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("organizations")
+    .select("status")
+    .eq("id", organizationId)
+    .maybeSingle();
+  if (error || !data) return false;
+  return (data as { status?: string }).status === "ativa";
+}
+
 /**
- * Igual a requireUser, mas só aceita quem tem role "admin" em public.users.
- * Responde 401/403 por conta própria; retorna null nesses casos.
+ * Dono da plataforma (tabela platform_admins): vê todas as empresas e os
+ * contatos comerciais. Sem a migração multiempresa, vale o papel "admin".
+ */
+export async function isPlatformAdmin(user: AppUser): Promise<boolean> {
+  if (!user.multiOrg) return user.role === "admin";
+  const { data, error } = await getSupabaseAdmin()
+    .from("platform_admins")
+    .select("user_id")
+    .eq("user_id", user.appId)
+    .maybeSingle();
+  if (error) return isMissingTable(error) ? user.role === "admin" : false;
+  return Boolean(data);
+}
+
+/**
+ * Igual a requireUser, mas só aceita o administrador de uma empresa ativa
+ * (role "admin" em public.users). Responde 401/403 por conta própria;
+ * retorna null nesses casos.
  */
 export async function requireAdmin(req: ApiRequest, res: ApiResponse): Promise<AppUser | null> {
   const user = await requireUser(req);
@@ -76,6 +138,30 @@ export async function requireAdmin(req: ApiRequest, res: ApiResponse): Promise<A
   }
   if (user.role !== "admin") {
     res.status(403).json({ error: "Acesso restrito a administradores." });
+    return null;
+  }
+  if (user.multiOrg) {
+    if (!user.organizationId) {
+      res.status(403).json({ error: "Sua conta não está ligada a nenhuma empresa." });
+      return null;
+    }
+    if (!(await isOrganizationActive(user.organizationId))) {
+      res.status(403).json({ error: "O acesso da sua empresa está suspenso." });
+      return null;
+    }
+  }
+  return user;
+}
+
+/** Só o dono da plataforma. Responde 401/403 por conta própria. */
+export async function requirePlatformAdmin(req: ApiRequest, res: ApiResponse): Promise<AppUser | null> {
+  const user = await requireUser(req);
+  if (!user) {
+    res.status(401).json({ error: "Não autenticado." });
+    return null;
+  }
+  if (!(await isPlatformAdmin(user))) {
+    res.status(403).json({ error: "Acesso restrito ao dono da plataforma." });
     return null;
   }
   return user;

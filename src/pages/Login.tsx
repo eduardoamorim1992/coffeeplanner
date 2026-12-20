@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
+import { refreshOrgContext } from "@/lib/organization";
 import { LoginMouseBackground } from "@/components/LoginMouseBackground";
 import { LoginTutorialLink } from "@/components/TutorialHelp";
 import {
@@ -137,6 +138,14 @@ export default function Login() {
       userData.aprovado === false && userData.role !== "admin";
 
     if (pendente) {
+      // Multiempresa: conta ainda sem empresa não espera aprovação; na próxima
+      // tela ela cria a empresa ou usa um convite.
+      const org = await refreshOrgContext();
+      if (org.status === "ready" && org.context && !org.context.organization) {
+        setLoading(false);
+        navigate("/app");
+        return;
+      }
       await supabase.auth.signOut();
       setMessageKind("error");
       setMessage(
@@ -365,9 +374,9 @@ export default function Login() {
           <div className="my-6 h-px bg-white/[0.07]" />
 
           <p className="text-center text-sm text-zinc-400">
-            Ainda não tem acesso?{" "}
+            Ainda não usa o Coffe Planner?{" "}
             <Link to="/cadastro" className="font-medium text-white hover:text-primary">
-              Solicitar cadastro
+              Criar conta grátis
             </Link>
           </p>
         </div>

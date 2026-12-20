@@ -1,4 +1,5 @@
 import { requireAdmin } from "./_lib/auth.js";
+import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
 import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
@@ -44,6 +45,20 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const nome = String(req.body?.nome || "").trim().slice(0, 120);
   if (!email || !EMAIL_RE.test(email)) {
     return res.status(400).json({ error: "Email inválido." });
+  }
+
+  // Só envia para quem é da empresa do administrador.
+  if (caller.multiOrg) {
+    // ilike: linhas antigas podem ter o e-mail com maiúsculas.
+    const { data: members } = await getSupabaseAdmin()
+      .from("users")
+      .select("id")
+      .eq("organization_id", caller.organizationId)
+      .ilike("email", email.replace(/[\\%_]/g, "\\$&"))
+      .limit(1);
+    if (!members || members.length === 0) {
+      return res.status(404).json({ error: "Usuário não encontrado na sua empresa." });
+    }
   }
 
   const resendApiKey = process.env.RESEND_API_KEY;

@@ -17,6 +17,7 @@ const ALLOWED_ROLES = new Set([
  * Cria o login (já confirmado) e o perfil em public.users, já aprovado.
  * Restrito a administradores. Roda no servidor para não trocar a sessão
  * do admin no navegador (o que acontecia com supabase.auth.signUp).
+ * A pessoa entra na mesma empresa de quem a criou.
  */
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== "POST") {
@@ -81,6 +82,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     role,
     aprovado: true,
   };
+  if (caller.multiOrg) row.organization_id = caller.organizationId;
 
   let { error: profileError } = await supabase.from("users").upsert(row, { onConflict: "id" });
   if (profileError) {

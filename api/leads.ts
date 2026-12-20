@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { requireAdmin } from "./_lib/auth.js";
+import { isMissingTable, requirePlatformAdmin } from "./_lib/auth.js";
 import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
 import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 import {
@@ -21,7 +21,25 @@ function clientIpHash(req: ApiRequest): string | null {
   return crypto.createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
 }
 
-/** Avisa por e-mail: LEADS_NOTIFY_EMAIL (vírgulas) ou, sem ela, todos os admins. */
+/** E-mails dos donos da plataforma (sem a migração multiempresa: todos os admins). */
+async function platformAdminEmails(): Promise<string[]> {
+  const admin = getSupabaseAdmin();
+  const pick = (rows: Array<{ email: string | null }> | null) =>
+    (rows || []).map((u) => u.email || "").filter(Boolean);
+
+  const { data: owners, error } = await admin.from("platform_admins").select("user_id");
+  if (error) {
+    if (!isMissingTable(error)) return [];
+    const { data } = await admin.from("users").select("email").eq("role", "admin");
+    return pick(data);
+  }
+  const ids = (owners || []).map((o: { user_id: string }) => o.user_id);
+  if (ids.length === 0) return [];
+  const { data } = await admin.from("users").select("email").in("id", ids);
+  return pick(data);
+}
+
+/** Avisa por e-mail: LEADS_NOTIFY_EMAIL (vírgulas) ou, sem ela, os donos da plataforma. */
 async function notifyByEmail(lead: LeadInput): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return;
@@ -30,13 +48,7 @@ async function notifyByEmail(lead: LeadInput): Promise<void> {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  if (to.length === 0) {
-    const { data } = await getSupabaseAdmin()
-      .from("users")
-      .select("email")
-      .eq("role", "admin");
-    to = (data || []).map((u: { email: string | null }) => u.email || "").filter(Boolean);
-  }
+  if (to.length === 0) to = await platformAdminEmails();
   if (to.length === 0) return;
 
   const from = process.env.APP_FROM_EMAIL || "CoffePlanner <no-reply@coffeplanner.online>";
@@ -124,16 +136,16 @@ async function updateStatus(req: ApiRequest, res: ApiResponse) {
 /**
  * /api/leads
  *  POST  (público)  — formulário de contato comercial
- *  GET   (admin)    — lista os contatos
- *  PATCH (admin)    — muda o status { id, status }
+ *  GET   (dono da plataforma) — lista os contatos
+ *  PATCH (dono da plataforma) — muda o status { id, status }
  * Um endpoint só, para caber no limite de funções do plano gratuito da Vercel.
  */
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method === "POST") return createLead(req, res);
 
   if (req.method === "GET" || req.method === "PATCH") {
-    const admin = await requireAdmin(req, res);
-    if (!admin) return;
+    const owner = await requirePlatformAdmin(req, res);
+    if (!owner) return;
     return req.method === "GET" ? listLeads(res) : updateStatus(req, res);
   }
 

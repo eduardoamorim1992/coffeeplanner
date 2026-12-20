@@ -21,9 +21,7 @@ export function useAuthUser() {
     // 🔥 ESCUTA LOGIN / LOGOUT
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      console.log("🔥 mudança auth:", event, session);
-
+    } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
       setLoading(false);
     });

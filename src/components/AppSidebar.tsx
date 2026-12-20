@@ -16,6 +16,7 @@ import {
   Search,
   Settings,
   Share2,
+  Sparkles,
   Users,
   UsersRound,
   X,
@@ -25,6 +26,7 @@ import { MANAGER_ROLES, initials, roleLabel, setDirectory } from "@/lib/teamDire
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
 import { addDaysIso, onTasksChanged, todayIso } from "@/lib/tasks";
 import { setShortcutsOpen } from "@/lib/uiStore";
+import { planLabel, trialDaysLeft, useOrgContext } from "@/lib/organization";
 import type { User as AuthUser } from "@supabase/supabase-js";
 import type { UserRow } from "@/types/db";
 
@@ -77,6 +79,10 @@ function useAuthUser() {
 
 export default function AppSidebar() {
   const navigate = useNavigate();
+  const orgState = useOrgContext();
+  const company = orgState.context?.organization ?? null;
+  // Aviso do teste grátis só para quem decide (admin da empresa).
+  const trialDays = orgState.context?.role === "admin" ? trialDaysLeft(company) : null;
   const location = useLocation();
 
   const { user } = useAuthUser();
@@ -420,7 +426,9 @@ export default function AppSidebar() {
           {!collapsed ? (
             <div className="min-w-0 flex-1 leading-tight">
               <div className="truncate text-sm font-semibold text-sidebar-foreground">Coffe Planner</div>
-              <div className="truncate text-[11px] text-muted-foreground">Gestão de rotina</div>
+              <div className="truncate text-[11px] text-muted-foreground" title={company?.nome || undefined}>
+                {company?.nome || "Gestão de rotina"}
+              </div>
             </div>
           ) : null}
           <button
@@ -437,6 +445,20 @@ export default function AppSidebar() {
           aria-label="Menu principal"
           className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2 pb-3 [scrollbar-width:thin]"
         >
+          {trialDays !== null && !collapsed ? (
+            <button
+              type="button"
+              onClick={() => navigate("/configuracoes?aba=empresa")}
+              className={`mt-2 flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-[11.5px] transition-colors ${
+                trialDays <= 3
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
+                  : "border-sidebar-border bg-sidebar-accent/40 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              }`}
+            >
+              <Sparkles size={14} className="shrink-0 text-primary" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{planLabel(company)}</span>
+            </button>
+          ) : null}
           <SectionLabel>Principal</SectionLabel>
           <div className="space-y-0.5">
             <NavItem icon={Home} label="Início" path="/inicio" badge={overdueCount} badgeTone="warning" badgeLabel="atrasadas" />

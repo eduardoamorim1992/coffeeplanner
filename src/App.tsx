@@ -31,10 +31,12 @@ const Inicio = lazy(() => import("@/pages/Inicio"));
 const Tarefas = lazy(() => import("@/pages/Tarefas"));
 const Equipe = lazy(() => import("@/pages/Equipe"));
 const Configuracoes = lazy(() => import("@/pages/Configuracoes"));
+const SemEmpresa = lazy(() => import("@/pages/SemEmpresa"));
 import { useAuthUser } from "@/hooks/useAuthUser";
 import { supabase } from "@/lib/supabase";
 import { getPreferences } from "@/lib/preferences";
 import { getMyProfile } from "@/lib/tasks";
+import { loadOrgContext } from "@/lib/organization";
 
 /** /app → tela inicial escolhida em Configurações (padrão: Início). */
 function HomeRedirect() {
@@ -50,7 +52,7 @@ function HomeRedirect() {
   return to ? <Navigate to={to} replace /> : <PageLoader label="Abrindo…" />;
 }
 
-type Gate = "idle" | "loading" | "ok" | "pending" | "no_profile" | "forbidden";
+type Gate = "idle" | "loading" | "ok" | "pending" | "no_profile" | "forbidden" | "no_org" | "suspended";
 
 function ProtectedRoute({
   children,
@@ -101,6 +103,21 @@ function ProtectedRoute({
         return;
       }
 
+      // Multiempresa: conta sem empresa ou empresa suspensa. Se o banco ainda
+      // não tiver a migração, o contexto vem "unavailable" e nada muda.
+      const org = await loadOrgContext();
+      if (cancelled) return;
+      if (org.status === "ready" && org.context) {
+        if (!org.context.organization) {
+          setGate("no_org");
+          return;
+        }
+        if (org.context.organization.status === "suspensa" && !org.context.isPlatformAdmin) {
+          setGate("suspended");
+          return;
+        }
+      }
+
       const pendente =
         row.aprovado === false && row.role !== "admin";
 
@@ -140,6 +157,14 @@ function ProtectedRoute({
 
   if (gate === "forbidden") {
     return <Navigate to="/inicio" replace />;
+  }
+
+  if (gate === "no_org") {
+    return <SemEmpresa kind="sem-empresa" />;
+  }
+
+  if (gate === "suspended") {
+    return <SemEmpresa kind="suspensa" />;
   }
 
   // Evita renderizar a página protegida antes de o gate terminar.

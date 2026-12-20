@@ -128,22 +128,9 @@ export function MiniDayTaskList({
             </span>
           </p>
         ) : (
-          tasks.map((task) => (
-            <div
-              key={task.id}
-              className={`flex items-start gap-2 rounded-lg px-2 py-1.5 transition ${
-                task.completed
-                  ? "bg-emerald-100/85 dark:bg-green-500/15"
-                  : priorityBackground[task.priority]
-              }`}
-            >
-              <button
-                type="button"
-                disabled={busyId === task.id}
-                onClick={() => onToggle(task.id)}
-                className="flex items-start gap-2 text-left min-w-0 flex-1 disabled:opacity-60"
-                title={task.completed ? "Desmarcar" : "Concluir"}
-              >
+          tasks.map((task) => {
+            const content = (
+              <>
                 {task.completed ? (
                   <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700 dark:text-green-500 mt-0.5" />
                 ) : (
@@ -165,9 +152,33 @@ export function MiniDayTaskList({
                   ) : null}
                   {task.title}
                 </span>
-              </button>
-            </div>
-          ))
+              </>
+            );
+            return (
+              <div
+                key={task.id}
+                className={`flex items-start gap-2 rounded-lg px-2 py-1.5 transition ${
+                  task.completed
+                    ? "bg-emerald-100/85 dark:bg-green-500/15"
+                    : priorityBackground[task.priority]
+                }`}
+              >
+                {task.readOnly ? (
+                  <div className="flex items-start gap-2 min-w-0 flex-1">{content}</div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyId === task.id}
+                    onClick={() => onToggle(task.id)}
+                    className="flex items-start gap-2 text-left min-w-0 flex-1 disabled:opacity-60"
+                    title={task.completed ? "Desmarcar" : "Concluir"}
+                  >
+                    {content}
+                  </button>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
 

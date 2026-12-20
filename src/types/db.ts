@@ -36,6 +36,8 @@ export type UserRow = {
   created_at?: string | null;
   last_seen_at?: string | null;
   ultimo_pagamento?: string | null;
+  /** Empresa (multiempresa). */
+  organization_id?: string | null;
 };
 
 /** public.user_managers */

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  Building2,
   CalendarDays,
   CornerDownLeft,
   Home,
@@ -14,6 +15,7 @@ import {
   Settings,
   Share2,
   SunMoon,
+  UserPlus,
   UsersRound,
   Users,
   type LucideIcon,
@@ -50,6 +52,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     const actions: Item[] = [
       { id: "a-new", label: "Nova atividade", hint: "N", group: "Ações", run: () => openNewTask(), icon: Plus },
       { id: "a-note", label: "Anotação rápida", hint: "Alt+Shift+I", group: "Ações", run: openQuickInsight, icon: Lightbulb },
+      ...(isAdmin
+        ? [
+            {
+              id: "a-invite",
+              label: "Convidar pessoas para a empresa",
+              group: "Ações" as const,
+              href: "/configuracoes?aba=empresa",
+              icon: UserPlus,
+            },
+          ]
+        : []),
       { id: "a-theme", label: "Alternar tema claro/escuro", group: "Ações", run: toggleTheme, icon: SunMoon },
       { id: "a-keys", label: "Atalhos de teclado", hint: "?", group: "Ações", run: () => setShortcutsOpen(true), icon: Keyboard },
       {
@@ -70,8 +83,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     if (isAdmin || isManager) pages.push({ id: "p-dash", label: "Dashboard", group: "Páginas", href: "/dashboard", icon: LayoutDashboard });
     if (isAdmin || isManager) pages.push({ id: "p-team", label: "Equipe", group: "Páginas", href: "/equipe", icon: UsersRound });
     pages.push({ id: "p-share", label: "Compartilhamentos", group: "Páginas", href: "/compartilhamentos", icon: Share2 });
-    if (isAdmin) pages.push({ id: "p-users", label: "Usuários e contatos", group: "Páginas", href: "/admin/users", icon: Users });
+    if (isAdmin) pages.push({ id: "p-users", label: "Administração · usuários", group: "Páginas", href: "/admin/users", icon: Users });
     pages.push({ id: "p-settings", label: "Configurações", group: "Páginas", href: "/configuracoes", icon: Settings });
+    pages.push({ id: "p-company", label: "Empresa", group: "Páginas", href: "/configuracoes?aba=empresa", icon: Building2 });
 
     const ppl: Item[] = people
       .filter((p) => p.id !== me?.id)

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Bell,
+  Building2,
   CalendarCheck2,
   Check,
   KeyRound,
@@ -40,9 +41,11 @@ import {
 import { disconnectOutlook, getOutlookStatus, startOutlookConnect, syncOutlook, type OutlookStatus } from "@/lib/outlookApi";
 import { confirmAction } from "@/lib/uiStore";
 import type { UserRow } from "@/types/db";
+import { CompanySettings } from "@/components/settings/CompanySettings";
 
 const TABS = [
   { id: "perfil", label: "Perfil", icon: UserRound },
+  { id: "empresa", label: "Empresa", icon: Building2 },
   { id: "preferencias", label: "Preferências", icon: SlidersHorizontal },
   { id: "notificacoes", label: "Notificações", icon: Bell },
   { id: "seguranca", label: "Segurança", icon: KeyRound },
@@ -58,7 +61,7 @@ export default function Configuracoes() {
 
   return (
     <AppShell crumbs={[{ label: "Configurações", to: "/configuracoes" }, current.label]} maxWidth="max-w-5xl">
-      <PageHeader title="Configurações" description="Sua conta, suas preferências e as integrações do sistema." />
+      <PageHeader title="Configurações" description="Sua conta, sua empresa, suas preferências e as integrações do sistema." />
 
       <div className="flex flex-col gap-5 md:flex-row">
         <nav aria-label="Seções" className="flex gap-1 overflow-x-auto md:w-52 md:shrink-0 md:flex-col">
@@ -84,6 +87,7 @@ export default function Configuracoes() {
 
         <div className="min-w-0 flex-1 space-y-4">
           {tab === "perfil" ? <ProfileTab /> : null}
+          {tab === "empresa" ? <CompanySettings /> : null}
           {tab === "preferencias" ? <PreferencesTab /> : null}
           {tab === "notificacoes" ? <NotificationsTab /> : null}
           {tab === "seguranca" ? <SecurityTab /> : null}

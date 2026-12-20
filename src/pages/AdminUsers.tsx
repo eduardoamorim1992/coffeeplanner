@@ -5,13 +5,15 @@ import { supabase } from "@/lib/supabase";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { CheckCircle2, Clock, Plus, Search, Trash2, UserPlus, UsersRound, X } from "lucide-react";
+import { CheckCircle2, Clock, Link2, Plus, Search, Trash2, UserPlus, UsersRound, X } from "lucide-react";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/Card";
 import { initials, roleLabel } from "@/lib/teamDirectory";
 import type { UserManagerRow, UserRow } from "@/types/db";
 import { LeadsPanel } from "@/components/LeadsPanel";
+import { OrganizationsPanel } from "@/components/admin/OrganizationsPanel";
+import { rpcErrorMessage, useOrgContext } from "@/lib/organization";
 
 const ROLES = [
   "assistente",
@@ -25,12 +27,14 @@ const ROLES = [
 
 type ManagerOption = { id: string; nome: string };
 
-type AdminTab = "usuarios" | "aprovacoes" | "contatos";
+type AdminTab = "usuarios" | "aprovacoes" | "empresas" | "contatos";
 const ADMIN_TAB_LABEL: Record<AdminTab, string> = {
   usuarios: "Usuários",
   aprovacoes: "Aprovações",
+  empresas: "Empresas",
   contatos: "Contatos comerciais",
 };
+
 
 type LastLogin = { lastSignInAt: string | null; createdAt: string | null };
 
@@ -511,7 +515,7 @@ export default function AdminUsers() {
       .update({ aprovado: true })
       .eq("id", user.id);
     if (error) {
-      setErrorMessage(error.message || "Erro ao aprovar");
+      setErrorMessage(rpcErrorMessage(error, "Não foi possível aprovar. Tente de novo."));
       return;
     }
 
@@ -553,35 +557,38 @@ export default function AdminUsers() {
     loadData();
   }
 
-  // 🔥 ALTERAR ROLE
+  // O banco recusa com uma mensagem legível (ex.: tirar o último admin da empresa).
   async function updateRole(id: string, newRole: string) {
-    await supabase
+    setErrorMessage("");
+    const { error } = await supabase
       .from("users")
       .update({ role: newRole })
       .eq("id", id);
+    if (error) setErrorMessage(rpcErrorMessage(error, "Não foi possível mudar o papel. Tente de novo."));
 
     loadData();
   }
 
-  // 🔥 ADICIONAR GESTOR
   async function addManager(userId: string, managerId: string) {
     if (!managerId) return;
-
-    await supabase.from("user_managers").insert({
+    setErrorMessage("");
+    const { error } = await supabase.from("user_managers").insert({
       user_id: userId,
       manager_id: managerId,
     });
+    if (error) setErrorMessage(rpcErrorMessage(error, "Não foi possível adicionar o gestor. Tente de novo."));
 
     loadData();
   }
 
-  // 🔥 REMOVER GESTOR
   async function removeManager(userId: string, managerId: string) {
-    await supabase
+    setErrorMessage("");
+    const { error } = await supabase
       .from("user_managers")
       .delete()
       .eq("user_id", userId)
       .eq("manager_id", managerId);
+    if (error) setErrorMessage(rpcErrorMessage(error, "Não foi possível remover o gestor. Tente de novo."));
 
     loadData();
   }
@@ -608,9 +615,21 @@ export default function AdminUsers() {
     [users]
   );
 
-  const tab = (["usuarios", "aprovacoes", "contatos"].includes(searchParams.get("aba") || "")
-    ? searchParams.get("aba")
-    : "usuarios") as AdminTab;
+  // Dono da plataforma vê as empresas e os contatos comerciais. Sem a migração
+  // multiempresa ("unavailable"), vale o comportamento antigo: todo admin vê
+  // os contatos, e não há aba de empresas.
+  const org = useOrgContext();
+  const isPlatformAdmin = org.status === "ready" && Boolean(org.context?.isPlatformAdmin);
+  const showLeads = isPlatformAdmin || org.status === "unavailable";
+  const companyName = org.context?.organization?.nome ?? "";
+  const allowedTabs: AdminTab[] = [
+    "usuarios",
+    "aprovacoes",
+    ...(isPlatformAdmin ? (["empresas"] as AdminTab[]) : []),
+    ...(showLeads ? (["contatos"] as AdminTab[]) : []),
+  ];
+  const requested = (searchParams.get("aba") || "usuarios") as AdminTab;
+  const tab: AdminTab = allowedTabs.includes(requested) ? requested : "usuarios";
   const setTab = (t: AdminTab) => setSearchParams(t === "usuarios" ? {} : { aba: t }, { replace: true });
 
   const selectCls =
@@ -620,19 +639,30 @@ export default function AdminUsers() {
     <AppShell crumbs={[{ label: "Administração", to: "/admin/users" }, ADMIN_TAB_LABEL[tab]]}>
       <PageHeader
         title="Administração"
-        description="Usuários, papéis e gestores, aprovações de cadastro e contatos comerciais."
+        description={
+          isPlatformAdmin
+            ? `Pessoas${companyName ? ` da ${companyName}` : ""}, aprovações, empresas clientes e contatos comerciais.`
+            : showLeads
+              ? "Usuários, papéis e gestores, aprovações de cadastro e contatos comerciais."
+              : `Pessoas, papéis e gestores${companyName ? ` da ${companyName}` : ""} e aprovações de cadastro.`
+        }
         actions={
           tab === "usuarios" ? (
-            <ActionButton
-              variant="primary"
-              onClick={() => {
-                setErrorMessage("");
-                setCreateOpen(true);
-              }}
-              icon={<UserPlus aria-hidden />}
-            >
-              Novo usuário
-            </ActionButton>
+            <>
+              <ActionButton onClick={() => navigate("/configuracoes?aba=empresa")} icon={<Link2 aria-hidden />}>
+                Convidar por link
+              </ActionButton>
+              <ActionButton
+                variant="primary"
+                onClick={() => {
+                  setErrorMessage("");
+                  setCreateOpen(true);
+                }}
+                icon={<UserPlus aria-hidden />}
+              >
+                Novo usuário
+              </ActionButton>
+            </>
           ) : null
         }
       />
@@ -642,9 +672,12 @@ export default function AdminUsers() {
           [
             ["usuarios", "Usuários", users.length, "muted"],
             ["aprovacoes", "Aprovações", pendentesAprovacao.length, "warning"],
+            ["empresas", "Empresas", 0, "muted"],
             ["contatos", "Contatos comerciais", newLeads, "primary"],
           ] as const
-        ).map(([id, label, count, tone]) => (
+        )
+          .filter(([id]) => allowedTabs.includes(id))
+          .map(([id, label, count, tone]) => (
           <button
             key={id}
             type="button"
@@ -900,10 +933,14 @@ export default function AdminUsers() {
         </div>
       ) : null}
 
-      {/* Sempre montado: assim o número de contatos novos aparece na aba. */}
-      <div className={tab === "contatos" ? "" : "hidden"}>
-        <LeadsPanel embedded onNewCount={setNewLeads} />
-      </div>
+      {tab === "empresas" && isPlatformAdmin ? <OrganizationsPanel /> : null}
+
+      {/* Sempre montado (para o dono da plataforma): assim o número de contatos novos aparece na aba. */}
+      {showLeads ? (
+        <div className={tab === "contatos" ? "" : "hidden"}>
+          <LeadsPanel embedded onNewCount={setNewLeads} />
+        </div>
+      ) : null}
 
       <Modal
         open={createOpen}

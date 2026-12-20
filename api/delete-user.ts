@@ -5,7 +5,8 @@ import type { ApiRequest, ApiResponse } from "./_lib/http.js";
 /**
  * POST /api/delete-user  { userId }
  * Exclui definitivamente a conta de um usuário (perfil, dados e login).
- * Restrito a administradores; não permite excluir a si mesmo.
+ * Restrito a administradores e a pessoas da mesma empresa; não permite
+ * excluir a si mesmo.
  *
  * Ordem: dados dependentes → linha em public.users → usuário do Auth.
  * Tabelas com FK "on delete cascade" para auth.users (insights e modelos)
@@ -29,17 +30,29 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   const admin = getSupabaseAdmin();
 
-  const { data: target, error: findError } = await admin
+  type Target = {
+    id: string;
+    auth_id: string | null;
+    email: string | null;
+    nome: string | null;
+    organization_id?: string | null;
+  };
+  const columns: string = caller.multiOrg
+    ? "id, auth_id, email, nome, organization_id"
+    : "id, auth_id, email, nome";
+  const { data: targetData, error: findError } = await admin
     .from("users")
-    .select("id, auth_id, email, nome")
+    .select(columns)
     .eq("id", userId)
     .maybeSingle();
+  const target = targetData as unknown as Target | null;
 
   if (findError) {
     console.error("delete-user: busca", findError);
     return res.status(500).json({ error: "Erro ao localizar o usuário." });
   }
-  if (!target) {
+  // Pessoa de outra empresa: responde como se não existisse.
+  if (!target || (caller.multiOrg && target.organization_id !== caller.organizationId)) {
     return res.status(404).json({ error: "Usuário não encontrado." });
   }
 

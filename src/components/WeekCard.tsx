@@ -155,44 +155,55 @@ export function WeekCard({
 
             <div className="flex items-start gap-1 text-[11px] flex-1">
 
-              <button
-                onClick={() =>
-                  onToggleTask(task.id)
-                }
-                className="flex items-start gap-1 text-left"
-              >
+              {(() => {
+                const content = (
+                  <>
+                    {task.completed ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 text-emerald-700 dark:text-green-500 mt-[1px]" />
+                    ) : (
+                      <Circle
+                        className={`w-3.5 h-3.5 flex-shrink-0 mt-[1px] ${priorityColors[task.priority]}`}
+                      />
+                    )}
 
-                {task.completed ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 text-emerald-700 dark:text-green-500 mt-[1px]" />
-                ) : (
-                  <Circle
-                    className={`w-3.5 h-3.5 flex-shrink-0 mt-[1px] ${priorityColors[task.priority]}`}
-                  />
-                )}
+                    <span
+                      className={`leading-tight ${
+                        task.completed
+                          ? "line-through text-muted-foreground"
+                          : ""
+                      }`}
+                    >
 
-                <span
-                  className={`leading-tight ${
-                    task.completed
-                      ? "line-through text-muted-foreground"
-                      : ""
-                  }`}
-                >
+                      {task.time && (
+                        <span className="text-[9px] text-muted-foreground mr-1">
+                          {task.time}
+                        </span>
+                      )}
 
-                  {task.time && (
-                    <span className="text-[9px] text-muted-foreground mr-1">
-                      {task.time}
+                      {task.title}
+
                     </span>
-                  )}
-
-                  {task.title}
-
-                </span>
-
-              </button>
+                  </>
+                );
+                // Compartilhada com você: só para ver.
+                return task.readOnly ? (
+                  <div className="flex items-start gap-1">{content}</div>
+                ) : (
+                  <button
+                    onClick={() =>
+                      onToggleTask(task.id)
+                    }
+                    className="flex items-start gap-1 text-left"
+                  >
+                    {content}
+                  </button>
+                );
+              })()}
 
             </div>
 
             {/* AÇÕES */}
+            {task.readOnly ? null : (
             <div className="flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition">
 
               <button
@@ -223,6 +234,7 @@ export function WeekCard({
               </button>
 
             </div>
+            )}
 
           </div>
 

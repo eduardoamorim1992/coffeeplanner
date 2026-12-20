@@ -1,28 +1,46 @@
-import { Link } from "react-router-dom";
-import { LoginMouseBackground } from "@/components/LoginMouseBackground";
-import { MailCheck } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { MailCheck, ShieldCheck, Sparkles, UsersRound } from "lucide-react";
+import { AuthLayout, type AuthFeature } from "@/components/auth/AuthLayout";
+
+const FEATURES: readonly AuthFeature[] = [
+  { icon: MailCheck, title: "1. Confirme o e-mail", text: "Abra o link que enviamos para ativar a conta." },
+  { icon: Sparkles, title: "2. Entre no sistema", text: "Use o mesmo e-mail e a senha que você criou." },
+  { icon: UsersRound, title: "3. Chame a equipe", text: "Em Configurações → Empresa, gere o link de convite." },
+];
 
 export default function CadastroObrigado() {
+  const location = useLocation();
+  const email = (location.state as { email?: string } | null)?.email;
+
   return (
-    <div className="dark relative min-h-screen flex min-h-[100dvh] w-full items-center justify-center overflow-hidden px-4">
-      <LoginMouseBackground />
-      <div className="glass-card relative z-10 p-8 w-full max-w-sm space-y-4 text-center">
-        <MailCheck className="w-12 h-12 mx-auto text-emerald-400" />
-        <h2 className="text-lg font-semibold text-foreground">
-          Cadastro enviado
-        </h2>
-        <p className="text-sm text-zinc-300 leading-relaxed">
-          Seus dados foram registrados. Um administrador vai analisar e aprovar
-          seu acesso. Quando estiver liberado, use o mesmo email e senha no
-          login.
+    <AuthLayout
+      eyebrow="Quase lá"
+      headline="Falta só confirmar o seu e-mail."
+      lead="É rápido: abra o link que enviamos e entre com o seu e-mail e senha."
+      features={FEATURES}
+    >
+      <div className="text-center">
+        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-400">
+          <MailCheck className="h-6 w-6" aria-hidden />
+        </span>
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight text-white">Confirme seu e-mail</h1>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-400">
+          Enviamos um link de confirmação para{" "}
+          {email ? <strong className="font-medium text-zinc-200">{email}</strong> : "o seu e-mail"}. Abra o link e
+          depois entre com o seu e-mail e senha.
         </p>
+        <p className="mt-3 text-xs text-zinc-500">Não chegou em alguns minutos? Confira o spam e a aba Promoções.</p>
+
         <Link
           to="/login"
-          className="inline-block w-full bg-primary text-primary-foreground py-2.5 rounded-lg text-sm font-medium text-center"
+          className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition hover:brightness-110"
         >
-          Voltar ao login
+          Ir para o login
         </Link>
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
+          <ShieldCheck size={13} /> Seus dados ficam separados dos de outras empresas.
+        </p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }
