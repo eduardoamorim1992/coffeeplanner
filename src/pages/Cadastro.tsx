@@ -104,7 +104,8 @@ export default function Cadastro() {
         data: byInvite
           ? { nome: cleanNome, convite: token }
           : { nome: cleanNome, empresa: nomeEmpresaPadrao(cleanNome) },
-        emailRedirectTo: `${window.location.origin}/login`,
+        // O link de confirmação já abre a sessão: leva direto para o sistema.
+        emailRedirectTo: `${window.location.origin}/app`,
       },
     });
 

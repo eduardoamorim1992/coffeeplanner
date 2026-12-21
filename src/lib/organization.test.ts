@@ -11,6 +11,7 @@ import {
   isMissingFunction,
   mapContext,
   nomeEmpresaPadrao,
+  temCobrancaManual,
   planLabel,
   rpcErrorMessage,
   trialDaysLeft,
@@ -200,5 +201,18 @@ describe("nomeEmpresaPadrao", () => {
 
   it("respeita o limite de 120 caracteres do banco", () => {
     expect(nomeEmpresaPadrao("a".repeat(200)).length).toBe(120);
+  });
+});
+
+describe("temCobrancaManual", () => {
+  it("empresa isenta sem Asaas é cobrada à mão", () => {
+    expect(temCobrancaManual({ plano: "cliente", temAssinatura: false })).toBe(true);
+    expect(temCobrancaManual({ plano: "cliente" })).toBe(true);
+  });
+
+  it("empresa em teste ou pagando pelo Asaas não é", () => {
+    expect(temCobrancaManual({ plano: "teste", temAssinatura: false })).toBe(false);
+    expect(temCobrancaManual({ plano: "cliente", temAssinatura: true })).toBe(false);
+    expect(temCobrancaManual(null)).toBe(false);
   });
 });

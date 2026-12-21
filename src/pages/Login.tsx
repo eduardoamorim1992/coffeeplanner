@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { refreshOrgContext } from "@/lib/organization";
+import { loginErrorMessage, resetErrorMessage } from "@/lib/authErrors";
 import { LoginMouseBackground } from "@/components/LoginMouseBackground";
 import { LoginTutorialLink } from "@/components/TutorialHelp";
 import {
@@ -88,11 +89,7 @@ export default function Login() {
 
     if (error) {
       setMessageKind("error");
-      setMessage(
-        error.message.includes("Invalid login")
-          ? "Email ou senha incorretos."
-          : error.message
-      );
+      setMessage(loginErrorMessage(error));
       setLoading(false);
       return;
     }
@@ -190,7 +187,7 @@ export default function Login() {
 
     if (error) {
       setMessageKind("error");
-      setMessage(error.message);
+      setMessage(resetErrorMessage(error));
       return;
     }
 

@@ -27,7 +27,7 @@ import { MANAGER_ROLES, initials, onDirectoryRefresh, roleLabel, setDirectory } 
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
 import { addDaysIso, onTasksChanged, todayIso } from "@/lib/tasks";
 import { setShortcutsOpen } from "@/lib/uiStore";
-import { planLabel, trialDaysLeft, useOrgContext } from "@/lib/organization";
+import { planLabel, temCobrancaManual, trialDaysLeft, useOrgContext } from "@/lib/organization";
 import type { User as AuthUser } from "@supabase/supabase-js";
 import type { UserRow } from "@/types/db";
 
@@ -82,6 +82,8 @@ export default function AppSidebar() {
   const navigate = useNavigate();
   const orgState = useOrgContext();
   const company = orgState.context?.organization ?? null;
+  // Só empresa com cobrança manual usa o controle antigo de "Datas de cadastro".
+  const cobrancaManual = temCobrancaManual(company);
   // Aviso do teste grátis só para quem decide (admin da empresa).
   const trialDays = orgState.context?.role === "admin" ? trialDaysLeft(company) : null;
   const location = useLocation();
@@ -588,7 +590,9 @@ export default function AppSidebar() {
               <SectionLabel>Administração</SectionLabel>
               <div className="space-y-0.5">
                 <NavItem icon={Users} label="Usuários e contatos" path="/admin/users" />
-                <NavItem icon={CalendarCheck} label="Datas de cadastro" onClick={() => setShowPaymentModal(true)} active={false} />
+                {cobrancaManual ? (
+                  <NavItem icon={CalendarCheck} label="Datas de cadastro" onClick={() => setShowPaymentModal(true)} active={false} />
+                ) : null}
               </div>
             </>
           ) : null}
@@ -657,8 +661,9 @@ export default function AppSidebar() {
         </div>
       </aside>
 
-      {/* Modal Datas de cadastro — apenas admin */}
-      {showPaymentModal && isAdmin && (
+      {/* Modal Datas de cadastro: só admin de empresa com cobrança manual. Quem
+          está em teste ou paga pelo Asaas vê a cobrança em Configurações → Plano. */}
+      {showPaymentModal && isAdmin && cobrancaManual && (
         <PaymentDatesModal
           users={users}
           onClose={() => setShowPaymentModal(false)}
@@ -807,9 +812,10 @@ function PaymentDatesModal({
                     type="button"
                     onClick={() => handleMarkPaid(u.id)}
                     disabled={markingId === u.id}
+                    aria-label={`Marcar ${u.nome} como pago hoje`}
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50"
                   >
-                    {markingId === u.id ? "..." : "PAGO"}
+                    {markingId === u.id ? "..." : "Marcar pago"}
                   </button>
                 </div>
               </div>

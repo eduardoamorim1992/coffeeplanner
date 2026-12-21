@@ -165,6 +165,14 @@ export function planLabel(org: Pick<Organization, "plano" | "trialEndsAt"> | nul
  * - no teste grátis ou com a mensalidade paga: sim;
  * - teste encerrado sem pagamento: bloqueado (os dados ficam guardados).
  */
+/**
+ * Empresa isenta, sem assinatura no Asaas: a cobrança dela é feita à mão pelo
+ * dono da plataforma. Empresa em teste ou pagando pelo Asaas não é manual.
+ */
+export function temCobrancaManual(org: Pick<Organization, "plano" | "temAssinatura"> | null | undefined): boolean {
+  return org?.plano === "cliente" && !org.temAssinatura;
+}
+
 export function billingAccess(
   org: Pick<Organization, "plano" | "trialEndsAt" | "pagoAte" | "temAssinatura"> | null | undefined,
   now: Date = new Date()

@@ -4,7 +4,7 @@ import { AuthLayout, type AuthFeature } from "@/components/auth/AuthLayout";
 
 const FEATURES: readonly AuthFeature[] = [
   { icon: MailCheck, title: "1. Confirme o e-mail", text: "Abra o link que enviamos para ativar a conta." },
-  { icon: Sparkles, title: "2. Entre no sistema", text: "Use o mesmo e-mail e a senha que você criou." },
+  { icon: Sparkles, title: "2. Entre no sistema", text: "O link já abre o sistema. Nas próximas vezes, use seu e-mail e senha." },
   { icon: UsersRound, title: "3. Chame a equipe", text: "Em Configurações → Empresa, gere o link de convite." },
 ];
 
@@ -16,7 +16,7 @@ export default function CadastroObrigado() {
     <AuthLayout
       eyebrow="Quase lá"
       headline="Falta só confirmar o seu e-mail."
-      lead="É rápido: abra o link que enviamos e entre com o seu e-mail e senha."
+      lead="É rápido: abra o link que enviamos e você já entra no sistema."
       features={FEATURES}
     >
       <div className="text-center">
@@ -26,8 +26,8 @@ export default function CadastroObrigado() {
         <h1 className="mt-4 text-2xl font-semibold tracking-tight text-white">Confirme seu e-mail</h1>
         <p className="mt-2 text-sm leading-relaxed text-zinc-400">
           Enviamos um link de confirmação para{" "}
-          {email ? <strong className="font-medium text-zinc-200">{email}</strong> : "o seu e-mail"}. Abra o link e
-          depois entre com o seu e-mail e senha.
+          {email ? <strong className="font-medium text-zinc-200">{email}</strong> : "o seu e-mail"}. Ao abrir o
+          link, você já entra no sistema.
         </p>
         <p className="mt-3 text-xs text-zinc-500">Não chegou em alguns minutos? Confira o spam e a aba Promoções.</p>
 

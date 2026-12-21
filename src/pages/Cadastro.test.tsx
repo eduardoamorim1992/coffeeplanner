@@ -64,6 +64,8 @@ describe("Cadastro", () => {
       email: "ana@exemplo.com",
       options: { data: { nome: "ana paula souza", empresa: "Empresa de Ana" } },
     });
+    // O link de confirmação abre direto o sistema.
+    expect(signUp.mock.calls[0][0].options.emailRedirectTo).toBe(`${window.location.origin}/app`);
   });
 
   it("pelo convite, entra na empresa de quem convidou sem criar outra", async () => {
