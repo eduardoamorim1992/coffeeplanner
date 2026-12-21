@@ -458,9 +458,6 @@ function SecurityTab() {
       setError(err.message.includes("different") ? "A nova senha precisa ser diferente da atual." : "Não foi possível alterar a senha. Tente novamente.");
       return;
     }
-    // Tabela antiga de primeiro acesso (se existir).
-    const { data } = await supabase.auth.getUser();
-    await supabase.from("users_profile").update({ first_login: false }).eq("uid", data.user?.id);
     setBusy(false);
     setPassword("");
     setConfirm("");
