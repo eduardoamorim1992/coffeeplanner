@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AlarmClock, ArrowDown, ArrowUp, ChevronRight, Download, Eye, EyeOff, Gauge, Link2, Search, UserPlus, UserX, UsersRound } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -28,6 +28,15 @@ export default function Equipe() {
   // Empresa que paga mensalidade (não é cortesia): mostra o custo ao cadastrar.
   const pagaMensalidade = Boolean(company && !(company.plano === "cliente" && !company.temAssinatura));
   const [novoOpen, setNovoOpen] = useState(false);
+  // Configurações → Plano manda para cá com ?novo=1: abre o cadastro direto.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get("novo") !== "1" || !me) return;
+    if (isAdmin || isManager) setNovoOpen(true);
+    const next = new URLSearchParams(params);
+    next.delete("novo");
+    setParams(next, { replace: true });
+  }, [params, setParams, me, isAdmin, isManager]);
   const [toggling, setToggling] = useState<string | null>(null);
   const monitored = useMemo(() => new Set(monitoredIds), [monitoredIds]);
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);

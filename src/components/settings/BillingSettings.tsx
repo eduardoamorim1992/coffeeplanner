@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { CreditCard, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
+import { CreditCard, ExternalLink, Link2, Minus, Plus, RefreshCw, ShieldCheck, UserPlus } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
@@ -9,6 +10,7 @@ import { refreshOrgContext } from "@/lib/organization";
 import {
   PRECOS,
   billingBadge,
+  calcularMensalidade,
   descreverMensalidade,
   documentoValido,
   fetchBillingStatus,
@@ -180,27 +182,124 @@ export function BillingSettings() {
       ) : null}
 
       {!status.isenta ? (
-        <Card title="Como a mensalidade é calculada">
-          <ul className="space-y-2 text-sm">
-            <li className="flex justify-between gap-4">
-              <span>Individual (1 pessoa)</span>
-              <span className="font-medium tabular-nums">{formatarReais(PRECOS.individual)}/mês</span>
-            </li>
-            <li className="flex justify-between gap-4">
-              <span>Equipe (gestor + até {PRECOS.incluidasNaEquipe - 1} colaboradores)</span>
-              <span className="font-medium tabular-nums">{formatarReais(PRECOS.equipe)}/mês</span>
-            </li>
-            <li className="flex justify-between gap-4">
-              <span>Cada colaborador a mais</span>
-              <span className="font-medium tabular-nums">+ {formatarReais(PRECOS.porPessoaExtra)}/mês</span>
-            </li>
-          </ul>
-          <p className="mt-3 text-xs text-muted-foreground">
-            O valor acompanha o número de pessoas ativas: ao cadastrar ou excluir alguém, a próxima fatura já vem ajustada.
-          </p>
-        </Card>
+        <PlanosCard atual={m} pessoas={status.pessoas} isAdmin={status.isAdmin} temAssinatura={status.temAssinatura} />
       ) : null}
     </>
+  );
+}
+
+const PLANOS = [
+  { id: "individual", nome: "Individual", preco: PRECOS.individual, quem: "Só você" },
+  { id: "equipe", nome: "Equipe", preco: PRECOS.equipe, quem: `Você + até ${PRECOS.incluidasNaEquipe - 1} colaboradores` },
+] as const;
+
+const SIMULAR_MAX = 200;
+
+/**
+ * Planos: não se escolhe nem se troca. O plano segue o número de pessoas ativas;
+ * cadastrar ou excluir alguém já muda a mensalidade (no Asaas também).
+ */
+export function PlanosCard({
+  atual,
+  pessoas,
+  isAdmin,
+  temAssinatura,
+}: {
+  atual: BillingStatus["mensalidade"];
+  pessoas: number;
+  isAdmin: boolean;
+  temAssinatura: boolean;
+}) {
+  const navigate = useNavigate();
+  const [simular, setSimular] = useState(() => Math.min(SIMULAR_MAX, Math.max(1, pessoas)));
+  const sim = calcularMensalidade(simular);
+  const naFatura = temAssinatura ? ", já na fatura em aberto" : "";
+
+  return (
+    <Card
+      title="Planos"
+      description="Não precisa escolher nem trocar: o plano acompanha o número de pessoas ativas na empresa."
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        {PLANOS.map((p) => {
+          const ativo = atual.plano === p.id;
+          return (
+            <div
+              key={p.id}
+              className={`rounded-lg border p-4 ${ativo ? "border-primary/60 bg-primary/5" : "border-border"}`}
+              aria-current={ativo ? "true" : undefined}
+              aria-label={`Plano ${p.nome}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold">{p.nome}</span>
+                {ativo ? <StatusBadge label="Seu plano" tone="success" /> : null}
+              </div>
+              <p className="mt-2 text-2xl font-semibold tabular-nums">
+                {formatarReais(p.preco)}
+                <span className="text-sm font-normal text-muted-foreground">/mês</span>
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">{p.quem}</p>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Mais de {PRECOS.incluidasNaEquipe} pessoas: + {formatarReais(PRECOS.porPessoaExtra)}/mês por pessoa a mais.
+      </p>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <span id="simular-label" className="text-sm text-muted-foreground">
+            Simular com
+          </span>
+          <div className="flex items-center rounded-md border border-border bg-background" role="group" aria-labelledby="simular-label">
+            <button
+              type="button"
+              aria-label="Uma pessoa a menos"
+              disabled={simular <= 1}
+              onClick={() => setSimular((n) => Math.max(1, n - 1))}
+              className="flex h-8 w-8 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
+            >
+              <Minus className="h-4 w-4" aria-hidden />
+            </button>
+            <span className="min-w-[6.5rem] text-center text-sm font-medium tabular-nums" aria-live="polite">
+              {simular} {simular === 1 ? "pessoa" : "pessoas"}
+            </span>
+            <button
+              type="button"
+              aria-label="Uma pessoa a mais"
+              disabled={simular >= SIMULAR_MAX}
+              onClick={() => setSimular((n) => Math.min(SIMULAR_MAX, n + 1))}
+              className="flex h-8 w-8 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        </div>
+        <div className="text-right">
+          <p className="text-sm font-semibold tabular-nums">{formatarReais(sim.valor)}/mês</p>
+          <p className="text-xs text-muted-foreground">{descreverMensalidade(sim)}</p>
+        </div>
+      </div>
+
+      {isAdmin ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <p className="max-w-md text-sm text-muted-foreground">
+            {atual.plano === "individual"
+              ? `Para usar com a equipe, cadastre o primeiro colaborador: a mensalidade passa sozinha para ${formatarReais(PRECOS.equipe)}${naFatura}.`
+              : `Ao cadastrar ou excluir alguém, a mensalidade muda sozinha${naFatura}.`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <ActionButton onClick={() => navigate("/configuracoes?aba=empresa")} icon={<Link2 aria-hidden />}>
+              Convidar por link
+            </ActionButton>
+            <ActionButton variant="primary" onClick={() => navigate("/equipe?novo=1")} icon={<UserPlus aria-hidden />}>
+              Cadastrar colaborador
+            </ActionButton>
+          </div>
+        </div>
+      ) : null}
+    </Card>
   );
 }
 
