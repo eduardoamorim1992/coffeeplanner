@@ -109,8 +109,10 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
               Faça login com o e-mail e a senha cadastrados. Se a sua empresa
               ainda não usa o sistema, clique em{" "}
               <strong className="text-foreground">Criar conta grátis</strong> na
-              tela de login: você cria a conta da empresa e entra como
-              administrador. Se alguém da sua empresa já usa, peça a ele o{" "}
+              tela de login: você cria a conta e entra como administrador da
+              sua empresa. O nome da empresa você ajusta depois, em{" "}
+              <strong className="text-foreground">Configurações → Empresa</strong>.
+              Se alguém da sua empresa já usa, peça a ele o{" "}
               <strong className="text-foreground">link de convite</strong>.
             </p>
             <p>

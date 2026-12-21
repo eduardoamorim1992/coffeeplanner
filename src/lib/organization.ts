@@ -306,6 +306,17 @@ export function useOrgContext(): OrgState {
 /* Ações                                                                */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Nome provisório da empresa criada no cadastro, que não pede esse dado:
+ * "Empresa de Ana". O administrador troca em Configurações → Empresa.
+ */
+export function nomeEmpresaPadrao(nomePessoa: string): string {
+  const primeiro = nomePessoa.trim().split(/\s+/)[0] ?? "";
+  if (!primeiro) return "Minha empresa";
+  const nome = primeiro.charAt(0).toLocaleUpperCase("pt-BR") + primeiro.slice(1);
+  return `Empresa de ${nome}`.slice(0, 120);
+}
+
 export async function renameOrganization(nome: string): Promise<void> {
   const { error } = await supabase.rpc("rename_organization", { p_nome: nome });
   if (error) throw new Error(rpcErrorMessage(error, "Não foi possível salvar o nome da empresa."));

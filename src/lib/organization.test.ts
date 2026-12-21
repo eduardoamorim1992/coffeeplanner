@@ -10,6 +10,7 @@ import {
   inviteUrl,
   isMissingFunction,
   mapContext,
+  nomeEmpresaPadrao,
   planLabel,
   rpcErrorMessage,
   trialDaysLeft,
@@ -182,5 +183,22 @@ describe("convites", () => {
     expect(msg).toContain("da Transportes Andrade");
     expect(msg).toContain("https://coffeplanner.online/cadastro?convite=abc");
     expect(whatsappShareUrl("a b&c")).toBe("https://wa.me/?text=a%20b%26c");
+  });
+});
+
+describe("nomeEmpresaPadrao", () => {
+  it("usa o primeiro nome da pessoa, com inicial maiúscula", () => {
+    expect(nomeEmpresaPadrao("ana paula souza")).toBe("Empresa de Ana");
+    expect(nomeEmpresaPadrao("  Bruno   Lima ")).toBe("Empresa de Bruno");
+    expect(nomeEmpresaPadrao("élida")).toBe("Empresa de Élida");
+  });
+
+  it("sem nome, usa um nome genérico", () => {
+    expect(nomeEmpresaPadrao("")).toBe("Minha empresa");
+    expect(nomeEmpresaPadrao("   ")).toBe("Minha empresa");
+  });
+
+  it("respeita o limite de 120 caracteres do banco", () => {
+    expect(nomeEmpresaPadrao("a".repeat(200)).length).toBe(120);
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Building2, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck, Sparkles, User, UsersRound } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck, Sparkles, User, UsersRound } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
   AuthField,
@@ -10,7 +10,7 @@ import {
   authFieldClass,
   type AuthFeature,
 } from "@/components/auth/AuthLayout";
-import { getInviteInfo, refreshOrgContext, type InviteInfo } from "@/lib/organization";
+import { getInviteInfo, nomeEmpresaPadrao, refreshOrgContext, type InviteInfo } from "@/lib/organization";
 import { roleLabel } from "@/lib/teamDirectory";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -60,7 +60,6 @@ export default function Cadastro() {
 
   const [invite, setInvite] = useState<InviteState>(token ? { status: "loading" } : { status: "none" });
   const [nome, setNome] = useState("");
-  const [empresa, setEmpresa] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -88,11 +87,9 @@ export default function Cadastro() {
   const handleSubmit = async () => {
     setMessage("");
     const cleanNome = nome.trim();
-    const cleanEmpresa = empresa.trim();
     const cleanEmail = email.trim().toLowerCase();
 
     if (!cleanNome) return setMessage("Informe seu nome.");
-    if (!byInvite && !cleanEmpresa) return setMessage("Informe o nome da empresa.");
     if (!EMAIL_RE.test(cleanEmail)) return setMessage("Digite um e-mail válido.");
     if (password.length < 8) return setMessage("A senha precisa ter ao menos 8 caracteres.");
 
@@ -101,8 +98,12 @@ export default function Cadastro() {
       email: cleanEmail,
       password,
       options: {
-        // O banco lê estes dados no cadastro: cria a empresa ou usa o convite.
-        data: byInvite ? { nome: cleanNome, convite: token } : { nome: cleanNome, empresa: cleanEmpresa },
+        // O banco lê estes dados no cadastro: usa o convite ou cria a empresa.
+        // O cadastro não pede o nome da empresa: ela nasce com um nome provisório
+        // ("Empresa de Ana"), que o administrador troca em Configurações → Empresa.
+        data: byInvite
+          ? { nome: cleanNome, convite: token }
+          : { nome: cleanNome, empresa: nomeEmpresaPadrao(cleanNome) },
         emailRedirectTo: `${window.location.origin}/login`,
       },
     });
@@ -149,7 +150,7 @@ export default function Cadastro() {
       ) : (
         <>
           <h1 className="text-2xl font-semibold tracking-tight text-white">
-            {byInvite ? `Entrar na ${invite.info.organizacao}` : "Crie a conta da sua empresa"}
+            {byInvite ? `Entrar na ${invite.info.organizacao}` : "Crie sua conta"}
           </h1>
           <p className="mt-1.5 text-sm text-zinc-400">
             {byInvite
@@ -187,21 +188,6 @@ export default function Cadastro() {
                 className={authFieldClass}
               />
             </AuthField>
-
-            {!byInvite ? (
-              <AuthField id="cad-empresa" label="Nome da empresa" icon={Building2}>
-                <input
-                  id="cad-empresa"
-                  type="text"
-                  placeholder="Ex.: Transportes Andrade"
-                  value={empresa}
-                  onChange={(e) => setEmpresa(e.target.value)}
-                  autoComplete="organization"
-                  maxLength={120}
-                  className={authFieldClass}
-                />
-              </AuthField>
-            ) : null}
 
             <AuthField id="cad-email" label="E-mail de trabalho" icon={Mail}>
               <input

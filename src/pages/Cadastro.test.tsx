@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+
+const signUp = vi.fn();
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    auth: { onAuthStateChange: vi.fn(), signOut: vi.fn(), signUp: (args: unknown) => signUp(args) },
+    rpc: vi.fn(),
+  },
+}));
+vi.mock("@/components/LoginMouseBackground", () => ({ LoginMouseBackground: () => null }));
+
+const getInviteInfo = vi.fn();
+vi.mock("@/lib/organization", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/organization")>();
+  return {
+    ...real,
+    getInviteInfo: (token: string) => getInviteInfo(token),
+    refreshOrgContext: vi.fn(),
+  };
+});
+
+import Cadastro from "./Cadastro";
+
+function renderPage(path = "/cadastro") {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/cadastro" element={<Cadastro />} />
+        <Route path="/cadastro/obrigado" element={<p>Confira seu e-mail</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+function preencher(nome: string) {
+  fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: nome } });
+  fireEvent.change(screen.getByLabelText("E-mail de trabalho"), { target: { value: "ana@exemplo.com" } });
+  fireEvent.change(screen.getByLabelText(/^senha/i), { target: { value: "senha-forte-1" } });
+}
+
+describe("Cadastro", () => {
+  beforeEach(() => {
+    signUp.mockReset();
+    getInviteInfo.mockReset();
+    signUp.mockResolvedValue({ data: { user: { id: "u1", identities: [{ id: "i1" }] }, session: null }, error: null });
+  });
+
+  it("não pede o nome da empresa", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Crie sua conta" })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/nome da empresa/i)).not.toBeInTheDocument();
+  });
+
+  it("cria a empresa com um nome provisório tirado do nome da pessoa", async () => {
+    renderPage();
+    preencher("ana paula souza");
+    fireEvent.click(screen.getByRole("button", { name: /criar conta grátis/i }));
+
+    expect(await screen.findByText("Confira seu e-mail")).toBeInTheDocument();
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(signUp.mock.calls[0][0]).toMatchObject({
+      email: "ana@exemplo.com",
+      options: { data: { nome: "ana paula souza", empresa: "Empresa de Ana" } },
+    });
+  });
+
+  it("pelo convite, entra na empresa de quem convidou sem criar outra", async () => {
+    getInviteInfo.mockResolvedValue({ organizacao: "Transportes Andrade", role: "assistente", valido: true });
+    renderPage("/cadastro?convite=abc123");
+    expect(await screen.findByRole("heading", { name: "Entrar na Transportes Andrade" })).toBeInTheDocument();
+
+    preencher("Ana Souza");
+    fireEvent.click(screen.getByRole("button", { name: /criar meu acesso/i }));
+
+    await waitFor(() => expect(signUp).toHaveBeenCalledTimes(1));
+    const data = signUp.mock.calls[0][0].options.data;
+    expect(data).toEqual({ nome: "Ana Souza", convite: "abc123" });
+  });
+
+  it("sem nome, avisa e não cria nada", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /criar conta grátis/i }));
+    expect(await screen.findByText("Informe seu nome.")).toBeInTheDocument();
+    expect(signUp).not.toHaveBeenCalled();
+  });
+});
