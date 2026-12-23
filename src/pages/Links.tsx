@@ -106,7 +106,7 @@ export default function Links() {
       />
 
       <Card title="Novo link">
-        <form onSubmit={onAdd} className="grid gap-3 md:grid-cols-[1fr_1.4fr_auto] md:items-end" noValidate>
+        <form onSubmit={onAdd} className="grid gap-3 md:grid-cols-[1fr_1.4fr_auto] md:items-start" noValidate>
           <Field label="Nome" htmlFor="lk-titulo" hint="Opcional: se ficar vazio, usamos o nome do site.">
             <input
               id="lk-titulo"
@@ -117,7 +117,7 @@ export default function Links() {
               className={inputClass}
             />
           </Field>
-          <Field label="Endereço" htmlFor="lk-url" hint=" ">
+          <Field label="Endereço" htmlFor="lk-url">
             <input
               id="lk-url"
               value={url}
@@ -128,8 +128,12 @@ export default function Links() {
               className={inputClass}
             />
           </Field>
-          <div className="md:pb-5">
-            <ActionButton type="submit" variant="primary" icon={<Plus aria-hidden />} disabled={saving} className="w-full md:w-auto">
+          <div>
+            {/* Mesmo espaço do rótulo dos campos: o botão fica na linha deles. */}
+            <span aria-hidden className="mb-1.5 hidden text-[13px] font-medium md:block">
+              &nbsp;
+            </span>
+            <ActionButton type="submit" variant="primary" icon={<Plus aria-hidden />} disabled={saving} className="w-full sm:h-9 md:w-auto">
               {saving ? "Salvando…" : "Salvar link"}
             </ActionButton>
           </div>

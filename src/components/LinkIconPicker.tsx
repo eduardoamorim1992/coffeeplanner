@@ -17,7 +17,8 @@ export function LinkIconPicker({
   const [q, setQ] = useState("");
   const groups = useMemo(() => searchLinkIcons(q), [q]);
   const letra = (preview.titulo || linkHost(preview.url)).trim().charAt(0).toUpperCase() || "?";
-  const autoColor = linkColor(preview.url);
+  // Sem endereço ainda não há cor do site: mostra cinza.
+  const autoColor = preview.url ? linkColor(preview.url) : "#64748b";
   const ativo = "ring-2 ring-primary ring-offset-2 ring-offset-background";
 
   return (

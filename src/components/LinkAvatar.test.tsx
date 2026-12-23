@@ -21,4 +21,13 @@ describe("LinkAvatar", () => {
     expect(box.querySelector("svg")).toBeNull();
     expect(box.textContent).toBe("G");
   });
+
+  it("formulário ainda vazio mostra um ícone neutro, não um ponto de interrogação", () => {
+    const { container } = render(<LinkAvatar link={{ titulo: "", url: "" }} size="sm" />);
+    const box = container.firstElementChild as HTMLElement;
+    expect(box.querySelector("svg")).not.toBeNull();
+    expect(box.textContent).toBe("");
+    expect(box.className).toContain("bg-muted-foreground/40");
+    expect(box.style.backgroundColor).toBe("");
+  });
 });
