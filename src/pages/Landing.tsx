@@ -11,7 +11,9 @@ import {
   ChevronDown,
   Eye,
   Menu,
+  Minus,
   Network,
+  Plus,
   Repeat,
   Smartphone,
   Target,
@@ -22,9 +24,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { PRECOS, TESTE_GRATIS_DIAS, calcularMensalidade, descreverMensalidade, formatarReais } from "@/lib/billing";
 
 /** Para onde vão os botões comerciais ("Pedir demonstração", "Falar com vendas"). */
 const CONTACT_HREF = "/contato";
+/** Cadastro self-service: cria a empresa com o teste grátis. */
+const SIGNUP_HREF = "/cadastro";
 
 const NAV = [
   { href: "#recursos", label: "Recursos" },
@@ -135,49 +140,65 @@ const AUDIENCE: { icon: LucideIcon; role: string; text: string }[] = [
 const PLANS: {
   name: string;
   tagline: string;
+  price: number;
+  who: string;
+  extra?: string;
   features: string[];
   highlight?: boolean;
 }[] = [
   {
-    name: "Essencial",
-    tagline: "Para organizar a rotina individual.",
+    name: "Individual",
+    tagline: "Para organizar a sua própria rotina.",
+    price: PRECOS.individual,
+    who: "1 pessoa",
     features: [
       "Agenda mensal e semanal",
       "Recorrência e replicação de tarefas",
       "Lembretes e notificações",
-      "Dashboard pessoal e conquistas",
-      "Acesso pelo celular",
+      "Painel pessoal e conquistas",
+      "Links salvos e acesso pelo celular",
     ],
   },
   {
     name: "Equipe",
     tagline: "Para gestores que acompanham pessoas.",
+    price: PRECOS.equipe,
+    who: `Você + ${PRECOS.incluidasNaEquipe - 1} colaboradores`,
+    extra: `+ ${formatarReais(PRECOS.porPessoaExtra)}/mês por pessoa a mais`,
     highlight: true,
     features: [
-      "Tudo do Essencial",
+      "Tudo do Individual",
       "Hierarquia de gestores e equipes",
       "Dashboard da equipe e ranking",
       "OKRs com prazos",
       "Integração com Outlook e calendários .ics",
     ],
   },
-  {
-    name: "Empresa",
-    tagline: "Para várias áreas e níveis de gestão.",
-    features: [
-      "Tudo do Equipe",
-      "Visão executiva de toda a organização",
-      "Gestão centralizada de usuários",
-      "Implantação assistida",
-      "Atendimento prioritário",
-    ],
-  },
 ];
+
+/** Máximo do simulador de preço da página inicial. */
+const SIMULAR_MAX = 500;
 
 const FAQ = [
   {
     q: "Preciso instalar alguma coisa?",
     a: "Não. O Coffe Planner funciona no navegador do computador e do celular. Se quiser, é possível instalá-lo como aplicativo direto pelo navegador.",
+  },
+  {
+    q: "Quanto custa?",
+    a: `O plano Individual custa ${formatarReais(PRECOS.individual)} por mês. O plano Equipe custa ${formatarReais(PRECOS.equipe)} por mês e inclui o gestor e mais ${PRECOS.incluidasNaEquipe - 1} colaboradores; cada pessoa a mais soma ${formatarReais(PRECOS.porPessoaExtra)}. Não precisa escolher: o plano acompanha o número de pessoas ativas.`,
+  },
+  {
+    q: "Preciso de cartão para testar?",
+    a: `Não. Você usa tudo por ${TESTE_GRATIS_DIAS} dias sem informar cartão. Para continuar depois, o administrador assina em Configurações → Plano e paga por Pix, boleto ou cartão.`,
+  },
+  {
+    q: "O que acontece quando o teste acaba?",
+    a: "Sem assinatura, o acesso fica bloqueado até o pagamento. Nada é apagado: ao assinar, a equipe continua de onde parou.",
+  },
+  {
+    q: "Posso cancelar quando quiser?",
+    a: "Sim. O administrador cancela em Configurações → Plano, sem precisar falar com ninguém. Nenhuma fatura nova é gerada e o acesso continua até o fim do período já pago.",
   },
   {
     q: "Cada gestor vê os dados de todo mundo?",
@@ -186,10 +207,6 @@ const FAQ = [
   {
     q: "Funciona com a agenda do Outlook?",
     a: "Sim. É possível conectar a conta do Outlook para importar os compromissos, ou usar o link de qualquer calendário no formato .ics.",
-  },
-  {
-    q: "Como é definido o preço?",
-    a: "O valor depende do número de usuários e do plano escolhido. Fale com a gente para receber uma proposta sob medida para a sua empresa.",
   },
   {
     q: "Quanto tempo leva para começar a usar?",
@@ -344,6 +361,75 @@ function ProductPreview() {
   );
 }
 
+/** Cartão "Simule o valor": quantas pessoas → mensalidade, pela mesma regra da cobrança. */
+function PriceSimulator() {
+  const [texto, setTexto] = useState("6");
+  const lido = Number.parseInt(texto, 10);
+  const pessoas = Math.min(SIMULAR_MAX, Math.max(1, Number.isFinite(lido) ? lido : 1));
+  const m = calcularMensalidade(pessoas);
+  const porPessoa = m.valor / m.pessoas;
+  const mudar = (n: number) => setTexto(String(Math.min(SIMULAR_MAX, Math.max(1, n))));
+
+  const stepBtn =
+    "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-30 disabled:hover:bg-transparent";
+
+  return (
+    <div className="flex flex-col rounded-2xl border border-white/[0.07] bg-white/[0.02] p-7">
+      <h3 className="text-lg font-semibold text-white">Simule o valor</h3>
+      <p className="mt-1 text-sm text-zinc-400">Quantas pessoas vão usar, contando você?</p>
+
+      <div className="mt-6 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/20 p-1.5">
+        <button
+          type="button"
+          className={stepBtn}
+          aria-label="Uma pessoa a menos"
+          disabled={pessoas <= 1}
+          onClick={() => mudar(pessoas - 1)}
+        >
+          <Minus size={18} />
+        </button>
+        <label className="flex items-baseline gap-1.5 text-white">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={SIMULAR_MAX}
+            value={texto}
+            onChange={(e) => setTexto(e.target.value.replace(/\D/g, "").slice(0, 3))}
+            onBlur={() => setTexto(String(pessoas))}
+            aria-label="Número de pessoas"
+            className="w-14 bg-transparent text-right text-xl font-semibold tabular-nums outline-none [appearance:textfield] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-primary/60 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          />
+          <span className="text-sm text-zinc-400">{pessoas === 1 ? "pessoa" : "pessoas"}</span>
+        </label>
+        <button
+          type="button"
+          className={stepBtn}
+          aria-label="Uma pessoa a mais"
+          disabled={pessoas >= SIMULAR_MAX}
+          onClick={() => mudar(pessoas + 1)}
+        >
+          <Plus size={18} />
+        </button>
+      </div>
+
+      <p className="mt-6 text-4xl font-semibold tracking-tight text-white tabular-nums" aria-live="polite">
+        {formatarReais(m.valor)}
+        <span className="text-base font-normal text-zinc-400">/mês</span>
+      </p>
+      <p className="mt-1.5 text-xs text-zinc-500">{descreverMensalidade(m)}</p>
+      {m.pessoas > 1 ? (
+        <p className="mt-1 text-xs text-zinc-500">Cerca de {formatarReais(porPessoa)} por pessoa</p>
+      ) : null}
+
+      <div className="flex-1" />
+      <Link to={SIGNUP_HREF} className={`mt-8 w-full ${secondaryBtn}`}>
+        Começar teste grátis
+      </Link>
+    </div>
+  );
+}
+
 export default function Landing() {
   const loggedIn = useLoggedIn();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -382,8 +468,8 @@ export default function Landing() {
           </nav>
           <div className="hidden items-center gap-3 lg:flex">
             {enterLink}
-            <Link to={CONTACT_HREF} className={primaryBtn + " h-9 px-4"}>
-              Pedir demonstração
+            <Link to={SIGNUP_HREF} className={primaryBtn + " h-9 px-4"}>
+              Testar grátis
             </Link>
           </div>
           <button
@@ -412,8 +498,8 @@ export default function Landing() {
               <Link to={loggedIn ? "/app" : "/login"} className={secondaryBtn}>
                 {loggedIn ? "Ir para o sistema" : "Entrar"}
               </Link>
-              <Link to={CONTACT_HREF} className={primaryBtn}>
-                Pedir demonstração
+              <Link to={SIGNUP_HREF} className={primaryBtn}>
+                Testar grátis por {TESTE_GRATIS_DIAS} dias
               </Link>
             </div>
           </div>
@@ -440,15 +526,20 @@ export default function Landing() {
                 real.
               </p>
               <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-                <Link to={CONTACT_HREF} className={primaryBtn}>
-                  Pedir demonstração <ArrowRight size={17} />
+                <Link to={SIGNUP_HREF} className={primaryBtn}>
+                  Começar teste grátis <ArrowRight size={17} />
                 </Link>
-                <a href="#recursos" className={secondaryBtn}>
-                  Conhecer os recursos
-                </a>
+                <Link to={CONTACT_HREF} className={secondaryBtn}>
+                  Pedir demonstração
+                </Link>
               </div>
               <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-400">
-                {["Sem instalação", "Funciona no celular", "Integra com Outlook"].map((t) => (
+                {[
+                  `${TESTE_GRATIS_DIAS} dias grátis, sem cartão`,
+                  "Cancele quando quiser",
+                  "Funciona no celular",
+                  "Integra com Outlook",
+                ].map((t) => (
                   <li key={t} className="flex items-center gap-1.5">
                     <Check size={15} className="text-primary" /> {t}
                   </li>
@@ -540,8 +631,8 @@ export default function Landing() {
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <SectionHeading
               eyebrow="Planos"
-              title="Um plano para cada momento da sua empresa"
-              text="O valor é definido pelo número de usuários e pelo plano. Fale com a gente e receba uma proposta sob medida."
+              title="Preço simples, que acompanha a sua equipe"
+              text={`Teste grátis por ${TESTE_GRATIS_DIAS} dias, sem cartão. Depois, pague por Pix, boleto ou cartão e cancele quando quiser.`}
             />
             <div className="mt-14 grid gap-6 lg:grid-cols-3">
               {PLANS.map((p) => (
@@ -560,8 +651,12 @@ export default function Landing() {
                   ) : null}
                   <h3 className="text-lg font-semibold text-white">{p.name}</h3>
                   <p className="mt-1 text-sm text-zinc-400">{p.tagline}</p>
-                  <p className="mt-6 text-3xl font-semibold tracking-tight text-white">Sob consulta</p>
-                  <p className="mt-1 text-xs text-zinc-500">Valor por usuário, conforme o tamanho da equipe</p>
+                  <p className="mt-6 text-4xl font-semibold tracking-tight text-white tabular-nums">
+                    {formatarReais(p.price)}
+                    <span className="text-base font-normal text-zinc-400">/mês</span>
+                  </p>
+                  <p className="mt-1.5 text-sm font-medium text-zinc-200">{p.who}</p>
+                  <p className="mt-0.5 min-h-[1rem] text-xs text-zinc-500">{p.extra ?? ""}</p>
                   <ul className="mt-7 flex-1 space-y-3">
                     {p.features.map((f) => (
                       <li key={f} className="flex gap-2.5 text-sm text-zinc-300">
@@ -570,15 +665,23 @@ export default function Landing() {
                       </li>
                     ))}
                   </ul>
-                  <Link
-                    to={`${CONTACT_HREF}?plano=${encodeURIComponent(p.name)}`}
-                    className={`mt-8 w-full ${p.highlight ? primaryBtn : secondaryBtn}`}
-                  >
-                    Falar com vendas
+                  <Link to={SIGNUP_HREF} className={`mt-8 w-full ${p.highlight ? primaryBtn : secondaryBtn}`}>
+                    Começar teste grátis
                   </Link>
                 </div>
               ))}
+              <PriceSimulator />
             </div>
+            <p className="mt-10 text-center text-sm text-zinc-400">
+              Empresa com várias áreas ou muitas pessoas?{" "}
+              <Link
+                to={`${CONTACT_HREF}?plano=Empresa`}
+                className="font-medium text-white underline-offset-4 hover:text-primary hover:underline"
+              >
+                Fale com a gente
+              </Link>{" "}
+              para uma demonstração e ajuda na implantação.
+            </p>
           </div>
         </section>
 
@@ -611,14 +714,20 @@ export default function Landing() {
                 Pronto para organizar a rotina da sua equipe?
               </h2>
               <p className="mx-auto mt-4 max-w-xl text-base text-zinc-300">
-                Peça uma demonstração e veja na prática como o Coffe Planner funciona para a sua operação.
+                Crie a conta em um minuto, convide a equipe e use tudo por {TESTE_GRATIS_DIAS} dias, sem cartão.
               </p>
               <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-                <Link to={CONTACT_HREF} className={primaryBtn}>
-                  Pedir demonstração <ArrowRight size={17} />
-                </Link>
-                <Link to={loggedIn ? "/app" : "/login"} className={secondaryBtn}>
-                  {loggedIn ? "Ir para o sistema" : "Já tenho conta"}
+                {loggedIn ? (
+                  <Link to="/app" className={primaryBtn}>
+                    Ir para o sistema <ArrowRight size={17} />
+                  </Link>
+                ) : (
+                  <Link to={SIGNUP_HREF} className={primaryBtn}>
+                    Começar teste grátis <ArrowRight size={17} />
+                  </Link>
+                )}
+                <Link to={CONTACT_HREF} className={secondaryBtn}>
+                  Pedir demonstração
                 </Link>
               </div>
             </div>
@@ -630,14 +739,20 @@ export default function Landing() {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-8 text-sm text-zinc-500 sm:flex-row sm:px-8">
           <Brand />
           <p>© {year} Coffe Planner. Todos os direitos reservados.</p>
-          <div className="flex gap-5">
-            <Link to="/login" className="hover:text-zinc-300">
-              Entrar
+          <nav className="flex flex-wrap justify-center gap-x-5 gap-y-2" aria-label="Rodapé">
+            <Link to="/termos" className="hover:text-zinc-300">
+              Termos de uso
+            </Link>
+            <Link to="/privacidade" className="hover:text-zinc-300">
+              Privacidade
             </Link>
             <Link to={CONTACT_HREF} className="hover:text-zinc-300">
               Contato
             </Link>
-          </div>
+            <Link to="/login" className="hover:text-zinc-300">
+              Entrar
+            </Link>
+          </nav>
         </div>
       </footer>
     </div>

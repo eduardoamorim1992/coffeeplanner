@@ -1,7 +1,15 @@
 import { supabase } from "@/lib/supabase";
 import type { Mensalidade } from "../../api/_lib/pricing";
 
-export { PRECOS, calcularMensalidade, descreverMensalidade, formatarReais, acrescimoAoCadastrar } from "../../api/_lib/pricing";
+export {
+  CARENCIA_DIAS,
+  PRECOS,
+  TESTE_GRATIS_DIAS,
+  calcularMensalidade,
+  descreverMensalidade,
+  formatarReais,
+  acrescimoAoCadastrar,
+} from "../../api/_lib/pricing";
 export { documentoValido, formatarDocumento, limparDocumento } from "../../api/_lib/documento";
 
 export type AssinaturaStatus = "pendente" | "ativa" | "atrasada" | "cancelada";
@@ -59,6 +67,29 @@ export function fetchBillingStatus(): Promise<BillingStatus> {
 /** Cria a assinatura no Asaas (só o admin). Devolve a situação nova, com o link da fatura. */
 export function startSubscription(cpfCnpj: string, nome?: string): Promise<BillingStatus> {
   return call<BillingStatus>("assinar", { method: "POST", body: { cpfCnpj, nome } });
+}
+
+/**
+ * Cancela a assinatura no Asaas (só o admin): as faturas em aberto somem e não
+ * vem fatura nova. Devolve a situação nova.
+ */
+export function cancelSubscription(): Promise<BillingStatus> {
+  return call<BillingStatus>("cancelar", { method: "POST" });
+}
+
+/** Até quando o acesso segue liberado (fim do teste ou do mês pago, o que vier depois); null se já acabou. */
+export function acessoLiberadoAte(
+  s: Pick<BillingStatus, "pagoAte" | "trialEndsAt">,
+  now: Date = new Date()
+): string | null {
+  let melhor: { iso: string; t: number } | null = null;
+  for (const iso of [s.pagoAte, s.trialEndsAt]) {
+    if (!iso) continue;
+    const t = new Date(iso).getTime();
+    if (Number.isNaN(t) || t <= now.getTime()) continue;
+    if (!melhor || t > melhor.t) melhor = { iso, t };
+  }
+  return melhor?.iso ?? null;
 }
 
 export type Tone = "success" | "warning" | "danger" | "neutral";

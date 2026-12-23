@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const signUp = vi.fn();
@@ -22,6 +22,7 @@ vi.mock("@/lib/organization", async (importOriginal) => {
 });
 
 import Cadastro from "./Cadastro";
+import { LEGAL } from "@/lib/legal";
 
 function renderPage(path = "/cadastro") {
   return render(
@@ -34,10 +35,11 @@ function renderPage(path = "/cadastro") {
   );
 }
 
-function preencher(nome: string) {
+function preencher(nome: string, aceitarTermos = true) {
   fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: nome } });
   fireEvent.change(screen.getByLabelText("E-mail de trabalho"), { target: { value: "ana@exemplo.com" } });
   fireEvent.change(screen.getByLabelText(/^senha/i), { target: { value: "senha-forte-1" } });
+  if (aceitarTermos) fireEvent.click(screen.getByLabelText(/li e aceito/i));
 }
 
 describe("Cadastro", () => {
@@ -78,7 +80,33 @@ describe("Cadastro", () => {
 
     await waitFor(() => expect(signUp).toHaveBeenCalledTimes(1));
     const data = signUp.mock.calls[0][0].options.data;
-    expect(data).toEqual({ nome: "Ana Souza", convite: "abc123" });
+    expect(data).toMatchObject({ nome: "Ana Souza", convite: "abc123", termos_versao: LEGAL.versao });
+    expect(data).not.toHaveProperty("empresa");
+  });
+
+  it("sem aceitar os termos, avisa e não cria a conta", async () => {
+    renderPage();
+    preencher("Ana Souza", false);
+    fireEvent.click(screen.getByRole("button", { name: /criar conta grátis/i }));
+    expect(await screen.findByText(/aceite os Termos de uso e a Política de privacidade/i)).toBeInTheDocument();
+    expect(signUp).not.toHaveBeenCalled();
+  });
+
+  it("guarda na conta a versão dos termos aceita e quando", async () => {
+    renderPage();
+    preencher("Ana Souza");
+    fireEvent.click(screen.getByRole("button", { name: /criar conta grátis/i }));
+    await waitFor(() => expect(signUp).toHaveBeenCalledTimes(1));
+    const data = signUp.mock.calls[0][0].options.data;
+    expect(data.termos_versao).toBe(LEGAL.versao);
+    expect(Number.isNaN(Date.parse(data.termos_aceitos_em))).toBe(false);
+  });
+
+  it("os termos abrem em outra aba, sem perder o que foi digitado", () => {
+    renderPage();
+    const aceite = screen.getByText(/li e aceito/i).closest("label") as HTMLElement;
+    expect(within(aceite).getByRole("link", { name: "Termos de uso" })).toHaveAttribute("target", "_blank");
+    expect(within(aceite).getByRole("link", { name: "Política de privacidade" })).toHaveAttribute("href", "/privacidade");
   });
 
   it("sem nome, avisa e não cria nada", async () => {

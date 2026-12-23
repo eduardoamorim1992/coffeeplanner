@@ -11,7 +11,9 @@ export default defineConfig({
       overlay: false,
     },
     proxy: {
-      "/api": {
+      // Só as funções da API vão para o servidor local. O código compartilhado em
+      // api/_lib (preços, CPF/CNPJ) também é importado pelas telas: quem serve é o Vite.
+      "^/api/(?!_lib/)": {
         target: "http://127.0.0.1:3001",
         changeOrigin: true,
       },

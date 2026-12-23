@@ -70,6 +70,17 @@ describe("datas da cobrança", () => {
     expect(primeiroVencimento("2026-12-01T12:00:00Z", agora)).toBe("2026-12-20");
     expect(primeiroVencimento(null, agora)).toBe("2026-12-20");
   });
+
+  it("quem cancelou e assina de novo só paga quando acaba o mês já pago", () => {
+    const agora = new Date("2026-12-20T15:00:00Z");
+    // Pago até 25/01 (vencimento 20/01 + 5 dias de carência): o próximo vence em 20/01.
+    expect(primeiroVencimento("2026-11-01T12:00:00Z", agora, "2027-01-25T23:59:59-03:00")).toBe("2027-01-20");
+    // O mês pago já acabou: vence hoje.
+    expect(primeiroVencimento(null, agora, "2026-12-10T23:59:59-03:00")).toBe("2026-12-20");
+    // O teste acaba depois do mês pago: vale o fim do teste.
+    expect(primeiroVencimento("2027-02-01T12:00:00Z", agora, "2027-01-25T23:59:59-03:00")).toBe("2027-02-01");
+    expect(primeiroVencimento(null, agora, "data-ruim")).toBe("2026-12-20");
+  });
 });
 
 describe("resumirPagamentos", () => {

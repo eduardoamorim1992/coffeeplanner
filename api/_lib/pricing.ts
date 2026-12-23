@@ -16,6 +16,12 @@ export const PRECOS = {
 /** Dias de folga depois do vencimento antes de bloquear o acesso. */
 export const CARENCIA_DIAS = 5;
 
+/**
+ * Dias de teste grátis de uma empresa nova. Quem aplica é o banco
+ * (organizations.trial_ends_at = now() + 14 days): se mudar aqui, mude lá também.
+ */
+export const TESTE_GRATIS_DIAS = 14;
+
 export type Mensalidade = {
   plano: "individual" | "equipe";
   pessoas: number;
@@ -104,14 +110,27 @@ export function pagoAteDoVencimento(vencimento: string, carenciaDias: number = C
   return `${somarDias(somarMeses(vencimento, 1), carenciaDias)}T23:59:59-03:00`;
 }
 
-/** Primeiro vencimento ao assinar: o fim do teste (se ainda não passou) ou hoje. */
-export function primeiroVencimento(trialEndsAt: string | null | undefined, agora: Date = new Date()): string {
+function diaDe(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : diaEmSaoPaulo(d);
+}
+
+/**
+ * Primeiro vencimento ao assinar: hoje, ou mais tarde se a empresa ainda tem
+ * dias liberados. Conta o fim do teste e, para quem cancelou e assina de novo,
+ * o fim do mês já pago (o `pagoAte` sem a carência), para não cobrar duas vezes.
+ */
+export function primeiroVencimento(
+  trialEndsAt: string | null | undefined,
+  agora: Date = new Date(),
+  pagoAte?: string | null
+): string {
   const hoje = diaEmSaoPaulo(agora);
-  if (!trialEndsAt) return hoje;
-  const fim = new Date(trialEndsAt);
-  if (Number.isNaN(fim.getTime())) return hoje;
-  const diaFim = diaEmSaoPaulo(fim);
-  return diaFim > hoje ? diaFim : hoje;
+  const fimDoTeste = diaDe(trialEndsAt);
+  const fimDoPago = diaDe(pagoAte);
+  const candidatos = [fimDoTeste, fimDoPago ? somarDias(fimDoPago, -CARENCIA_DIAS) : null];
+  return candidatos.reduce<string>((maior, dia) => (dia && dia > maior ? dia : maior), hoje);
 }
 
 /* ------------------------------------------------------------------ */

@@ -25,7 +25,7 @@ export function asaasBaseUrl(chave: string): string {
   return chave.includes("_hmlg_") ? "https://api-sandbox.asaas.com/v3" : "https://api.asaas.com/v3";
 }
 
-type Metodo = "GET" | "POST" | "PUT";
+type Metodo = "GET" | "POST" | "PUT" | "DELETE";
 
 export async function asaas<T = Record<string, unknown>>(metodo: Metodo, caminho: string, corpo?: unknown): Promise<T> {
   const chave = process.env.ASAAS_API_KEY?.trim();

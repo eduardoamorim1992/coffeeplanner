@@ -34,6 +34,8 @@ const Configuracoes = lazy(() => import("@/pages/Configuracoes"));
 const SemEmpresa = lazy(() => import("@/pages/SemEmpresa"));
 const AssinaturaPendente = lazy(() => import("@/pages/AssinaturaPendente"));
 const Links = lazy(() => import("@/pages/Links"));
+const Termos = lazy(() => import("@/pages/Termos"));
+const Privacidade = lazy(() => import("@/pages/Privacidade"));
 import { useAuthUser } from "@/hooks/useAuthUser";
 import { supabase } from "@/lib/supabase";
 import { getPreferences } from "@/lib/preferences";
@@ -313,6 +315,8 @@ export default function App() {
 
         <Route path="/" element={<Landing />} />
         <Route path="/contato" element={<Contato />} />
+        <Route path="/termos" element={<Termos />} />
+        <Route path="/privacidade" element={<Privacidade />} />
         <Route path="*" element={<NotFound />} />
 
         </Routes>

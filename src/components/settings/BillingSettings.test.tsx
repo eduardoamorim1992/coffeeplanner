@@ -1,13 +1,32 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 vi.mock("@/lib/supabase", () => ({
   supabase: { auth: { onAuthStateChange: vi.fn() }, rpc: vi.fn() },
 }));
 
-import { PlanosCard } from "./BillingSettings";
-import { calcularMensalidade } from "@/lib/billing";
+const m = vi.hoisted(() => ({
+  fetchBillingStatus: vi.fn(),
+  cancelSubscription: vi.fn(),
+  confirmAction: vi.fn(),
+}));
+vi.mock("@/lib/billing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/billing")>()),
+  fetchBillingStatus: m.fetchBillingStatus,
+  cancelSubscription: m.cancelSubscription,
+}));
+vi.mock("@/lib/uiStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/uiStore")>()),
+  confirmAction: m.confirmAction,
+}));
+vi.mock("@/lib/organization", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/organization")>()),
+  refreshOrgContext: vi.fn(),
+}));
+
+import { BillingSettings, PlanosCard } from "./BillingSettings";
+import { calcularMensalidade, type BillingStatus } from "@/lib/billing";
 
 function Destino() {
   const loc = useLocation();
@@ -84,5 +103,88 @@ describe("PlanosCard", () => {
     renderCard({ atual: calcularMensalidade(6), pessoas: 6 });
     expect(within(screen.getByLabelText("Plano Equipe")).getByText("Seu plano")).toBeInTheDocument();
     expect(screen.getByText("6 pessoas")).toBeInTheDocument();
+  });
+});
+
+function assinaturaAtiva(extra: Partial<BillingStatus> = {}): BillingStatus {
+  return {
+    configurado: true,
+    isAdmin: true,
+    empresa: "Acme",
+    plano: "cliente",
+    trialEndsAt: null,
+    pagoAte: "2099-01-25T23:59:59-03:00",
+    assinaturaStatus: "ativa",
+    temAssinatura: true,
+    isenta: false,
+    pessoas: 5,
+    mensalidade: calcularMensalidade(5),
+    valorAssinatura: 60,
+    linkPagamento: null,
+    aviso: null,
+    ...extra,
+  };
+}
+
+function renderBilling() {
+  return render(
+    <MemoryRouter>
+      <BillingSettings />
+    </MemoryRouter>
+  );
+}
+
+describe("BillingSettings: cancelar a assinatura", () => {
+  beforeEach(() => {
+    m.fetchBillingStatus.mockReset();
+    m.cancelSubscription.mockReset();
+    m.confirmAction.mockReset();
+  });
+
+  it("o admin cancela, vê até quando o acesso segue e pode assinar de novo", async () => {
+    m.fetchBillingStatus.mockResolvedValue(assinaturaAtiva());
+    m.confirmAction.mockResolvedValue(true);
+    m.cancelSubscription.mockResolvedValue(assinaturaAtiva({ assinaturaStatus: "cancelada" }));
+    renderBilling();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar assinatura" }));
+
+    await waitFor(() => expect(m.cancelSubscription).toHaveBeenCalledTimes(1));
+    expect(m.confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({ tone: "danger", description: expect.stringContaining("O acesso continua até 25/01/2099") })
+    );
+    expect(await screen.findByText(/Assinatura cancelada\. O acesso continua até 25\/01\/2099\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /assinar e gerar a fatura/i })).toBeInTheDocument();
+  });
+
+  it("se não confirmar, nada muda", async () => {
+    m.fetchBillingStatus.mockResolvedValue(assinaturaAtiva());
+    m.confirmAction.mockResolvedValue(false);
+    renderBilling();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar assinatura" }));
+
+    await waitFor(() => expect(m.confirmAction).toHaveBeenCalledTimes(1));
+    expect(m.cancelSubscription).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Cancelar assinatura" })).toBeInTheDocument();
+  });
+
+  it("quem não é admin não vê o cancelamento", async () => {
+    m.fetchBillingStatus.mockResolvedValue(assinaturaAtiva({ isAdmin: false }));
+    renderBilling();
+
+    expect(await screen.findByText("Quem cuida da assinatura é o administrador da sua empresa.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).not.toBeInTheDocument();
+  });
+
+  it("sem assinatura (no teste) não há o que cancelar", async () => {
+    m.fetchBillingStatus.mockResolvedValue(
+      assinaturaAtiva({ temAssinatura: false, assinaturaStatus: null, pagoAte: null, trialEndsAt: "2099-01-01T12:00:00Z" })
+    );
+    renderBilling();
+
+    expect(await screen.findByRole("button", { name: /assinar e gerar a fatura/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).not.toBeInTheDocument();
   });
 });

@@ -7,10 +7,13 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Field, inputClass } from "@/components/ui/Modal";
 import { refreshOrgContext } from "@/lib/organization";
+import { confirmAction } from "@/lib/uiStore";
 import {
   PRECOS,
+  acessoLiberadoAte,
   billingBadge,
   calcularMensalidade,
+  cancelSubscription,
   descreverMensalidade,
   documentoValido,
   fetchBillingStatus,
@@ -112,6 +115,12 @@ export function BillingSettings() {
   const badge = billingBadge(status);
   const m = status.mensalidade;
   const precisaAssinar = status.isAdmin && !status.isenta && (!status.temAssinatura || status.assinaturaStatus === "cancelada");
+  const podeCancelar = status.temAssinatura && status.assinaturaStatus !== "cancelada";
+  const acessoAte = formatDia(acessoLiberadoAte(status));
+  const atualizar = (s: BillingStatus) => {
+    setStatus(s);
+    void refreshOrgContext();
+  };
 
   return (
     <>
@@ -144,13 +153,15 @@ export function BillingSettings() {
               O pagamento online está sendo configurado. Enquanto isso, fale com a equipe Coffe Planner para ativar a assinatura.
             </p>
           ) : precisaAssinar ? (
-            <CheckoutForm
-              empresa={status.empresa}
-              onDone={(s) => {
-                setStatus(s);
-                void refreshOrgContext();
-              }}
-            />
+            <>
+              {status.assinaturaStatus === "cancelada" ? (
+                <p className="mb-4 text-sm text-muted-foreground">
+                  Assinatura cancelada. {acessoAte ? `O acesso continua até ${acessoAte}. ` : ""}
+                  Para continuar usando o Coffe Planner, assine de novo.
+                </p>
+              ) : null}
+              <CheckoutForm empresa={status.empresa} onDone={atualizar} />
+            </>
           ) : status.linkPagamento ? (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
@@ -172,6 +183,7 @@ export function BillingSettings() {
               <CheckAgain onChecked={setStatus} load={load} />
             </div>
           )}
+          {status.configurado && podeCancelar ? <CancelarAssinatura acessoAte={acessoAte} onDone={atualizar} /> : null}
         </Card>
       ) : null}
 
@@ -300,6 +312,43 @@ export function PlanosCard({
         </div>
       ) : null}
     </Card>
+  );
+}
+
+/** Cancelar a assinatura: confirma, cancela no Asaas e mostra até quando o acesso segue. */
+function CancelarAssinatura({ acessoAte, onDone }: { acessoAte: string; onDone: (s: BillingStatus) => void }) {
+  const [busy, setBusy] = useState(false);
+
+  async function cancelar() {
+    const ok = await confirmAction({
+      title: "Cancelar a assinatura?",
+      description:
+        "Nenhuma fatura nova será gerada e a fatura em aberto será removida. " +
+        (acessoAte ? `O acesso continua até ${acessoAte}; depois disso, ` : "A partir de agora, ") +
+        "o sistema fica bloqueado até alguém assinar de novo. Os dados da empresa continuam guardados.",
+      confirmLabel: "Cancelar assinatura",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const s = await cancelSubscription();
+      onDone(s);
+      toast.success("Assinatura cancelada.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível cancelar a assinatura.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+      <p className="text-sm text-muted-foreground">Você pode cancelar quando quiser, sem multa.</p>
+      <ActionButton size="sm" disabled={busy} onClick={() => void cancelar()}>
+        {busy ? "Cancelando…" : "Cancelar assinatura"}
+      </ActionButton>
+    </div>
   );
 }
 

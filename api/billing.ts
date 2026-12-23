@@ -19,6 +19,7 @@ import { documentoValido, limparDocumento } from "./_lib/documento.js";
  * Assinatura da empresa no Asaas (uma função só, para caber no limite da Vercel):
  *   GET  /api/billing?acao=status    situação, mensalidade e fatura em aberto
  *   POST /api/billing?acao=assinar   { cpfCnpj, nome? } cria a assinatura (admin)
+ *   POST /api/billing?acao=cancelar  cancela a assinatura (admin)
  *   POST /api/billing?acao=webhook   eventos do Asaas
  */
 export default async function handler(req: ApiRequest, res: ApiResponse) {
@@ -27,6 +28,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     if (acao === "webhook" && req.method === "POST") return await webhook(req, res);
     if (acao === "status" && req.method === "GET") return await status(req, res);
     if (acao === "assinar" && req.method === "POST") return await assinar(req, res);
+    if (acao === "cancelar" && req.method === "POST") return await cancelar(req, res);
     return res.status(404).json({ error: "Ação desconhecida." });
   } catch (e) {
     if (e instanceof AsaasError) {
@@ -132,7 +134,8 @@ async function assinar(req: ApiRequest, res: ApiResponse) {
     customer: clienteId,
     billingType: "UNDEFINED", // a empresa escolhe: Pix, boleto ou cartão
     value: valor,
-    nextDueDate: primeiroVencimento(empresa.trial_ends_at),
+    // Quem cancelou e volta não paga de novo o tempo que ainda está pago.
+    nextDueDate: primeiroVencimento(empresa.trial_ends_at, new Date(), empresa.pago_ate),
     cycle: "MONTHLY",
     description: `Coffe Planner: assinatura mensal (${empresa.nome})`,
     externalReference: empresa.id,
@@ -156,6 +159,47 @@ async function assinar(req: ApiRequest, res: ApiResponse) {
     asaas_subscription_id: assinatura.id,
     assinatura_status: "pendente",
   });
+  return res.status(200).json(resposta(empresa, pessoas, true, null));
+}
+
+/**
+ * Cancela a assinatura (só o admin). O Asaas apaga a assinatura e as faturas em
+ * aberto; as pagas continuam valendo. O acesso segue até o fim do que já foi
+ * pago (ou do teste) e depois bloqueia. Para voltar, é só assinar de novo.
+ */
+async function cancelar(req: ApiRequest, res: ApiResponse) {
+  const user = await requireAdmin(req, res);
+  if (!user) return;
+  if (!user.organizationId) return res.status(403).json({ error: "Sua conta não está ligada a nenhuma empresa." });
+  if (!asaasConfigurado()) {
+    return res.status(503).json({ error: "A cobrança online não está disponível agora. Fale com a equipe Coffe Planner." });
+  }
+
+  let empresa = await carregarEmpresa(user.organizationId);
+  if (!empresa) return res.status(404).json({ error: "Empresa não encontrada." });
+  const assinaturaId = empresa.asaas_subscription_id;
+  if (!assinaturaId || empresa.assinatura_status === "cancelada") {
+    return res.status(400).json({ error: "Não há assinatura ativa para cancelar." });
+  }
+
+  try {
+    await asaas("DELETE", `/subscriptions/${encodeURIComponent(assinaturaId)}`);
+  } catch (e) {
+    // Já não existe no Asaas: só falta o banco saber.
+    if (!(e instanceof AsaasError && e.status === 404)) throw e;
+  }
+  console.info("cobrança: assinatura cancelada pelo admin", empresa.id);
+
+  empresa = await reconciliar(empresa);
+  if (empresa.assinatura_status !== "cancelada") {
+    // O Asaas já confirmou a exclusão: não depende da consulta refletir na hora.
+    const mudancas = { assinatura_status: "cancelada", cobranca_link: null };
+    const { error } = await getSupabaseAdmin().from("organizations").update(mudancas).eq("id", empresa.id);
+    if (error) throw error;
+    empresa = { ...empresa, ...mudancas };
+  }
+
+  const pessoas = await contarPessoas(empresa.id);
   return res.status(200).json(resposta(empresa, pessoas, true, null));
 }
 

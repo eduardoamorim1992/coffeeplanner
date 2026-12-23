@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billingBadge, formatDia } from "./billing";
+import { acessoLiberadoAte, billingBadge, formatDia } from "./billing";
 import { billingAccess } from "./organization";
 import { mensagemDeAcesso } from "./colaborador";
 
@@ -70,5 +70,19 @@ describe("mensagem para o colaborador", () => {
     expect(msg).toContain("https://coffeplanner.online/login");
     expect(msg).toContain("E-mail: ana@empresa.com");
     expect(msg).toContain("Senha temporária: Kp7m-Qx4R-9wTe");
+  });
+});
+
+describe("acessoLiberadoAte (depois de cancelar)", () => {
+  it("vale o que acaba por último: o mês pago ou o teste", () => {
+    expect(acessoLiberadoAte({ pagoAte: "2027-01-25T23:59:59-03:00", trialEndsAt: "2027-01-01T12:00:00Z" }, agora)).toBe(
+      "2027-01-25T23:59:59-03:00"
+    );
+    expect(acessoLiberadoAte({ pagoAte: null, trialEndsAt: "2027-01-01T12:00:00Z" }, agora)).toBe("2027-01-01T12:00:00Z");
+  });
+
+  it("nada no futuro: null", () => {
+    expect(acessoLiberadoAte({ pagoAte: "2026-12-01T00:00:00Z", trialEndsAt: null }, agora)).toBeNull();
+    expect(acessoLiberadoAte({ pagoAte: "data-ruim", trialEndsAt: null }, agora)).toBeNull();
   });
 });

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 
 const TEAM_SIZES = ["1-10", "11-50", "51-200", "201-500", "500+"];
-const PLANS = ["Essencial", "Equipe", "Empresa", "Ainda não sei"];
+const PLANS = ["Individual", "Equipe", "Empresa", "Ainda não sei"];
 
 const NEXT_STEPS = [
   {

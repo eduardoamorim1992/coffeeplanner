@@ -12,6 +12,7 @@ import {
 } from "@/components/auth/AuthLayout";
 import { getInviteInfo, nomeEmpresaPadrao, refreshOrgContext, type InviteInfo } from "@/lib/organization";
 import { roleLabel } from "@/lib/teamDirectory";
+import { LEGAL } from "@/lib/legal";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -63,6 +64,7 @@ export default function Cadastro() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [aceite, setAceite] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -92,6 +94,7 @@ export default function Cadastro() {
     if (!cleanNome) return setMessage("Informe seu nome.");
     if (!EMAIL_RE.test(cleanEmail)) return setMessage("Digite um e-mail válido.");
     if (password.length < 8) return setMessage("A senha precisa ter ao menos 8 caracteres.");
+    if (!aceite) return setMessage("Para criar a conta, aceite os Termos de uso e a Política de privacidade.");
 
     setLoading(true);
     const { data, error } = await supabase.auth.signUp({
@@ -101,9 +104,12 @@ export default function Cadastro() {
         // O banco lê estes dados no cadastro: usa o convite ou cria a empresa.
         // O cadastro não pede o nome da empresa: ela nasce com um nome provisório
         // ("Empresa de Ana"), que o administrador troca em Configurações → Empresa.
-        data: byInvite
-          ? { nome: cleanNome, convite: token }
-          : { nome: cleanNome, empresa: nomeEmpresaPadrao(cleanNome) },
+        // O aceite dos termos fica guardado na conta (versão e quando).
+        data: {
+          ...(byInvite ? { nome: cleanNome, convite: token } : { nome: cleanNome, empresa: nomeEmpresaPadrao(cleanNome) }),
+          termos_versao: LEGAL.versao,
+          termos_aceitos_em: new Date().toISOString(),
+        },
         // O link de confirmação já abre a sessão: leva direto para o sistema.
         emailRedirectTo: `${window.location.origin}/app`,
       },
@@ -222,6 +228,37 @@ export default function Cadastro() {
                 {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </AuthField>
+
+            <div className="flex items-start gap-2.5">
+              <input
+                id="cad-termos"
+                type="checkbox"
+                checked={aceite}
+                onChange={(e) => setAceite(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-white/20 bg-white/5 accent-primary"
+              />
+              <label htmlFor="cad-termos" className="cursor-pointer text-sm leading-snug text-zinc-400">
+                Li e aceito os{" "}
+                <a
+                  href="/termos"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white"
+                >
+                  Termos de uso
+                </a>{" "}
+                e a{" "}
+                <a
+                  href="/privacidade"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white"
+                >
+                  Política de privacidade
+                </a>
+                .
+              </label>
+            </div>
 
             {message ? <AuthMessage kind="error">{message}</AuthMessage> : null}
 
