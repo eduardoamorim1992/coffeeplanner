@@ -19,9 +19,11 @@ import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { PriorityDot, TaskCheck } from "@/components/tasks/TaskBits";
 import { StreakCard } from "@/components/StreakCard";
+import { WeekBarsChart } from "@/components/WeekBarsChart";
 import { LinksCard } from "@/components/LinksCard";
 import {
   addDaysIso,
+  weekDayBars,
   cleanTitle,
   compareByDateTime,
   fetchTasks,
@@ -136,20 +138,15 @@ export default function Inicio() {
     return [...map.entries()];
   }, [upcoming]);
 
-  // Barras da semana (seg → dom).
-  const weekBars = useMemo(() => {
-    return Array.from({ length: 7 }).map((_, i) => {
-      const iso = addDaysIso(weekStart, i);
-      const list = weekRows.filter((r) => r.data === iso);
-      return {
-        iso,
-        label: parseIso(iso).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""),
-        total: list.length,
-        done: list.filter((r) => r.completed).length,
-      };
-    });
-  }, [weekRows, weekStart]);
-  const maxBar = Math.max(1, ...weekBars.map((b) => b.total));
+  // Barras da semana (seg → dom): cada dia cheio quando tudo dele foi concluído.
+  const weekBars = useMemo(
+    () =>
+      weekDayBars(weekRows, weekStart).map((b) => ({
+        ...b,
+        label: parseIso(b.iso).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""),
+      })),
+    [weekRows, weekStart]
+  );
 
   async function withBusy(ids: string[], fn: () => Promise<void>) {
     setBusy((prev) => new Set([...prev, ...ids]));
@@ -378,23 +375,15 @@ export default function Inicio() {
             )}
           </Card>
 
-          <Card title="Sua semana" description="Concluídas de cada dia">
+          <Card title="Sua semana" description="Quanto de cada dia foi concluído">
             {loading ? (
-              <Skeleton className="h-28" />
+              <Skeleton className="h-[132px]" />
             ) : (
-              <div className="flex h-28 items-end justify-between gap-2" role="img" aria-label={`Semana: ${weekDone} de ${weekRows.length} atividades concluídas`}>
-                {weekBars.map((b) => (
-                  <div key={b.iso} className="flex flex-1 flex-col items-center gap-1.5" title={`${b.done} de ${b.total} concluídas`}>
-                    <div className="relative flex h-20 w-full max-w-[28px] items-end overflow-hidden rounded-sm bg-muted">
-                      <div className="absolute bottom-0 w-full bg-muted-foreground/25" style={{ height: `${(b.total / maxBar) * 100}%` }} />
-                      <div className="relative w-full bg-primary" style={{ height: `${(b.done / maxBar) * 100}%` }} />
-                    </div>
-                    <span className={`text-[10px] uppercase ${b.iso === today ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
-                      {b.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <WeekBarsChart
+                bars={weekBars}
+                today={today}
+                ariaLabel={`Semana: ${weekDone} de ${weekRows.length} atividades concluídas`}
+              />
             )}
           </Card>
 

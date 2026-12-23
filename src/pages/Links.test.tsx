@@ -9,13 +9,15 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const fetchLinks = vi.fn();
 const addLink = vi.fn();
+const updateLink = vi.fn();
 const deleteLink = vi.fn();
 vi.mock("@/lib/links", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/links")>();
   return {
     ...real,
     fetchLinks: () => fetchLinks(),
-    addLink: (t: string, u: string) => addLink(t, u),
+    addLink: (...args: unknown[]) => addLink(...args),
+    updateLink: (...args: unknown[]) => updateLink(...args),
     deleteLink: (id: string) => deleteLink(id),
   };
 });
@@ -41,6 +43,7 @@ describe("Links", () => {
   beforeEach(() => {
     fetchLinks.mockReset();
     addLink.mockReset();
+    updateLink.mockReset();
     deleteLink.mockReset();
     confirmAction.mockReset();
   });
@@ -68,7 +71,49 @@ describe("Links", () => {
 
     fireEvent.change(screen.getByLabelText("Endereço"), { target: { value: "empresa.com.br" } });
     fireEvent.click(screen.getByRole("button", { name: /salvar link/i }));
-    await waitFor(() => expect(addLink).toHaveBeenCalledWith("", "https://empresa.com.br/"));
+    await waitFor(() => expect(addLink).toHaveBeenCalledWith("", "https://empresa.com.br/", { icone: null, cor: null }));
+  });
+
+  it("salva o link com o ícone e a cor escolhidos", async () => {
+    fetchLinks.mockResolvedValue([]);
+    addLink.mockResolvedValue({ id: "4", titulo: "Gate Control", url: "https://centralos.empresa.com.br/", created_at: "" });
+    renderPage();
+    await screen.findByText("Nenhum link salvo");
+
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Gate Control" } });
+    fireEvent.change(screen.getByLabelText("Endereço"), { target: { value: "centralos.empresa.com.br" } });
+    fireEvent.click(screen.getByRole("button", { name: /escolher ícone e cor/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Logística" }));
+    fireEvent.click(screen.getByRole("button", { name: "Azul" }));
+    expect(screen.getByRole("button", { name: "Logística" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: /salvar link/i }));
+    await waitFor(() =>
+      expect(addLink).toHaveBeenCalledWith("Gate Control", "https://centralos.empresa.com.br/", { icone: "truck", cor: "azul" })
+    );
+  });
+
+  it("busca ícone pelo nome", async () => {
+    fetchLinks.mockResolvedValue([]);
+    renderPage();
+    await screen.findByText("Nenhum link salvo");
+    fireEvent.click(screen.getByRole("button", { name: /escolher ícone e cor/i }));
+    fireEvent.change(screen.getByLabelText("Buscar ícone"), { target: { value: "planilha" } });
+    expect(screen.getByRole("button", { name: "Planilha" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Logística" })).not.toBeInTheDocument();
+  });
+
+  it("na edição troca o ícone de um link salvo", async () => {
+    fetchLinks.mockResolvedValue([{ ...SALVOS[0], icone: "cart", cor: "verde" }, SALVOS[1]]);
+    updateLink.mockResolvedValue(undefined);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Portal de compras" }));
+    expect(screen.getByRole("button", { name: "Compras" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Pedidos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(updateLink).toHaveBeenCalledWith("1", "Portal de compras", "https://compras.empresa.com.br/", { icone: "package", cor: "verde" })
+    );
   });
 
   it("excluir pede confirmação", async () => {

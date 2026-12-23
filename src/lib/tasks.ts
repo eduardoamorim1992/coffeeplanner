@@ -154,6 +154,23 @@ export type TaskSummary = {
   rate: number;
 };
 
+export type DayBar = { iso: string; total: number; done: number; pct: number };
+
+/**
+ * Barras da semana (7 dias a partir de `weekStart`). Cada dia é medido pelas
+ * suas próprias atividades: tudo concluído = barra cheia, mesmo num dia com
+ * poucas atividades.
+ */
+export function weekDayBars(rows: Pick<AtividadeRow, "data" | "completed">[], weekStart: string): DayBar[] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const iso = addDaysIso(weekStart, i);
+    const doDia = rows.filter((r) => r.data === iso);
+    const done = doDia.filter((r) => r.completed).length;
+    const total = doDia.length;
+    return { iso, total, done, pct: total ? Math.round((done / total) * 100) : 0 };
+  });
+}
+
 export function summarizeTasks(
   rows: Pick<AtividadeRow, "data" | "completed">[],
   today: string = todayIso()

@@ -22,6 +22,7 @@ import {
   summarizeTasks,
   taskStatus,
   toCsv,
+  weekDayBars,
 } from "./tasks";
 
 const TODAY = "2026-12-19"; // sábado
@@ -206,5 +207,30 @@ describe("fetchAllPages", () => {
   it("repassa o erro do banco", async () => {
     const erro = { message: "falhou" };
     await expect(fetchAllPages<number>(async () => ({ data: null, error: erro }))).rejects.toBe(erro);
+  });
+});
+
+describe("weekDayBars", () => {
+  const t = (data: string, completed: boolean) => ({ data, completed });
+
+  it("dia com tudo concluído fica cheio, mesmo com menos tarefas que outro dia", () => {
+    const rows = [
+      ...Array.from({ length: 8 }, () => t("2026-12-21", true)),
+      t("2026-12-22", true),
+      t("2026-12-22", true),
+      t("2026-12-22", true),
+    ];
+    const bars = weekDayBars(rows, "2026-12-21");
+    expect(bars).toHaveLength(7);
+    expect(bars[0]).toEqual({ iso: "2026-12-21", total: 8, done: 8, pct: 100 });
+    expect(bars[1]).toEqual({ iso: "2026-12-22", total: 3, done: 3, pct: 100 });
+  });
+
+  it("mostra a parte concluída de cada dia; dia sem tarefa fica vazio", () => {
+    const rows = [t("2026-12-23", true), t("2026-12-23", false), t("2026-12-23", false), t("2026-12-30", true)];
+    const bars = weekDayBars(rows, "2026-12-21");
+    expect(bars[2]).toEqual({ iso: "2026-12-23", total: 3, done: 1, pct: 33 });
+    expect(bars[6]).toEqual({ iso: "2026-12-27", total: 0, done: 0, pct: 0 });
+    expect(bars.some((b) => b.iso === "2026-12-30")).toBe(false);
   });
 });

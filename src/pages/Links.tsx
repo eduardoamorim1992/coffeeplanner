@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { ExternalLink, Link2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ExternalLink, Link2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, EmptyState } from "@/components/ui/Card";
@@ -9,6 +9,8 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { confirmAction } from "@/lib/uiStore";
 import { LinkAvatar } from "@/components/LinkAvatar";
+import { LinkIconPicker } from "@/components/LinkIconPicker";
+import { cleanLinkVisual, type LinkVisual } from "@/lib/linkIcons";
 import {
   addLink,
   deleteLink,
@@ -30,6 +32,10 @@ export default function Links() {
   const [saving, setSaving] = useState(false);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<SavedLink | null>(null);
+  const [visual, setVisual] = useState<LinkVisual>({ icone: null, cor: null });
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const previewUrl = normalizeUrl(url) ?? "";
+  const preview = { titulo: titulo.trim() || (previewUrl ? linkHost(previewUrl) : ""), url: previewUrl };
 
   const load = useCallback(async () => {
     try {
@@ -63,9 +69,11 @@ export default function Links() {
     }
     setSaving(true);
     try {
-      await addLink(titulo, href);
+      await addLink(titulo, href, cleanLinkVisual(visual));
       setTitulo("");
       setUrl("");
+      setVisual({ icone: null, cor: null });
+      setPickerOpen(false);
       toast.success("Link salvo");
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Não foi possível salvar o link.");
@@ -124,6 +132,24 @@ export default function Links() {
             <ActionButton type="submit" variant="primary" icon={<Plus aria-hidden />} disabled={saving} className="w-full md:w-auto">
               {saving ? "Salvando…" : "Salvar link"}
             </ActionButton>
+          </div>
+          <div className="md:col-span-3">
+            <button
+              type="button"
+              onClick={() => setPickerOpen((o) => !o)}
+              aria-expanded={pickerOpen}
+              aria-controls="lk-novo-icone"
+              className="inline-flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-sm text-foreground transition-colors hover:bg-muted"
+            >
+              <LinkAvatar link={{ ...preview, ...visual }} size="sm" />
+              {visual.icone || visual.cor ? "Trocar ícone e cor" : "Escolher ícone e cor"}
+              <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${pickerOpen ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+            {pickerOpen ? (
+              <div id="lk-novo-icone" className="mt-3 max-w-2xl">
+                <LinkIconPicker value={visual} onChange={setVisual} preview={preview} />
+              </div>
+            ) : null}
           </div>
           {formError ? (
             <p role="alert" className="text-sm text-red-600 dark:text-red-400 md:col-span-3">
@@ -224,6 +250,7 @@ export default function Links() {
 function EditLinkModal({ link, onClose }: { link: SavedLink | null; onClose: () => void }) {
   const [titulo, setTitulo] = useState("");
   const [url, setUrl] = useState("");
+  const [visual, setVisual] = useState<LinkVisual>({ icone: null, cor: null });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -231,6 +258,7 @@ function EditLinkModal({ link, onClose }: { link: SavedLink | null; onClose: () 
     if (link) {
       setTitulo(link.titulo);
       setUrl(link.url);
+      setVisual(cleanLinkVisual(link));
       setError("");
     }
   }, [link]);
@@ -245,7 +273,7 @@ function EditLinkModal({ link, onClose }: { link: SavedLink | null; onClose: () 
     }
     setSaving(true);
     try {
-      await updateLink(link.id, titulo, href);
+      await updateLink(link.id, titulo, href, cleanLinkVisual(visual));
       toast.success("Link atualizado");
       onClose();
     } catch (err) {
@@ -276,6 +304,11 @@ function EditLinkModal({ link, onClose }: { link: SavedLink | null; onClose: () 
         <Field label="Endereço" htmlFor="lk-edit-url">
           <input id="lk-edit-url" value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" className={inputClass} />
         </Field>
+        <LinkIconPicker
+          value={visual}
+          onChange={setVisual}
+          preview={{ titulo: titulo.trim(), url: normalizeUrl(url) ?? link?.url ?? "" }}
+        />
         {error ? (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {error}

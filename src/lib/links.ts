@@ -1,7 +1,19 @@
 import { supabase } from "@/lib/supabase";
 
 /** Link salvo pela pessoa (tabela user_links, visível só para ela). */
-export type SavedLink = { id: string; titulo: string; url: string; created_at: string };
+export type SavedLink = {
+  id: string;
+  titulo: string;
+  url: string;
+  created_at: string;
+  /** Chave do ícone escolhido (lib/linkIcons). Vazio: inicial do site. */
+  icone?: string | null;
+  /** Chave da cor escolhida. Vazio: cor automática pelo site. */
+  cor?: string | null;
+};
+
+/** Ícone e cor para gravar (chaves já conferidas em lib/linkIcons). */
+export type LinkVisualInput = { icone: string | null; cor: string | null };
 
 /**
  * Aceita "empresa.com.br/sistema" ou o endereço completo e devolve a URL
@@ -44,6 +56,13 @@ export function linkTitle(titulo: string, url: string): string {
 type DbError = { code?: string; message?: string } | null;
 
 function linksError(error: DbError): Error {
+  const semColunaDeIcone =
+    error?.code === "42703" ||
+    error?.code === "PGRST204" ||
+    /column .* does not exist|could not find the '.*' column/i.test(error?.message || "");
+  if (semColunaDeIcone) {
+    return new Error("A escolha de ícone ainda está sendo ativada. Salve sem ícone ou tente mais tarde.");
+  }
   const missing =
     error?.code === "42P01" ||
     error?.code === "PGRST205" ||
@@ -55,28 +74,34 @@ function linksError(error: DbError): Error {
   );
 }
 
+// "*": traz ícone e cor quando o banco já tem essas colunas, sem quebrar antes disso.
 export async function fetchLinks(): Promise<SavedLink[]> {
   const { data, error } = await supabase
     .from("user_links")
-    .select("id, titulo, url, created_at")
+    .select("*")
     .order("created_at", { ascending: false });
   if (error) throw linksError(error);
   return (data as SavedLink[] | null) ?? [];
 }
 
-export async function addLink(titulo: string, url: string): Promise<SavedLink> {
-  const { data, error } = await supabase
-    .from("user_links")
-    .insert({ titulo: linkTitle(titulo, url), url })
-    .select("id, titulo, url, created_at")
-    .single();
+export async function addLink(titulo: string, url: string, visual?: LinkVisualInput): Promise<SavedLink> {
+  const row: Record<string, string> = { titulo: linkTitle(titulo, url), url };
+  // Ícone e cor só vão quando escolhidos.
+  if (visual?.icone) row.icone = visual.icone;
+  if (visual?.cor) row.cor = visual.cor;
+  const { data, error } = await supabase.from("user_links").insert(row).select("*").single();
   if (error || !data) throw linksError(error);
   notifyLinksChanged();
   return data as SavedLink;
 }
 
-export async function updateLink(id: string, titulo: string, url: string): Promise<void> {
-  const { error } = await supabase.from("user_links").update({ titulo: linkTitle(titulo, url), url }).eq("id", id);
+export async function updateLink(id: string, titulo: string, url: string, visual?: LinkVisualInput): Promise<void> {
+  const changes: Record<string, string | null> = { titulo: linkTitle(titulo, url), url };
+  if (visual) {
+    changes.icone = visual.icone;
+    changes.cor = visual.cor;
+  }
+  const { error } = await supabase.from("user_links").update(changes).eq("id", id);
   if (error) throw linksError(error);
   notifyLinksChanged();
 }
