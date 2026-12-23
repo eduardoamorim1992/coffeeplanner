@@ -10,6 +10,7 @@ import {
   cleanTitle,
   compareByDateTime,
   endOfMonthIso,
+  fetchAllPages,
   filterTasks,
   formatDateBR,
   isOverdue,
@@ -169,5 +170,41 @@ describe("CSV", () => {
   it("usa ponto e vírgula e escapa aspas, quebras e separador", () => {
     const csv = toCsv(["Atividade", "Obs"], [["Reunião; diretoria", 'Disse "ok"'], ["Linha\nnova", null]]);
     expect(csv).toBe('Atividade;Obs\r\n"Reunião; diretoria";"Disse ""ok"""\r\n"Linha\nnova";');
+  });
+});
+
+describe("fetchAllPages", () => {
+  const linhas = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+  it("continua buscando enquanto a página vem cheia (o banco para em 1000)", async () => {
+    const todas = linhas(2345);
+    const pedidos: [number, number][] = [];
+    const out = await fetchAllPages<number>(async (from, to) => {
+      pedidos.push([from, to]);
+      return { data: todas.slice(from, to + 1), error: null };
+    });
+    expect(out).toHaveLength(2345);
+    expect(out[2344]).toBe(2344);
+    expect(pedidos).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [2000, 2999],
+    ]);
+  });
+
+  it("com exatamente 1000 linhas confere a página seguinte, que vem vazia", async () => {
+    const todas = linhas(1000);
+    let chamadas = 0;
+    const out = await fetchAllPages<number>(async (from, to) => {
+      chamadas++;
+      return { data: todas.slice(from, to + 1), error: null };
+    });
+    expect(out).toHaveLength(1000);
+    expect(chamadas).toBe(2);
+  });
+
+  it("repassa o erro do banco", async () => {
+    const erro = { message: "falhou" };
+    await expect(fetchAllPages<number>(async () => ({ data: null, error: erro }))).rejects.toBe(erro);
   });
 });

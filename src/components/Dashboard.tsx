@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { supabase } from "@/lib/supabase";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
+import { fetchAllPages } from "@/lib/tasks";
 import type { AtividadeRow, GlobalCalendarData, UserRow } from "@/types/db";
 
 import {
@@ -166,25 +167,26 @@ export default function Dashboard() {
         setTeamSize(allowedUserIds.length);
       }
 
-      let query = supabase
-        .from("atividades")
-        .select("*")
-        .gte("data", rangeStart)
-        .lte("data", rangeEnd);
-
-      if (allowedUserIds !== null) {
-        query = query.in("user_id", allowedUserIds);
-      }
-
-      const { data, error } = await query;
-
-      if (error) {
+      // Em páginas: numa consulta só o banco para em 1000 atividades.
+      const idsVisiveis = allowedUserIds;
+      let data: AtividadeRow[];
+      try {
+        data = await fetchAllPages<AtividadeRow>((from, to) => {
+          let query = supabase
+            .from("atividades")
+            .select("*")
+            .gte("data", rangeStart)
+            .lte("data", rangeEnd);
+          if (idsVisiveis !== null) query = query.in("user_id", idsVisiveis);
+          return query.order("data", { ascending: true }).order("id", { ascending: true }).range(from, to);
+        });
+      } catch (error) {
         console.error("Erro ao buscar dados:", error);
         setLoading(false);
         return;
       }
 
-      const rows = ((data || []) as AtividadeRow[]).filter(
+      const rows = data.filter(
         (t) =>
           t.data &&
           typeof t.data === "string" &&

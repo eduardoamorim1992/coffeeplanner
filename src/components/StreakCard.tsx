@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { countCompleted, loadStreak } from "@/lib/streak";
+import { onTasksChanged } from "@/lib/taskEvents";
 import {
   Flame,
   Trophy,
@@ -14,52 +15,39 @@ interface Props {
   userId: string;
 }
 
-function iso(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-}
-
-/** Conta dias produtivos consecutivos terminando em hoje (ou ontem, se hoje ainda vazio). */
-function computeStreak(days: Set<string>): number {
-  const cur = new Date();
-  cur.setHours(12, 0, 0, 0);
-  if (!days.has(iso(cur))) {
-    cur.setDate(cur.getDate() - 1);
-    if (!days.has(iso(cur))) return 0;
-  }
-  let s = 0;
-  while (days.has(iso(cur))) {
-    s++;
-    cur.setDate(cur.getDate() - 1);
-  }
-  return s;
-}
-
 export function StreakCard({ userId, compact = false }: Props & { compact?: boolean }) {
   const [streak, setStreak] = useState(0);
   const [total, setTotal] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  // Concluir, criar ou excluir tarefa em qualquer tela atualiza os números.
+  useEffect(() => {
+    let t: number | undefined;
+    const off = onTasksChanged(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setVersion((v) => v + 1), 400);
+    });
+    return () => {
+      off();
+      window.clearTimeout(t);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      const { data } = await supabase
-        .from("atividades")
-        .select("data")
-        .eq("user_id", userId)
-        .eq("completed", true);
-      if (!active) return;
-      const rows = (data as { data: string }[]) || [];
-      const days = new Set(rows.map((r) => r.data));
-      setTotal(rows.length);
-      setStreak(computeStreak(days));
-      setLoaded(true);
-    })();
+    Promise.all([countCompleted(userId), loadStreak(userId)])
+      .then(([count, days]) => {
+        if (!active) return;
+        setTotal(count);
+        setStreak(days);
+        setLoaded(true);
+      })
+      .catch((e: unknown) => console.error("StreakCard:", e));
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, version]);
 
   const achievements = [
     { id: "first", label: "Primeira tarefa concluída", icon: Star, ok: total >= 1 },
@@ -86,7 +74,7 @@ export function StreakCard({ userId, compact = false }: Props & { compact?: bool
         </span>
         <span aria-hidden>·</span>
         <span>
-          <span className="font-medium tabular-nums text-foreground">{total}</span> concluída{total === 1 ? "" : "s"}
+          <span className="font-medium tabular-nums text-foreground">{total.toLocaleString("pt-BR")}</span> concluída{total === 1 ? "" : "s"}
         </span>
       </span>
     );
@@ -115,7 +103,7 @@ export function StreakCard({ userId, compact = false }: Props & { compact?: bool
       <div className="hidden h-8 w-px bg-border sm:block" />
 
       <div className="leading-tight">
-        <p className="text-lg font-bold tabular-nums">{total}</p>
+        <p className="text-lg font-bold tabular-nums">{total.toLocaleString("pt-BR")}</p>
         <p className="text-[11px] text-muted-foreground">tarefas concluídas</p>
       </div>
 

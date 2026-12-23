@@ -295,7 +295,25 @@ supabase.auth.onAuthStateChange((event) => {
   }
 });
 
-const PAGE_SIZE = 1000;
+/** O banco devolve no máximo 1000 linhas por consulta. */
+export const PAGE_SIZE = 1000;
+
+/**
+ * Junta todas as páginas de uma consulta. `page` recebe o intervalo de linhas
+ * para o `.range()` e precisa ter uma ordem fixa, senão as páginas se misturam.
+ */
+export async function fetchAllPages<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let start = 0; ; start += PAGE_SIZE) {
+    const { data, error } = await page(start, start + PAGE_SIZE - 1);
+    if (error) throw error;
+    const rows = data ?? [];
+    out.push(...rows);
+    if (rows.length < PAGE_SIZE) return out;
+  }
+}
 
 /** Atividades dos usuários no intervalo (inclusive), em páginas de 1000. */
 export async function fetchTasks(opts: {
@@ -305,8 +323,7 @@ export async function fetchTasks(opts: {
   onlyPending?: boolean;
 }): Promise<AtividadeRow[]> {
   if (opts.userIds.length === 0) return [];
-  const out: AtividadeRow[] = [];
-  for (let start = 0; ; start += PAGE_SIZE) {
+  return fetchAllPages<AtividadeRow>((from, to) => {
     let q = supabase
       .from("atividades")
       .select("id, user_id, data, hora, titulo, completed, prioridade")
@@ -314,15 +331,8 @@ export async function fetchTasks(opts: {
     if (opts.from) q = q.gte("data", opts.from);
     if (opts.to) q = q.lte("data", opts.to);
     if (opts.onlyPending) q = q.eq("completed", false);
-    const { data, error } = await q
-      .order("data", { ascending: true })
-      .order("id", { ascending: true })
-      .range(start, start + PAGE_SIZE - 1);
-    if (error) throw error;
-    out.push(...((data as AtividadeRow[]) || []));
-    if (!data || data.length < PAGE_SIZE) break;
-  }
-  return out;
+    return q.order("data", { ascending: true }).order("id", { ascending: true }).range(from, to);
+  });
 }
 
 export type NewTaskInput = {
