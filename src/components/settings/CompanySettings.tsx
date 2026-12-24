@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Copy, Link2, Mail, MessageCircle, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
+import { Row } from "@/components/settings/SettingsRow";
 import { inputClass } from "@/components/ui/Modal";
 import { confirmAction } from "@/lib/uiStore";
 import { roleLabel, useDirectory } from "@/lib/teamDirectory";
@@ -27,18 +28,6 @@ function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("pt-BR");
-}
-
-function Row({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-      <div className="min-w-0">
-        <div className="text-sm font-medium">{label}</div>
-        {hint ? <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div> : null}
-      </div>
-      <div className="min-w-0 sm:shrink-0">{children}</div>
-    </div>
-  );
 }
 
 async function copyText(text: string, okMessage: string) {

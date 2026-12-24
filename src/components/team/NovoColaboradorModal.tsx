@@ -9,6 +9,8 @@ import { whatsappShareUrl } from "@/lib/organization";
 import { acrescimoAoCadastrar, formatarReais } from "@/lib/billing";
 import { papeisQuePodeCriar } from "../../../api/_lib/roles";
 import { mensagemDeAcesso } from "@/lib/colaborador";
+import { markDelivered } from "@/lib/notificationCenter";
+import { confirmDiscard } from "@/lib/uiStore";
 
 type Criado = { nome: string; email: string; senha: string; warning?: string };
 
@@ -75,16 +77,23 @@ export function NovoColaboradorModal({
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ nome: nome.trim(), email: cleanEmail, role, senhaTemporaria: true, acompanhar: true }),
       });
-      const payload = (await res.json().catch(() => null)) as { error?: string; senhaTemporaria?: string; warning?: string } | null;
+      const payload = (await res.json().catch(() => null)) as {
+        id?: string;
+        error?: string;
+        senhaTemporaria?: string;
+        warning?: string;
+      } | null;
       if (!res.ok || !payload?.senhaTemporaria) {
         setError(
           payload?.error ||
             (res.status === 404 || res.status >= 500
-              ? "O servidor não respondeu. O cadastro só funciona no site publicado."
+              ? "O servidor não respondeu. Tente de novo em alguns minutos."
               : "Não foi possível cadastrar.")
         );
         return;
       }
+      // Quem cadastrou não precisa ser avisado de que a pessoa entrou.
+      if (payload.id) markDelivered(`joined:${payload.id}`);
       setCriado({ nome: nome.trim(), email: cleanEmail, senha: payload.senhaTemporaria, warning: payload.warning });
       requestDirectoryRefresh();
     } catch {
@@ -95,11 +104,19 @@ export function NovoColaboradorModal({
   }
 
   const msg = criado ? mensagemDeAcesso(criado, window.location.origin) : "";
+  const digitado = !criado && Boolean(nome.trim() || email.trim());
+
+  async function requestClose() {
+    if (busy || (digitado && !(await confirmDiscard()))) return;
+    onClose();
+  }
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => void requestClose()}
+      // A senha temporária só aparece aqui: Esc ou um clique fora não pode sumir com ela.
+      dismissable={!criado}
       title={criado ? "Colaborador cadastrado" : "Cadastrar colaborador"}
       description={
         criado
@@ -113,7 +130,9 @@ export function NovoColaboradorModal({
           </ActionButton>
         ) : (
           <>
-            <ActionButton onClick={onClose}>Cancelar</ActionButton>
+            <ActionButton onClick={onClose} disabled={busy}>
+              Cancelar
+            </ActionButton>
             <ActionButton variant="primary" icon={<UserPlus aria-hidden />} onClick={() => void onSubmit()} disabled={busy}>
               {busy ? "Cadastrando…" : "Cadastrar"}
             </ActionButton>

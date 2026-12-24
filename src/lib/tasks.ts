@@ -5,9 +5,10 @@
  */
 import { supabase } from "@/lib/supabase";
 import { emitTasksChanged } from "@/lib/taskEvents";
+import { getHolidayName } from "@/lib/holidays";
 import type { AtividadeRow, Prioridade, UserRow } from "@/types/db";
 
-export type TaskRepeat = "none" | "daily" | "weekly" | "monthly";
+export type TaskRepeat = "none" | "weekdays" | "daily" | "weekly" | "monthly";
 
 export const PRIORITIES: Prioridade[] = ["alta", "media", "baixa"];
 
@@ -19,6 +20,7 @@ export const PRIORITY_LABEL: Record<Prioridade, string> = {
 
 export const REPEAT_LABEL: Record<TaskRepeat, string> = {
   none: "Não repetir",
+  weekdays: "Dias úteis (4 semanas)",
   daily: "Todo dia (2 semanas)",
   weekly: "Toda semana (8 vezes)",
   monthly: "Todo mês (6 vezes)",
@@ -76,11 +78,19 @@ export function relativeDayLabel(iso: string, today: string = todayIso()): strin
   if (iso === today) return "Hoje";
   if (iso === addDaysIso(today, 1)) return "Amanhã";
   if (iso === addDaysIso(today, -1)) return "Ontem";
+  // Longe de hoje e em outro ano, a data precisa do ano para não confundir.
+  const far = iso.slice(0, 4) !== today.slice(0, 4) && Math.abs(Date.parse(iso) - Date.parse(today)) > 60 * 86_400_000;
   return parseIso(iso).toLocaleDateString("pt-BR", {
     weekday: "short",
     day: "numeric",
     month: "short",
+    ...(far ? { year: "numeric" } : {}),
   });
+}
+
+/** Ontem, hoje ou amanhã: dias em que o rótulo é uma palavra, sem a data. */
+export function isNamedDay(iso: string, today: string = todayIso()): boolean {
+  return iso >= addDaysIso(today, -1) && iso <= addDaysIso(today, 1);
 }
 
 /* ------------------------------------------------------------------ */
@@ -104,8 +114,17 @@ export function normalizeTime(t: string | null | undefined): string | null {
   return `${String(h).padStart(2, "0")}:${m[2]}`;
 }
 
+/** Segunda a sexta, sem feriado nacional. */
+export function isWorkday(iso: string): boolean {
+  const day = parseIso(iso).getDay();
+  return day !== 0 && day !== 6 && getHolidayName(iso) === null;
+}
+
 /** Datas da atividade e das repetições (mesma regra da visão de semana). */
 export function buildRecurringDates(startIso: string, repeat: TaskRepeat): string[] {
+  if (repeat === "weekdays") {
+    return Array.from({ length: 28 }, (_, i) => addDaysIso(startIso, i)).filter(isWorkday);
+  }
   const base = parseIso(startIso);
   const out = [startIso];
   const push = (count: number, step: (dt: Date, i: number) => void) => {
@@ -233,6 +252,27 @@ export function filterTasks<T extends Pick<AtividadeRow, "data" | "completed" | 
     }
     return true;
   });
+}
+
+const MAX_MATCHES = 8;
+
+/**
+ * Atividades que combinam com a busca rápida: uma linha por título (a rotina se
+ * repete todo dia), na data mais próxima de hoje; em empate, a que ainda vem.
+ */
+export function matchTasks(rows: AtividadeRow[], query: string, today: string = todayIso()): AtividadeRow[] {
+  if (query.trim().length < 2) return [];
+  const distance = (r: AtividadeRow) => Math.abs(Date.parse(r.data) - Date.parse(today));
+  const best = new Map<string, AtividadeRow>();
+  for (const r of filterTasks(rows, { status: "todas", prioridade: "todas", q: query }, today)) {
+    const key = normalizeText(cleanTitle(r.titulo).trim());
+    const cur = best.get(key);
+    const d = cur ? distance(r) - distance(cur) : -1;
+    if (!cur || d < 0 || (d === 0 && r.data > cur.data)) best.set(key, r);
+  }
+  return [...best.values()]
+    .sort((a, b) => distance(a) - distance(b) || (a.data > b.data ? -1 : 1))
+    .slice(0, MAX_MATCHES);
 }
 
 /** Texto do título sem o prefixo de importação ("[Outlook] Reunião" → "Reunião"). */
@@ -395,25 +435,80 @@ export async function updateTask(
   emitTasksChanged();
 }
 
-export async function setTasksCompleted(ids: string[], completed: boolean): Promise<void> {
+/** Os códigos vão no endereço da consulta, que tem limite de tamanho. */
+const IDS_PER_REQUEST = 100;
+
+async function forIds(
+  ids: string[],
+  message: string,
+  run: (part: string[]) => PromiseLike<{ error: unknown }>
+): Promise<void> {
   if (ids.length === 0) return;
-  const { error } = await supabase.from("atividades").update({ completed }).in("id", ids);
-  if (error) throw new Error("Não foi possível atualizar as atividades.");
+  let failed = false;
+  for (let i = 0; i < ids.length && !failed; i += IDS_PER_REQUEST) {
+    failed = Boolean((await run(ids.slice(i, i + IDS_PER_REQUEST))).error);
+  }
+  // Mesmo com erro no meio, as telas precisam mostrar o que já mudou.
   emitTasksChanged();
+  if (failed) throw new Error(message);
 }
 
-export async function rescheduleTasks(ids: string[], date: string): Promise<void> {
-  if (ids.length === 0) return;
-  const { error } = await supabase.from("atividades").update({ data: date }).in("id", ids);
-  if (error) throw new Error("Não foi possível reagendar as atividades.");
-  emitTasksChanged();
+export function setTasksCompleted(ids: string[], completed: boolean): Promise<void> {
+  return forIds(ids, "Não foi possível atualizar as atividades.", (part) =>
+    supabase.from("atividades").update({ completed }).in("id", part)
+  );
 }
 
-export async function deleteTasks(ids: string[]): Promise<void> {
-  if (ids.length === 0) return;
-  const { error } = await supabase.from("atividades").delete().in("id", ids);
-  if (error) throw new Error("Não foi possível excluir as atividades.");
-  emitTasksChanged();
+export function rescheduleTasks(ids: string[], date: string): Promise<void> {
+  return forIds(ids, "Não foi possível reagendar as atividades.", (part) =>
+    supabase.from("atividades").update({ data: date }).in("id", part)
+  );
+}
+
+/** Devolve cada atividade à data que tinha (para o "Desfazer"). */
+export async function restoreDates(rows: Pick<AtividadeRow, "id" | "data">[]): Promise<void> {
+  const byDate = new Map<string, string[]>();
+  for (const r of rows) byDate.set(r.data, [...(byDate.get(r.data) ?? []), r.id]);
+  for (const [date, ids] of byDate) await rescheduleTasks(ids, date);
+}
+
+export function deleteTasks(ids: string[]): Promise<void> {
+  return forIds(ids, "Não foi possível excluir as atividades.", (part) =>
+    supabase.from("atividades").delete().in("id", part)
+  );
+}
+
+/** Muda nome, horário ou prioridade de várias atividades de uma vez. */
+export function updateTasks(ids: string[], patch: Pick<AtividadeRow, "titulo" | "hora" | "prioridade">): Promise<void> {
+  const clean = { ...patch, titulo: patch.titulo.trim(), hora: normalizeTime(patch.hora) };
+  return forIds(ids, "Não foi possível salvar as próximas atividades.", (part) =>
+    supabase.from("atividades").update(clean).in("id", part)
+  );
+}
+
+/**
+ * Próximas atividades iguais a esta (mesmo dono, nome e horário), pendentes e em
+ * datas seguintes: é assim que uma rotina repetida fica no banco.
+ */
+export async function fetchNextSame(id: string): Promise<string[]> {
+  const { data: row, error } = await supabase
+    .from("atividades")
+    .select("user_id, titulo, hora, data")
+    .eq("id", id)
+    .maybeSingle();
+  if (error || !row) return [];
+  const rows = await fetchAllPages<{ id: string }>((from, to) => {
+    let q = supabase
+      .from("atividades")
+      .select("id")
+      .eq("user_id", row.user_id)
+      .eq("titulo", row.titulo)
+      .eq("completed", false)
+      .gt("data", row.data);
+    q = row.hora ? q.eq("hora", row.hora) : q.is("hora", null);
+    return q.order("data", { ascending: true }).order("id", { ascending: true }).range(from, to);
+  });
+  return rows.map((r) => r.id);
 }
 
 /* ------------------------------------------------------------------ */

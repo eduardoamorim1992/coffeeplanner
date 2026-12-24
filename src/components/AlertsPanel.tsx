@@ -1,53 +1,63 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { Card } from "@/components/ui/Card";
+import { PriorityDot } from "@/components/tasks/TaskBits";
+import { useToday } from "@/hooks/useToday";
+import { cleanTitle, compareByDateTime, normalizePriority, relativeDayLabel } from "@/lib/tasks";
 import type { GlobalCalendarData } from "@/types/db";
 
-interface Props {
-  globalCalendarData: GlobalCalendarData;
-}
+const FIRST = 6;
 
-export function AlertsPanel({ globalCalendarData }: Props) {
-  const alerts: string[] = [];
-
-  Object.entries(globalCalendarData).forEach(
-    ([, calendar]) => {
-      Object.entries(calendar).forEach(
-        ([date, tasks]) => {
-          tasks.forEach((task) => {
-            if (
-              (task.priority ?? task.prioridade) === "alta" &&
-              !task.completed
-            ) {
-              const who = task.userName || "Colaborador";
-              alerts.push(
-                `${who}: alta prioridade pendente (${date})`
-              );
-            }
-          });
-        }
-      );
-    }
+/** Atividades de prioridade alta que ainda não foram concluídas, da mais antiga para a mais nova. */
+export function AlertsPanel({ globalCalendarData }: { globalCalendarData: GlobalCalendarData }) {
+  const today = useToday();
+  const [all, setAll] = useState(false);
+  const alerts = useMemo(
+    () =>
+      Object.values(globalCalendarData)
+        .flatMap((byDay) => Object.values(byDay).flat())
+        .filter((t) => !t.completed && normalizePriority(t.priority ?? t.prioridade) === "alta")
+        .sort(compareByDateTime),
+    [globalCalendarData]
   );
+  const shown = all ? alerts : alerts.slice(0, FIRST);
 
   return (
-    <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
-      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-        <span className={`h-2 w-2 rounded-full ${alerts.length > 0 ? "bg-red-500" : "bg-emerald-500"}`} aria-hidden />
-        Alertas
-        {alerts.length > 0 ? (
-          <span className="rounded bg-red-500/15 px-1.5 text-[11px] font-medium text-red-600 dark:text-red-400">{alerts.length}</span>
-        ) : null}
-      </h3>
-
+    <Card
+      title={`Prioridade alta em aberto${alerts.length > 0 ? ` (${alerts.length})` : ""}`}
+      bodyClassName={alerts.length > 0 ? "p-0" : "p-4"}
+    >
       {alerts.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Nenhum alerta no momento.
-        </p>
+        <p className="text-sm text-muted-foreground">Nenhuma atividade de prioridade alta pendente no período.</p>
       ) : (
-        <div className="space-y-2 text-sm text-foreground/90">
-          {alerts.slice(0, 5).map((alert, i) => (
-            <div key={i}>• {alert}</div>
-          ))}
-        </div>
+        <>
+          <ul className="divide-y divide-border">
+            {shown.map((t) => (
+              <li key={t.id}>
+                <Link to={`/user/${t.user_id}`} className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
+                  <PriorityDot value="alta" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{cleanTitle(t.titulo)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{t.userName || "Colaborador"}</span>
+                  </span>
+                  <span className={`shrink-0 text-xs ${t.data < today ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
+                    {relativeDayLabel(t.data, today)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {alerts.length > FIRST ? (
+            <button
+              type="button"
+              onClick={() => setAll((v) => !v)}
+              className="w-full border-t border-border px-4 py-2.5 text-left text-[13px] font-medium text-primary hover:underline"
+            >
+              {all ? "Mostrar menos" : `Mostrar todas (${alerts.length})`}
+            </button>
+          ) : null}
+        </>
       )}
-    </div>
+    </Card>
   );
 }

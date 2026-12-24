@@ -1,289 +1,188 @@
-import { useState, useEffect, useCallback } from "react";
-import { supabase } from "@/lib/supabase";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { Eye, EyeOff, AlertCircle } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
+import { AuthField, AuthMessage, AuthSubmit, authFieldClass } from "@/components/auth/AuthLayout";
 import { LoginMouseBackground } from "@/components/LoginMouseBackground";
-import { ActionButton } from "@/components/ui/ActionButton";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { newPasswordErrorMessage } from "@/lib/authErrors";
+import { supabase } from "@/lib/supabase";
 
 /**
- * Processa o retorno do email de recuperação (PKCE, magic link com hash ou token_hash na query).
- * Sem sessão válida, updateUser({ password }) falha.
+ * Processa o retorno do e-mail de recuperação (código, token_hash na consulta
+ * ou sessão no hash). Sem sessão válida, updateUser({ password }) falha.
  */
-async function establishRecoverySession(): Promise<{
-  ok: boolean;
-  errorMessage?: string;
-}> {
-  const cleanUrlToPath = (path: string) => {
-    window.history.replaceState({}, document.title, path);
-  };
-
+async function establishRecoverySession(): Promise<boolean> {
+  const cleanUrl = () => window.history.replaceState({}, document.title, "/definir-senha");
   try {
-    const url = new URL(window.location.href);
-    const search = url.searchParams;
-    const code = search.get("code");
+    const search = new URL(window.location.href).searchParams;
 
-    if (code) {
-      const { error } = await supabase.auth.exchangeCodeForSession(
-        window.location.href
-      );
-      if (error) {
-        return { ok: false, errorMessage: error.message };
-      }
-      cleanUrlToPath("/definir-senha");
-      return { ok: true };
+    if (search.get("code")) {
+      const { error } = await supabase.auth.exchangeCodeForSession(window.location.href);
+      if (error) throw error;
+      cleanUrl();
+      return true;
     }
 
     const token_hash = search.get("token_hash");
     const type = search.get("type") as EmailOtpType | null;
     if (token_hash && type) {
-      const { error } = await supabase.auth.verifyOtp({
-        type,
-        token_hash,
-      });
-      if (error) {
-        return { ok: false, errorMessage: error.message };
-      }
-      cleanUrlToPath("/definir-senha");
-      return { ok: true };
+      const { error } = await supabase.auth.verifyOtp({ type, token_hash });
+      if (error) throw error;
+      cleanUrl();
+      return true;
     }
 
-    const hash = window.location.hash.replace(/^#/, "");
-    if (hash) {
-      const h = new URLSearchParams(hash);
-      const access_token = h.get("access_token");
-      const refresh_token = h.get("refresh_token");
-      if (access_token && refresh_token) {
-        const { error } = await supabase.auth.setSession({
-          access_token,
-          refresh_token,
-        });
-        if (error) {
-          return { ok: false, errorMessage: error.message };
-        }
-        cleanUrlToPath("/definir-senha");
-        return { ok: true };
-      }
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const access_token = hash.get("access_token");
+    const refresh_token = hash.get("refresh_token");
+    if (access_token && refresh_token) {
+      const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+      if (error) throw error;
+      cleanUrl();
+      return true;
     }
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session) {
-      return { ok: true };
-    }
-
-    return {
-      ok: false,
-      errorMessage:
-        "Link inválido ou expirado. Volte ao login e clique em \"Esqueci minha senha\" novamente.",
-    };
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "Erro ao processar o link.";
-    return { ok: false, errorMessage: msg };
+    const { data } = await supabase.auth.getSession();
+    return data.session !== null;
+  } catch (err) {
+    console.error("definir senha:", err);
+    return false;
   }
 }
 
 export default function DefinirSenha() {
   const navigate = useNavigate();
+  const [status, setStatus] = useState<"checking" | "ready" | "invalid">("checking");
   const [senha, setSenha] = useState("");
   const [confirmacao, setConfirmacao] = useState("");
+  const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [sessionReady, setSessionReady] = useState(false);
   const [message, setMessage] = useState("");
-  const [showPwd, setShowPwd] = useState(false);
-  const [showPwd2, setShowPwd2] = useState(false);
   // Conta criada pelo gestor com senha temporária: troca no primeiro acesso.
   const [primeiroAcesso, setPrimeiroAcesso] = useState(false);
+  usePageTitle(primeiroAcesso ? "Crie sua senha" : "Nova senha");
 
   const initSession = useCallback(async () => {
-    setMessage("");
-    const result = await establishRecoverySession();
-    if (!result.ok) {
-      setMessage(result.errorMessage || "Não foi possível validar o link.");
-      setSessionReady(false);
-      return;
-    }
-    setSessionReady(true);
+    const ok = await establishRecoverySession();
+    // A sessão pode ter sido aberta pelo aviso abaixo enquanto isto rodava.
+    setStatus((s) => (ok ? "ready" : s === "ready" ? s : "invalid"));
+    if (!ok) return;
     const { data } = await supabase.auth.getUser();
     setPrimeiroAcesso(data.user?.user_metadata?.senha_temporaria === true);
   }, []);
 
   useEffect(() => {
-    initSession();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (
-        event === "PASSWORD_RECOVERY" ||
-        event === "SIGNED_IN" ||
-        event === "INITIAL_SESSION"
-      ) {
-        if (session) {
-          setSessionReady(true);
-          setMessage("");
-        }
+    void initSession();
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session && (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
+        setStatus("ready");
       }
     });
-
-    return () => subscription.unsubscribe();
+    return () => data.subscription.unsubscribe();
   }, [initSession]);
 
   async function salvar() {
     setMessage("");
-
-    if (!senha.trim()) {
-      setMessage("Digite a nova senha.");
-      return;
-    }
-
-    if (senha.length < 8) {
-      setMessage("Use pelo menos 8 caracteres (recomendado: letras e números).");
-      return;
-    }
-
-    if (senha !== confirmacao) {
-      setMessage("As duas senhas precisam ser iguais.");
-      return;
-    }
-
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!session) {
-      setMessage("Sessão expirada. Solicite um novo email em Esqueci minha senha.");
-      return;
-    }
+    if (senha.length < 8) return setMessage("Use pelo menos 8 caracteres.");
+    if (senha !== confirmacao) return setMessage("As duas senhas precisam ser iguais.");
 
     setLoading(true);
-
-    const { error } = await supabase.auth.updateUser({
-      password: senha,
-      data: { senha_temporaria: false },
-    });
-
-    if (error) {
-      setMessage(
-        /different|same/i.test(error.message)
-          ? "A nova senha precisa ser diferente da senha temporária."
-          : error.message
-      );
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) {
       setLoading(false);
+      setStatus("invalid");
       return;
     }
-
-    if (primeiroAcesso) {
-      // Continua logado e segue para o sistema.
+    const { error } = await supabase.auth.updateUser({ password: senha, data: { senha_temporaria: false } });
+    if (error) {
       setLoading(false);
+      setMessage(newPasswordErrorMessage(error));
+      return;
+    }
+    if (primeiroAcesso) {
+      // Continua com a sessão aberta e segue para o sistema.
       navigate("/app", { replace: true });
       return;
     }
-
     await supabase.auth.signOut();
-    setLoading(false);
-    navigate("/login", {
-      replace: true,
-      state: { message: "Senha atualizada. Faça login com a nova senha." },
-    });
+    navigate("/login", { replace: true, state: { message: "Senha alterada. Entre com a nova senha." } });
   }
 
-  if (!sessionReady && !message) {
-    return (
-      <div className="dark relative flex min-h-screen min-h-[100dvh] w-full items-center justify-center overflow-hidden px-4">
-        <LoginMouseBackground />
-        <p className="relative z-10 text-sm text-zinc-400">Validando link...</p>
-      </div>
-    );
-  }
+  const field = (id: string, label: string, value: string, onChange: (v: string) => void, autoFocus = false) => (
+    <AuthField id={id} label={label} icon={Lock}>
+      <input
+        id={id}
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        autoComplete="new-password"
+        autoFocus={autoFocus}
+        className={`${authFieldClass} pr-11`}
+      />
+      {autoFocus ? (
+        <button
+          type="button"
+          onClick={() => setShow((v) => !v)}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-2 text-zinc-400 hover:text-zinc-200"
+          aria-label={show ? "Ocultar as senhas" : "Mostrar as senhas"}
+        >
+          {show ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
+        </button>
+      ) : null}
+    </AuthField>
+  );
 
   return (
-    <div className="dark relative flex min-h-screen min-h-[100dvh] w-full items-center justify-center overflow-hidden px-4">
+    <div className="dark relative flex min-h-[100dvh] w-full items-center justify-center overflow-hidden bg-background px-4 text-foreground">
       <LoginMouseBackground />
-      <div className="relative z-10 w-full max-w-sm space-y-4 rounded-xl border border-border bg-card p-6 shadow-lg">
-        <h1 className="text-lg font-semibold text-foreground">
-          {primeiroAcesso ? "Crie sua senha" : "Definir nova senha"}
-        </h1>
-
-        {message ? (
-          <div className="text-sm rounded-lg px-3 py-2 flex gap-2 bg-red-950/40 border border-red-900/50 text-red-200">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{message}</span>
-          </div>
-        ) : null}
-
-        {message && !sessionReady ? (
-          <ActionButton
-            onClick={() => navigate("/login")}
-            variant="secondary"
-            size="md"
-            className="w-full"
-          >
-            Voltar ao login
-          </ActionButton>
-        ) : null}
-
-        {sessionReady ? (
+      <main className="relative z-10 w-full max-w-[420px] rounded-2xl border border-white/[0.08] bg-zinc-950/70 p-7 shadow-2xl shadow-black/60 backdrop-blur-xl sm:p-9">
+        {status === "checking" ? (
+          <p role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-zinc-400">
+            <Loader2 size={17} className="animate-spin" aria-hidden /> Conferindo o link…
+          </p>
+        ) : status === "invalid" ? (
           <>
-            <p className="text-xs text-muted-foreground">
-              {primeiroAcesso
-                ? "Bem-vindo! Por segurança, troque a senha temporária que você recebeu por uma só sua (mínimo 8 caracteres)."
-                : "Escolha uma senha forte (mínimo 8 caracteres). Você será deslogado deste link após salvar."}
+            <h1 className="text-2xl font-semibold tracking-tight text-white">Este link não vale mais</h1>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-400">
+              Ele expirou ou já foi usado. Na tela de login, digite seu e-mail e toque em “Esqueceu a senha?” para receber
+              outro.
             </p>
-
-            <div className="relative">
-              <input
-                type={showPwd ? "text" : "password"}
-                placeholder="Nova senha"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                autoComplete="new-password"
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 pr-10 text-sm"
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={() => setShowPwd((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 p-1"
-                aria-label={showPwd ? "Ocultar senha" : "Mostrar senha"}
-              >
-                {showPwd ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-
-            <div className="relative">
-              <input
-                type={showPwd2 ? "text" : "password"}
-                placeholder="Confirmar nova senha"
-                value={confirmacao}
-                onChange={(e) => setConfirmacao(e.target.value)}
-                autoComplete="new-password"
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 pr-10 text-sm"
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={() => setShowPwd2((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 p-1"
-                aria-label={showPwd2 ? "Ocultar confirmação" : "Mostrar confirmação"}
-              >
-                {showPwd2 ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-
-            <ActionButton
-              onClick={salvar}
-              disabled={loading}
-              variant="primary"
-              size="md"
-              className="w-full"
+            <Link
+              to="/login"
+              className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition hover:brightness-110"
             >
-              {loading ? "Salvando..." : primeiroAcesso ? "Salvar e entrar" : "Salvar nova senha"}
-            </ActionButton>
+              Ir para o login
+            </Link>
           </>
-        ) : null}
-      </div>
+        ) : (
+          <>
+            <h1 className="text-2xl font-semibold tracking-tight text-white">
+              {primeiroAcesso ? "Crie sua senha" : "Nova senha"}
+            </h1>
+            <p className="mt-1.5 text-sm text-zinc-400">
+              {primeiroAcesso
+                ? "Troque a senha temporária por uma só sua, com pelo menos 8 caracteres."
+                : "Use pelo menos 8 caracteres. Depois, entre com a senha nova."}
+            </p>
+            <form
+              className="mt-6 space-y-4"
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!loading) void salvar();
+              }}
+            >
+              {field("ds-senha", "Nova senha", senha, setSenha, true)}
+              {field("ds-confirma", "Repita a nova senha", confirmacao, setConfirmacao)}
+              {message ? <AuthMessage kind="error">{message}</AuthMessage> : null}
+              <AuthSubmit loading={loading} loadingLabel="Salvando…">
+                {primeiroAcesso ? "Salvar e entrar" : "Salvar nova senha"}
+              </AuthSubmit>
+            </form>
+          </>
+        )}
+      </main>
     </div>
   );
 }

@@ -3,8 +3,10 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { Clock } from "lucide-react";
 import { LoginMouseBackground } from "@/components/LoginMouseBackground";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 export default function AguardandoAprovacao() {
+  usePageTitle("Aguardando aprovação");
   const navigate = useNavigate();
 
   useEffect(() => {

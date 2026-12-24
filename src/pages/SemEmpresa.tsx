@@ -11,6 +11,7 @@ import {
   type AuthFeature,
 } from "@/components/auth/AuthLayout";
 import { acceptInvite, createOrganization, extractInviteToken } from "@/lib/organization";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 const FEATURES: readonly AuthFeature[] = [
   { icon: Building2, title: "Um espaço por empresa", text: "Cada empresa vê só as próprias pessoas e atividades." },
@@ -25,6 +26,7 @@ async function signOut() {
 
 /** Conta sem empresa (criar ou entrar por convite) ou empresa suspensa. */
 export default function SemEmpresa({ kind }: { kind: "sem-empresa" | "suspensa" }) {
+  usePageTitle(kind === "suspensa" ? "Acesso suspenso" : "Escolha a sua empresa");
   const [mode, setMode] = useState<"criar" | "convite">("criar");
   const [nome, setNome] = useState("");
   const [link, setLink] = useState("");

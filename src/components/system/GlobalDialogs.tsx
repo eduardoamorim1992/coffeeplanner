@@ -1,11 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { Loader2, Trash2 } from "lucide-react";
 import { Modal, Field, inputClass } from "@/components/ui/Modal";
 import { ActionButton } from "@/components/ui/ActionButton";
+import { TutorialModal } from "@/components/TutorialHelp";
 import {
   closeTaskDialog,
   confirmAction,
+  confirmDiscard,
+  setHelpOpen,
   setShortcutsOpen,
   settleConfirm,
   useUiState,
@@ -17,10 +20,12 @@ import {
   buildRecurringDates,
   createTasks,
   deleteTasks,
+  fetchNextSame,
   normalizePriority,
   normalizeTime,
   todayIso,
   updateTask,
+  updateTasks,
   type TaskRepeat,
 } from "@/lib/tasks";
 import type { Prioridade } from "@/types/db";
@@ -29,6 +34,12 @@ const PRIORITY_DOT: Record<Prioridade, string> = {
   alta: "bg-red-500",
   media: "bg-sky-500",
   baixa: "bg-zinc-400",
+};
+
+const PRIORITY_ON: Record<Prioridade, string> = {
+  alta: "border-red-500/60 bg-red-500/10",
+  media: "border-sky-500/60 bg-sky-500/10",
+  baixa: "border-zinc-500/60 bg-zinc-500/10",
 };
 
 /** Janela única de criar/editar atividade, aberta de qualquer tela. */
@@ -44,6 +55,25 @@ function TaskDialog() {
   const [completed, setCompleted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Próximas atividades iguais (rotina repetida): dá para mudar ou excluir todas.
+  const [nextIds, setNextIds] = useState<string[]>([]);
+  const [applyNext, setApplyNext] = useState(false);
+
+  const editingId = editing?.id ?? null;
+  useEffect(() => {
+    setNextIds([]);
+    setApplyNext(false);
+    if (!editingId) return;
+    let alive = true;
+    fetchNextSame(editingId)
+      .then((ids) => {
+        if (alive) setNextIds(ids);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [editingId]);
 
   // Preenche os campos sempre que a janela abre.
   useEffect(() => {
@@ -70,6 +100,29 @@ function TaskDialog() {
   if (!task.open) return null;
 
   const count = editing ? 1 : buildRecurringDates(date || todayIso(), repeat).length;
+  const others = applyNext ? nextIds : [];
+  const dirty = editing
+    ? title !== (editing.titulo || "") ||
+      date !== editing.data ||
+      time !== (normalizeTime(editing.hora) || "") ||
+      priority !== normalizePriority(editing.prioridade) ||
+      completed !== Boolean(editing.completed)
+    : title.trim() !== "";
+
+  async function requestClose() {
+    if (busy || (dirty && !(await confirmDiscard()))) return;
+    closeTaskDialog();
+  }
+
+  /** Setas trocam a prioridade, como em qualquer grupo de opções. */
+  function onPriorityKey(e: KeyboardEvent<HTMLButtonElement>) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = PRIORITIES[(PRIORITIES.indexOf(priority) + step + PRIORITIES.length) % PRIORITIES.length];
+    setPriority(next);
+    e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-value="${next}"]`)?.focus();
+  }
 
   async function onSubmit(e?: FormEvent) {
     e?.preventDefault();
@@ -93,7 +146,8 @@ function TaskDialog() {
           prioridade: priority,
           completed,
         });
-        toast.success("Alterações salvas");
+        await updateTasks(others, { titulo: title, hora: time || null, prioridade: priority });
+        toast.success(others.length > 0 ? `Alterações salvas em ${others.length + 1} atividades` : "Alterações salvas");
       } else {
         const rows = await createTasks({ title, date, time, priority, repeat });
         toast.success(rows.length > 1 ? `${rows.length} atividades criadas` : "Atividade criada");
@@ -107,17 +161,21 @@ function TaskDialog() {
 
   async function onDelete() {
     if (!editing) return;
+    const total = others.length + 1;
     const ok = await confirmAction({
-      title: "Excluir atividade?",
-      description: `"${editing.titulo}" será removida. Não dá para desfazer.`,
+      title: total > 1 ? `Excluir ${total} atividades?` : "Excluir atividade?",
+      description:
+        total > 1
+          ? `"${editing.titulo}" será removida deste dia e dos próximos ${others.length} em que aparece. Não dá para desfazer.`
+          : `"${editing.titulo}" será removida. Não dá para desfazer.`,
       confirmLabel: "Excluir",
       tone: "danger",
     });
     if (!ok) return;
     setBusy(true);
     try {
-      await deleteTasks([editing.id]);
-      toast.success("Atividade excluída");
+      await deleteTasks([editing.id, ...others]);
+      toast.success(total > 1 ? `${total} atividades excluídas` : "Atividade excluída");
       closeTaskDialog();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível excluir.");
@@ -128,7 +186,7 @@ function TaskDialog() {
   return (
     <Modal
       open
-      onClose={() => !busy && closeTaskDialog()}
+      onClose={() => void requestClose()}
       title={editing ? "Editar atividade" : "Nova atividade"}
       description={editing ? undefined : "Ela entra na sua agenda. Use Ctrl+Enter para salvar."}
       footer={
@@ -210,10 +268,13 @@ function TaskDialog() {
                 type="button"
                 role="radio"
                 aria-checked={priority === p}
+                tabIndex={priority === p ? 0 : -1}
+                data-value={p}
+                onKeyDown={onPriorityKey}
                 onClick={() => setPriority(p)}
                 className={`inline-flex h-9 items-center justify-center gap-2 rounded-md border text-sm transition-colors ${
                   priority === p
-                    ? "border-primary/60 bg-primary/10 font-medium text-foreground"
+                    ? `${PRIORITY_ON[p]} font-medium text-foreground`
                     : "border-input text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
@@ -225,17 +286,37 @@ function TaskDialog() {
         </Field>
 
         {editing ? (
-          <label className="flex items-center gap-2.5 text-sm">
-            <input
-              type="checkbox"
-              checked={completed}
-              onChange={(e) => setCompleted(e.target.checked)}
-              className="h-4 w-4 rounded border-input accent-[hsl(var(--primary))]"
-            />
-            Marcar como concluída
-          </label>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={completed}
+                onChange={(e) => setCompleted(e.target.checked)}
+                className="h-4 w-4 rounded border-input accent-[hsl(var(--primary))]"
+              />
+              Marcar como concluída
+            </label>
+            {nextIds.length > 0 ? (
+              <label className="flex items-start gap-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={applyNext}
+                  onChange={(e) => setApplyNext(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-input accent-[hsl(var(--primary))]"
+                />
+                <span>
+                  {nextIds.length === 1 ? "Aplicar também à próxima igual" : `Aplicar também às próximas ${nextIds.length} iguais`}
+                  <span className="block text-xs text-muted-foreground">Vale para nome, horário e prioridade, e para excluir.</span>
+                </span>
+              </label>
+            ) : null}
+          </div>
         ) : (
-          <Field label="Repetir" htmlFor="task-repeat">
+          <Field
+            label="Repetir"
+            htmlFor="task-repeat"
+            hint={repeat === "weekdays" ? "Pula fins de semana e feriados nacionais." : undefined}
+          >
             <select
               id="task-repeat"
               value={repeat}
@@ -296,7 +377,7 @@ function ConfirmDialog() {
 }
 
 const SHORTCUTS: { keys: string[]; label: string }[] = [
-  { keys: ["Ctrl", "K"], label: "Buscar pessoa, página ou ação" },
+  { keys: ["Ctrl", "K"], label: "Buscar atividade, pessoa ou página" },
   { keys: ["N"], label: "Nova atividade" },
   { keys: ["Alt", "Shift", "I"], label: "Anotação rápida" },
   { keys: ["?"], label: "Mostrar atalhos" },
@@ -340,11 +421,13 @@ function ShortcutsDialog() {
 
 /** Monta as janelas globais (uma vez, na barra do topo). */
 export function GlobalDialogs() {
+  const { help } = useUiState();
   return (
     <>
       <TaskDialog />
       <ConfirmDialog />
       <ShortcutsDialog />
+      {help ? <TutorialModal onClose={() => setHelpOpen(false)} /> : null}
     </>
   );
 }

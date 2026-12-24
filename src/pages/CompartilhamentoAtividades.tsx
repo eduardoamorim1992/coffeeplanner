@@ -1,484 +1,328 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { Check, Loader2, Send, Share2, X } from "lucide-react";
+import { toast } from "sonner";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { useNavigate } from "react-router-dom";
+import { ActionButton } from "@/components/ui/ActionButton";
+import { Card, EmptyState } from "@/components/ui/Card";
+import { inputClass } from "@/components/ui/Modal";
+import { SkeletonRows } from "@/components/ui/Skeleton";
+import { LoadError } from "@/components/ui/LoadError";
+import { emitSharesChanged, onSharesChanged, respondShare, stopSharing } from "@/lib/notificationActions";
 import { supabase } from "@/lib/supabase";
-import { AlertCircle, Check, Loader2, Send, X } from "lucide-react";
+import { getMyProfile } from "@/lib/tasks";
+import { confirmAction } from "@/lib/uiStore";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** Erro típico quando a migration ainda não foi aplicada no Supabase */
-function isActivityShareTableMissing(message: string): boolean {
-  const m = message.toLowerCase();
-  return (
-    m.includes("activity_share_requests") &&
-    (m.includes("could not find") ||
-      m.includes("schema cache") ||
-      m.includes("does not exist") ||
-      m.includes("não existe"))
-  );
-}
-
-function friendlyShareError(raw: string): string {
-  if (isActivityShareTableMissing(raw)) {
-    return "database_table_missing";
-  }
-  return raw;
-}
 
 type Row = {
   id: string;
   requester_id: string;
   target_id: string;
   status: "pending" | "approved" | "rejected";
-  created_at: string;
-  responded_at: string | null;
 };
 
-export default function CompartilhamentoAtividades() {
-  const navigate = useNavigate();
-  const [meId, setMeId] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [listLoading, setListLoading] = useState(true);
-  const [message, setMessage] = useState("");
-  const [incoming, setIncoming] = useState<
-    (Row & { otherNome: string; otherEmail: string })[]
-  >([]);
-  const [outgoing, setOutgoing] = useState<
-    (Row & { otherNome: string; otherEmail: string })[]
-  >([]);
-  const [dbNotReady, setDbNotReady] = useState(false);
+type Share = Row & { nome: string; email: string };
 
-  const loadMe = useCallback(async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user?.email) return null;
-    const { data } = await supabase
-      .from("users")
-      .select("id")
-      .eq("email", user.email.trim().toLowerCase())
-      .maybeSingle();
-    const id = data?.id ?? user.id;
-    setMeId(id);
-    return id;
+const STATUS: Record<Row["status"], { label: string; className: string }> = {
+  pending: { label: "Aguardando", className: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
+  approved: { label: "Liberada", className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  rejected: { label: "Não liberada", className: "bg-muted text-muted-foreground" },
+};
+
+/** Junta o nome e o e-mail da outra pessoa de cada pedido. */
+async function withPeople(rows: Row[], other: "requester_id" | "target_id"): Promise<Share[]> {
+  const ids = [...new Set(rows.map((r) => r[other]))];
+  if (ids.length === 0) return [];
+  const { data, error } = await supabase.from("users").select("id, nome, email").in("id", ids);
+  if (error) throw error;
+  const people = new Map((data ?? []).map((u) => [u.id as string, u]));
+  return rows.map((r) => {
+    const p = people.get(r[other]);
+    return { ...r, nome: p?.nome || "Pessoa removida", email: p?.email || "" };
+  });
+}
+
+export default function CompartilhamentoAtividades() {
+  const [incoming, setIncoming] = useState<Share[]>([]);
+  const [outgoing, setOutgoing] = useState<Share[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  /** Pedido sendo respondido ou removido, ou "novo" enquanto envia. */
+  const [busy, setBusy] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [formError, setFormError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const me = await getMyProfile();
+      if (!me) throw new Error("sem perfil");
+      const list = (column: "target_id" | "requester_id") =>
+        supabase
+          .from("activity_share_requests")
+          .select("id, requester_id, target_id, status")
+          .eq(column, me.id)
+          .order("created_at", { ascending: false });
+      const [received, sent] = await Promise.all([list("target_id"), list("requester_id")]);
+      if (received.error || sent.error) throw received.error ?? sent.error;
+      const [inc, out] = await Promise.all([
+        withPeople(received.data as Row[], "requester_id"),
+        withPeople(sent.data as Row[], "target_id"),
+      ]);
+      setIncoming(inc);
+      setOutgoing(out);
+      setLoaded(true);
+      setFailed(false);
+    } catch (err) {
+      console.error("compartilhamentos:", err);
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const enrich = async (
-    rows: Row[],
-    otherKey: "requester_id" | "target_id"
-  ): Promise<(Row & { otherNome: string; otherEmail: string })[]> => {
-    const ids = [
-      ...new Set(
-        rows
-          .map((r) => r[otherKey])
-          .filter((x): x is string => typeof x === "string" && x.length > 0)
-      ),
-    ];
-    if (ids.length === 0) return [];
-    const { data: users, error: usersErr } = await supabase
-      .from("users")
-      .select("id, nome, email")
-      .in("id", ids);
-    if (usersErr) {
-      throw new Error(usersErr.message);
-    }
-    const map = Object.fromEntries(
-      (users || []).map((u) => [u.id, { nome: u.nome, email: u.email }])
-    );
-    return rows.map((r) => ({
-      ...r,
-      otherNome: map[r[otherKey]]?.nome || "—",
-      otherEmail: map[r[otherKey]]?.email || "",
-    }));
-  };
-
-  const loadLists = useCallback(
-    async (opts?: { preserveMessage?: boolean }) => {
-      if (!opts?.preserveMessage) {
-        setMessage("");
-      }
-      setListLoading(true);
-      try {
-        const id = await loadMe();
-        if (!id) {
-          return;
-        }
-
-        const [incRes, outRes] = await Promise.all([
-          supabase
-            .from("activity_share_requests")
-            .select("*")
-            .eq("target_id", id)
-            .order("created_at", { ascending: false }),
-          supabase
-            .from("activity_share_requests")
-            .select("*")
-            .eq("requester_id", id)
-            .order("created_at", { ascending: false }),
-        ]);
-
-        if (incRes.error) {
-          const raw = incRes.error.message;
-          setDbNotReady(isActivityShareTableMissing(raw));
-          setMessage(
-            friendlyShareError(raw) === "database_table_missing" ? "" : raw
-          );
-          return;
-        }
-        if (outRes.error) {
-          const raw = outRes.error.message;
-          setDbNotReady(isActivityShareTableMissing(raw));
-          setMessage(
-            friendlyShareError(raw) === "database_table_missing" ? "" : raw
-          );
-          return;
-        }
-
-        setDbNotReady(false);
-
-        const inc = await enrich((incRes.data || []) as Row[], "requester_id");
-        const out = await enrich((outRes.data || []) as Row[], "target_id");
-        setIncoming(inc);
-        setOutgoing(out);
-      } catch (e) {
-        console.error("Compartilhamentos loadLists:", e);
-        setMessage(
-          e instanceof Error
-            ? `Erro ao carregar: ${e.message}`
-            : "Erro ao carregar solicitações. Atualize a página."
-        );
-      } finally {
-        setListLoading(false);
-      }
-    },
-    [loadMe]
-  );
-
   useEffect(() => {
-    void loadLists();
-  }, [loadLists]);
+    void load();
+    // Um pedido também pode ser respondido pelo sino.
+    return onSharesChanged(() => void load());
+  }, [load]);
 
-  async function enviarSolicitacao() {
-    setMessage("");
-    const clean = email.trim().toLowerCase();
-    if (!clean || !EMAIL_RE.test(clean)) {
-      setMessage("Digite um email válido.");
-      return;
+  async function run(id: string, action: () => Promise<unknown>) {
+    setBusy(id);
+    try {
+      await action();
+    } finally {
+      setBusy(null);
     }
-    if (!meId) {
-      setMessage("Sessão inválida.");
-      return;
-    }
+  }
 
-    setLoading(true);
-    const { data: target, error: uErr } = await supabase
-      .from("users")
-      .select("id, email")
-      .eq("email", clean)
-      .maybeSingle();
-
-    if (uErr || !target) {
-      setMessage("Não encontramos um usuário com este email.");
-      setLoading(false);
-      return;
-    }
-
-    if (target.id === meId) {
-      setMessage("Você não pode solicitar acesso às próprias atividades.");
-      setLoading(false);
-      return;
-    }
-
-    const { error } = await supabase.from("activity_share_requests").insert({
-      requester_id: meId,
-      target_id: target.id,
-      status: "pending",
-    });
-
-    setLoading(false);
-
+  /** Devolve o motivo quando não dá para enviar. */
+  async function sendRequest(clean: string): Promise<string> {
+    const me = await getMyProfile().catch(() => null);
+    if (!me) return "Não foi possível identificar sua conta. Atualize a página.";
+    const { data: target, error: findError } = await supabase.from("users").select("id, nome").eq("email", clean).maybeSingle();
+    if (findError) return "O servidor não respondeu. Tente de novo em alguns minutos.";
+    if (!target) return "Ninguém da sua empresa usa este e-mail no sistema.";
+    if (target.id === me.id) return "Este é o seu próprio e-mail.";
+    const { error } = await supabase
+      .from("activity_share_requests")
+      .insert({ requester_id: me.id, target_id: target.id, status: "pending" });
     if (error) {
-      if (isActivityShareTableMissing(error.message)) {
-        setDbNotReady(true);
-        setMessage("");
+      return error.code === "23505"
+        ? "Você já fez um pedido para esta pessoa. Ele está na lista abaixo."
+        : "Não foi possível enviar o pedido. Tente de novo.";
+    }
+    toast.success("Pedido enviado", { description: `${target.nome} recebe um aviso e decide se libera a agenda.` });
+    return "";
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const clean = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(clean)) {
+      setFormError("Digite um e-mail válido.");
+      return;
+    }
+    setFormError("");
+    await run("novo", async () => {
+      const problem = await sendRequest(clean);
+      setFormError(problem);
+      if (problem) return;
+      setEmail("");
+      await load();
+    });
+  }
+
+  async function stop(r: Share) {
+    const ok = await confirmAction({
+      title: `Parar de compartilhar com ${r.nome}?`,
+      description: "A pessoa deixa de ver sua agenda na hora. Você pode liberar de novo quando quiser.",
+      confirmLabel: "Parar de compartilhar",
+      tone: "danger",
+    });
+    if (ok) await run(r.id, () => stopSharing(r.id));
+  }
+
+  async function remove(r: Share) {
+    if (r.status === "approved") {
+      const ok = await confirmAction({
+        title: `Deixar de ver a agenda de ${r.nome}?`,
+        description: "Para ver de novo, você vai precisar fazer outro pedido.",
+        confirmLabel: "Deixar de ver",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    await run(r.id, async () => {
+      const { error } = await supabase.from("activity_share_requests").delete().eq("id", r.id);
+      if (error) {
+        toast.error("Não foi possível remover o pedido. Tente de novo.");
         return;
       }
-      if (error.code === "23505" || error.message.includes("duplicate")) {
-        setMessage(
-          "Já existe uma solicitação com este usuário. Aguarde resposta ou remova a solicitação anterior."
-        );
-      } else {
-        setMessage(error.message);
-      }
-      return;
-    }
-
-    setEmail("");
-    await loadLists({ preserveMessage: true });
-    setMessage(
-      "Solicitação enviada. O outro usuário pode aprovar em Compartilhamentos."
-    );
+      toast.success("Pedido removido");
+      emitSharesChanged();
+    });
   }
 
-  async function responder(row: Row, status: "approved" | "rejected") {
-    if (!meId) return;
-    setLoading(true);
-    const { error } = await supabase
-      .from("activity_share_requests")
-      .update({
-        status,
-        responded_at: new Date().toISOString(),
-      })
-      .eq("id", row.id)
-      .eq("target_id", meId);
-
-    setLoading(false);
-    if (error) {
-      if (isActivityShareTableMissing(error.message)) setDbNotReady(true);
-      setMessage(
-        isActivityShareTableMissing(error.message) ? "" : error.message
-      );
-      return;
-    }
-    void loadLists();
-  }
-
-  async function removerSolicitacao(row: Row) {
-    if (!meId || row.requester_id !== meId) return;
-    setLoading(true);
-    const { error } = await supabase
-      .from("activity_share_requests")
-      .delete()
-      .eq("id", row.id)
-      .eq("requester_id", meId);
-    setLoading(false);
-    if (error) {
-      if (isActivityShareTableMissing(error.message)) setDbNotReady(true);
-      setMessage(
-        isActivityShareTableMissing(error.message) ? "" : error.message
-      );
-      return;
-    }
-    void loadLists();
-  }
-
-  const pendentesRecebidas = incoming.filter((r) => r.status === "pending");
+  const waiting = incoming.filter((r) => r.status === "pending");
+  const answered = incoming.filter((r) => r.status !== "pending");
 
   return (
-    <AppShell crumbs={[{ label: "Principal", to: "/inicio" }, "Compartilhamentos"]} maxWidth="max-w-2xl">
-      <div className="space-y-5">
-        <PageHeader
-          title="Compartilhamentos"
-          description="Peça permissão para ver o calendário e as atividades de um colega. Ele recebe a solicitação e pode aprovar ou recusar."
-        />
-        {dbNotReady ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-amber-400 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-100"
-          >
-            <p className="font-medium text-amber-900 dark:text-amber-50">
-              Banco de dados: tabela ainda não criada
-            </p>
-            <p className="mt-2 text-xs leading-relaxed text-amber-800 dark:text-amber-200/90">
-              No painel do Supabase, abra{" "}
-              <strong className="text-amber-900 dark:text-amber-100">SQL Editor</strong>, cole e
-              execute o script da migration{" "}
-              <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">
-                20250418000000_activity_share_requests.sql
-              </code>{" "}
-              (pasta <code className="rounded bg-black/30 px-1 text-[11px]">supabase/migrations</code>{" "}
-              do projeto). Depois recarregue esta página.
-            </p>
-            <button
-              type="button"
-              onClick={() => void loadLists()}
-              className="mt-3 rounded-md border border-amber-600/60 bg-amber-100 dark:bg-amber-900/40 px-3 py-1.5 text-xs font-medium text-amber-900 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/60"
-            >
-              Tentar de novo
-            </button>
-          </div>
-        ) : null}
+    <AppShell crumbs={[{ label: "Principal", to: "/inicio" }, "Compartilhamentos"]} maxWidth="max-w-3xl">
+      <PageHeader
+        title="Compartilhamentos"
+        description="Peça para ver a agenda de um colega e escolha quem pode ver a sua. Quem vê não altera nada."
+      />
 
-        <section
-          className={`rounded-lg border border-border bg-card p-4 ${dbNotReady ? "opacity-55" : ""}`}
-        >
-          <h2 className="mb-1 text-sm font-semibold">Nova solicitação</h2>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Informe o email cadastrado da pessoa cujas atividades você quer
-            acompanhar.
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+      {waiting.length > 0 ? (
+        <Card title={`Esperando sua resposta (${waiting.length})`} bodyClassName="p-0" className="border-amber-500/50">
+          <ul className="divide-y divide-border">
+            {waiting.map((r) => (
+              <PersonRow key={r.id} share={r} detail="Quer ver sua agenda">
+                <ActionButton
+                  variant="primary"
+                  disabled={busy !== null}
+                  onClick={() => void run(r.id, () => respondShare(r.id, true))}
+                  icon={<Check aria-hidden />}
+                >
+                  Liberar
+                </ActionButton>
+                <ActionButton
+                  disabled={busy !== null}
+                  onClick={() => void run(r.id, () => respondShare(r.id, false))}
+                  icon={<X aria-hidden />}
+                >
+                  Recusar
+                </ActionButton>
+              </PersonRow>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      <Card title="Pedir para ver uma agenda">
+        <form onSubmit={(e) => void onSubmit(e)} noValidate>
+          <label htmlFor="share-email" className="mb-1.5 block text-[13px] font-medium">
+            E-mail do colega
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
+              id="share-email"
               type="email"
-              placeholder="email@empresa.com.br"
+              inputMode="email"
+              autoComplete="off"
+              placeholder="colega@empresa.com.br"
               value={email}
-              disabled={dbNotReady || listLoading}
-              onChange={(e) => setEmail(e.target.value)}
-              className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm outline-none transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed"
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setFormError("");
+              }}
+              aria-invalid={Boolean(formError)}
+              aria-describedby={formError ? "share-email-error" : undefined}
+              className={`${inputClass} sm:flex-1`}
             />
-            <button
-              type="button"
-              disabled={loading || listLoading || dbNotReady}
-              onClick={() => void enviarSolicitacao()}
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50"
+            <ActionButton
+              type="submit"
+              variant="primary"
+              disabled={busy !== null}
+              className="sm:h-9"
+              icon={busy === "novo" ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
             >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4" />
-              )}
-              Enviar
-            </button>
+              {busy === "novo" ? "Enviando…" : "Enviar pedido"}
+            </ActionButton>
           </div>
-        </section>
+          {formError ? (
+            <p id="share-email-error" role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">
+              {formError}
+            </p>
+          ) : null}
+        </form>
+      </Card>
 
-        {message ? (
-          <div
-            role="status"
-            className={`flex gap-2 rounded-md border px-3 py-2 text-sm ${
-              message.includes("enviada") || message.includes("Solicitação")
-                ? "border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-200"
-                : "border-red-300 dark:border-red-800/60 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-200"
-            }`}
-          >
-            {!message.includes("enviada") && !message.includes("Solicitação") ? (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            ) : null}
-            <span>{message}</span>
-          </div>
-        ) : null}
+      {failed ? <LoadError message="Não foi possível carregar os compartilhamentos." onRetry={load} /> : null}
 
-        {listLoading ? (
-          <p className="text-sm text-muted-foreground">Carregando…</p>
-        ) : (
-          <>
-            {pendentesRecebidas.length > 0 ? (
-              <section>
-                <h2 className="mb-2 text-sm font-semibold text-amber-600 dark:text-amber-400">
-                  Precisa da sua resposta ({pendentesRecebidas.length})
-                </h2>
-                <ul className="space-y-2">
-                  {pendentesRecebidas.map((r) => (
-                    <li
-                      key={r.id}
-                      className="flex flex-col gap-2 rounded-lg border border-amber-300 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-950/20 p-3 sm:flex-row sm:items-center sm:justify-between"
+      {loading ? (
+        <SkeletonRows rows={4} />
+      ) : !loaded ? null : (
+        <>
+          <Card title="Agendas que você pediu para ver" bodyClassName="p-0">
+            {outgoing.length === 0 ? (
+              <EmptyState icon={<Share2 />} title="Nenhum pedido ainda" description="Os pedidos que você fizer aparecem aqui." />
+            ) : (
+              <ul className="divide-y divide-border">
+                {outgoing.map((r) => (
+                  <PersonRow key={r.id} share={r} status={r.status}>
+                    {r.status === "approved" ? (
+                      <Link to={`/user/${r.target_id}`} className="text-[13px] font-medium text-primary hover:underline">
+                        Ver agenda
+                      </Link>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => void remove(r)}
+                      aria-label={`Remover o pedido feito para ${r.nome}`}
+                      className="text-[13px] text-muted-foreground hover:text-foreground hover:underline disabled:opacity-50"
                     >
-                      <div>
-                        <div className="font-medium">{r.otherNome}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {r.otherEmail}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground">
-                          Quer ver suas atividades
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={loading}
-                          onClick={() => void responder(r, "approved")}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          Autorizar
-                        </button>
-                        <button
-                          type="button"
-                          disabled={loading}
-                          onClick={() => void responder(r, "rejected")}
-                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                          Recusar
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
+                      Remover
+                    </button>
+                  </PersonRow>
+                ))}
+              </ul>
+            )}
+          </Card>
 
-            <section>
-              <h2 className="mb-2 text-sm font-semibold">
-                Solicitações que você enviou
-              </h2>
-              {outgoing.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nenhuma ainda.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {outgoing.map((r) => (
-                    <li
-                      key={r.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm"
-                    >
-                      <div>
-                        <span className="font-medium">{r.otherNome}</span>
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          {r.otherEmail}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase ${
-                            r.status === "pending"
-                              ? "bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200"
-                              : r.status === "approved"
-                                ? "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-200"
-                                : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          {r.status === "pending"
-                            ? "Pendente"
-                            : r.status === "approved"
-                              ? "Autorizado"
-                              : "Recusado"}
-                        </span>
-                        {(r.status === "pending" || r.status === "rejected") ? (
-                          <button
-                            type="button"
-                            className="text-xs text-red-600 dark:text-red-400 hover:underline"
-                            disabled={loading}
-                            onClick={() => void removerSolicitacao(r)}
-                          >
-                            Remover
-                          </button>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section>
-              <h2 className="mb-2 text-sm font-semibold">
-                Histórico — pedidos sobre você
-              </h2>
-              {incoming.filter((r) => r.status !== "pending").length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nada aqui.</p>
-              ) : (
-                <ul className="space-y-2 text-sm text-muted-foreground">
-                  {incoming
-                    .filter((r) => r.status !== "pending")
-                    .map((r) => (
-                      <li key={r.id} className="rounded border border-border/60 px-3 py-2">
-                        <span className="font-medium text-foreground">
-                          {r.otherNome}
-                        </span>{" "}
-                        —{" "}
-                        {r.status === "approved"
-                          ? "Você autorizou o acesso."
-                          : "Você recusou."}
-                      </li>
-                    ))}
-                </ul>
-              )}
-            </section>
-          </>
-        )}
-      </div>
+          {answered.length > 0 ? (
+            <Card title="Quem pediu para ver a sua agenda" bodyClassName="p-0">
+              <ul className="divide-y divide-border">
+                {answered.map((r) => (
+                  <PersonRow key={r.id} share={r} status={r.status}>
+                    {r.status === "approved" ? (
+                      <ActionButton disabled={busy !== null} onClick={() => void stop(r)}>
+                        Parar de compartilhar
+                      </ActionButton>
+                    ) : (
+                      <ActionButton disabled={busy !== null} onClick={() => void run(r.id, () => respondShare(r.id, true))}>
+                        Liberar agora
+                      </ActionButton>
+                    )}
+                  </PersonRow>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+        </>
+      )}
     </AppShell>
+  );
+}
+
+function PersonRow({
+  share,
+  status,
+  detail,
+  children,
+}: {
+  share: Share;
+  status?: Row["status"];
+  detail?: string;
+  children: ReactNode;
+}) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          {share.nome}
+          {status ? (
+            <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${STATUS[status].className}`}>{STATUS[status].label}</span>
+          ) : null}
+        </p>
+        <p className="break-all text-xs text-muted-foreground">{detail ? `${detail} · ${share.email}` : share.email}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-3">{children}</div>
+    </li>
   );
 }

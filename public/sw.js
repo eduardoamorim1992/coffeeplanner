@@ -11,21 +11,22 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(fetch(event.request));
 });
 
-/* Clique numa notificação: foca uma aba do app (ou abre uma) na rota indicada. */
+/*
+ * Clique numa notificação. Com o sistema aberto, quem age é a página (ela tem a
+ * sessão da pessoa): abre a rota, conclui ou adia. Com ele fechado, abre a rota.
+ */
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const href = (event.notification.data && event.notification.data.href) || "/";
+  const data = event.notification.data || {};
+  const action = event.action || "open";
+  const href = typeof data.href === "string" && data.href.startsWith("/") ? data.href : "/app";
   event.waitUntil(
-    self.clients
-      .matchAll({ type: "window", includeUncontrolled: true })
-      .then((clients) => {
-        for (const client of clients) {
-          if ("focus" in client) {
-            if (href !== "/" && "navigate" in client) client.navigate(href);
-            return client.focus();
-          }
-        }
-        return self.clients.openWindow ? self.clients.openWindow(href) : undefined;
-      })
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const client = clients.find((c) => c.focused) || clients.find((c) => c.visibilityState === "visible") || clients[0];
+      if (!client) return self.clients.openWindow(href);
+      client.postMessage({ type: "notification-click", action, href, task: data.task });
+      // Concluir ou adiar resolve ali mesmo, sem tirar a pessoa do que está fazendo.
+      return action === "open" ? client.focus() : undefined;
+    })
   );
 });

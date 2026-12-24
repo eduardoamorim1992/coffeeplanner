@@ -23,9 +23,24 @@ export function PriorityBadge({ value }: { value: string | null | undefined }) {
   );
 }
 
+// Forma diferente por prioridade: não depende só da cor.
+const PRIORITY_SHAPE = {
+  alta: "rotate-45 rounded-[1px]",
+  media: "rounded-full",
+  baixa: "rounded-full border-[1.5px] border-zinc-400 !bg-transparent dark:border-zinc-500",
+} as const;
+
 export function PriorityDot({ value }: { value: string | null | undefined }) {
   const p = normalizePriority(value);
-  return <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[p]}`} title={`Prioridade ${PRIORITY_LABEL[p].toLowerCase()}`} />;
+  const label = `Prioridade ${PRIORITY_LABEL[p].toLowerCase()}`;
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={`inline-block h-2 w-2 shrink-0 ${PRIORITY_DOT[p]} ${PRIORITY_SHAPE[p]}`}
+    />
+  );
 }
 
 const STATUS_STYLE: Record<TaskStatus, string> = {
@@ -62,10 +77,11 @@ export function TaskCheck({
       aria-label={label}
       disabled={disabled}
       onClick={onChange}
-      className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-50 ${
+      // A área de toque é maior que o desenho.
+      className={`relative flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors before:absolute before:-inset-3 before:content-[''] disabled:opacity-50 ${
         checked
           ? "border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500"
-          : "border-muted-foreground/50 hover:border-primary"
+          : "border-muted-foreground/80 hover:border-primary"
       }`}
     >
       {checked ? <Check className="h-3 w-3" strokeWidth={3} aria-hidden /> : null}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { supabase } from "@/lib/supabase";
@@ -9,7 +9,9 @@ import { CheckCircle2, Clock, Link2, Plus, Search, Trash2, UserPlus, UsersRound,
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/Card";
-import { initials, roleLabel } from "@/lib/teamDirectory";
+import { SkeletonRows } from "@/components/ui/Skeleton";
+import { MANAGER_ROLES, initials, roleLabel } from "@/lib/teamDirectory";
+import { confirmDiscard } from "@/lib/uiStore";
 import type { UserManagerRow, UserRow } from "@/types/db";
 import { LeadsPanel } from "@/components/LeadsPanel";
 import { OrganizationsPanel } from "@/components/admin/OrganizationsPanel";
@@ -91,11 +93,13 @@ type DeleteTarget = { id: string; nome?: string | null; email?: string | null };
 function DeleteUserDialog({
   target,
   busy,
+  error,
   onCancel,
   onConfirm,
 }: {
   target: DeleteTarget;
   busy: boolean;
+  error: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -103,80 +107,66 @@ function DeleteUserDialog({
   const expected = String(target.email || target.nome || "").trim().toLowerCase();
   const matches = expected !== "" && typed.trim().toLowerCase() === expected;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onCancel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onCancel]);
-
   return (
-    <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" role="presentation">
-      <button
-        type="button"
-        aria-label="Cancelar"
-        className="absolute inset-0 bg-black/50"
-        onClick={() => !busy && onCancel()}
-      />
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="delete-user-title"
-        className="relative z-10 w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-xl"
-      >
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-red-500/10 text-red-600 dark:text-red-400">
-            <Trash2 className="h-5 w-5" aria-hidden />
-          </div>
-          <div className="min-w-0">
-            <h2 id="delete-user-title" className="text-base font-semibold text-foreground">
-              Excluir conta de {target.nome || "usuário"}?
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Remove o login, o perfil e todos os dados dessa pessoa: atividades, OKRs,
-              insights, vínculos com gestores, compartilhamentos e conexão com o Outlook.
-              <strong className="text-foreground"> Não dá para desfazer.</strong>
-            </p>
-          </div>
-        </div>
-
-        <label htmlFor="delete-user-confirm" className="mt-5 block text-sm text-muted-foreground">
-          Para confirmar, digite{" "}
-          <span className="font-mono font-semibold text-foreground">{expected}</span>
-        </label>
-        <input
-          id="delete-user-confirm"
-          autoFocus
-          autoComplete="off"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && matches && !busy) onConfirm();
-          }}
-          className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/20"
-        />
-
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-          >
+    <Modal
+      open
+      role="alertdialog"
+      onClose={() => {
+        if (!busy) onCancel();
+      }}
+      title={`Excluir a conta de ${target.nome || "usuário"}?`}
+      description="Remove o login, o perfil e todos os dados dessa pessoa: atividades, OKRs, anotações, vínculos com gestores, compartilhamentos e conexão com o Outlook. Não dá para desfazer."
+      footer={
+        <>
+          <ActionButton onClick={onCancel} disabled={busy}>
             Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
+          </ActionButton>
+          <ActionButton
+            type="submit"
+            form="delete-user-form"
+            variant="primary"
             disabled={!matches || busy}
-            className="h-9 rounded-md bg-red-600 px-3 text-sm font-medium text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="bg-red-600 text-white shadow-none hover:bg-red-600/90"
           >
             {busy ? "Excluindo…" : "Excluir definitivamente"}
-          </button>
-        </div>
-      </div>
-    </div>
+          </ActionButton>
+        </>
+      }
+    >
+      <form
+        id="delete-user-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (matches && !busy) onConfirm();
+        }}
+        className="space-y-3"
+      >
+        <Field
+          label={
+            <>
+              Para confirmar, digite <span className="break-all font-mono">{expected}</span>
+            </>
+          }
+          htmlFor="delete-user-confirm"
+        >
+          <input
+            id="delete-user-confirm"
+            data-autofocus
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+        {error ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {error}
+          </p>
+        ) : null}
+      </form>
+    </Modal>
   );
 }
 
@@ -290,6 +280,7 @@ export default function AdminUsers() {
   const navigate = useNavigate();
 
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [relations, setRelations] = useState<UserManagerRow[]>([]);
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
@@ -340,7 +331,7 @@ export default function AdminUsers() {
       setLastLogins({ byAuthId, byEmail });
       setLastLoginError("");
     } catch {
-      setLastLoginError("Não foi possível carregar o último login (disponível só no site publicado).");
+      setLastLoginError("Não foi possível carregar o último login de cada pessoa.");
     }
   }
 
@@ -388,7 +379,7 @@ export default function AdminUsers() {
         setErrorMessage(
           payload?.error ||
             (res.status === 404 || res.status >= 500
-              ? "O servidor não respondeu à exclusão. Ela só funciona no site publicado (Vercel), não no app rodando localmente."
+              ? "O servidor não respondeu. Tente de novo em alguns minutos."
               : "Não foi possível excluir a conta.")
         );
         return;
@@ -406,24 +397,25 @@ export default function AdminUsers() {
   }
 
   // 🔥 LOAD
-  async function loadData() {
-    const { data: usersData } = await supabase
-      .from("users")
-      .select("*")
-      .order("nome");
-
-    const { data: relData } = await supabase
-      .from("user_managers")
-      .select("*");
-
-    setUsers(usersData || []);
-    setRelations(relData || []);
-  }
+  const loadData = useCallback(async () => {
+    const [people, links] = await Promise.all([
+      supabase.from("users").select("*").order("nome"),
+      supabase.from("user_managers").select("*"),
+    ]);
+    setLoaded(true);
+    if (people.error || links.error) {
+      // A lista que já estava na tela continua lá.
+      setErrorMessage("Não foi possível carregar as pessoas. Atualize a página para tentar de novo.");
+      return;
+    }
+    setUsers(people.data);
+    setRelations(links.data);
+  }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData();
     void loadLastLogins();
-  }, []);
+  }, [loadData]);
 
   function validateForm() {
     if (!nome.trim()) {
@@ -486,7 +478,7 @@ export default function AdminUsers() {
         setErrorMessage(
           payload?.error ||
             (res.status === 404 || res.status >= 500
-              ? "O servidor não respondeu. A criação só funciona no site publicado (Vercel)."
+              ? "O servidor não respondeu. Tente de novo em alguns minutos."
               : "Não foi possível criar o usuário.")
         );
         return;
@@ -565,8 +557,9 @@ export default function AdminUsers() {
       .update({ role: newRole })
       .eq("id", id);
     if (error) setErrorMessage(rpcErrorMessage(error, "Não foi possível mudar o papel. Tente de novo."));
+    else setSuccessMessage("Papel alterado");
 
-    loadData();
+    void loadData();
   }
 
   async function addManager(userId: string, managerId: string) {
@@ -577,8 +570,9 @@ export default function AdminUsers() {
       manager_id: managerId,
     });
     if (error) setErrorMessage(rpcErrorMessage(error, "Não foi possível adicionar o gestor. Tente de novo."));
+    else setSuccessMessage("Gestor adicionado");
 
-    loadData();
+    void loadData();
   }
 
   async function removeManager(userId: string, managerId: string) {
@@ -589,8 +583,9 @@ export default function AdminUsers() {
       .eq("user_id", userId)
       .eq("manager_id", managerId);
     if (error) setErrorMessage(rpcErrorMessage(error, "Não foi possível remover o gestor. Tente de novo."));
+    else setSuccessMessage("Gestor removido");
 
-    loadData();
+    void loadData();
   }
 
   // 🔥 PEGAR GESTORES
@@ -632,8 +627,107 @@ export default function AdminUsers() {
   const tab: AdminTab = allowedTabs.includes(requested) ? requested : "usuarios";
   const setTab = (t: AdminTab) => setSearchParams(t === "usuarios" ? {} : { aba: t }, { replace: true });
 
+  async function closeCreate() {
+    if (loading || ((nome.trim() || email.trim() || password) && !(await confirmDiscard()))) return;
+    setCreateOpen(false);
+    setNome("");
+    setEmail("");
+    setPassword("");
+    setErrorMessage("");
+  }
+
   const selectCls =
-    "h-8 rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20 [color-scheme:light] dark:[color-scheme:dark]";
+    "h-9 rounded-md sm:h-8 border border-input bg-background px-2 text-[13px] text-foreground outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20 [color-scheme:light] dark:[color-scheme:dark]";
+
+  /* As mesmas peças na tabela (computador) e nos cartões (celular). */
+  const person = (u: UserRow) => (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground" aria-hidden>
+        {initials(u.nome)}
+      </span>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-medium">{u.nome}</span>
+          {isMe(u) ? <span className="text-xs text-muted-foreground">(você)</span> : null}
+          {u.aprovado === false ? (
+            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">Pendente</span>
+          ) : null}
+        </div>
+        <div className="break-all text-xs text-muted-foreground">{u.email}</div>
+      </div>
+    </div>
+  );
+
+  const roleSelect = (u: UserRow) => (
+    <select value={u.role} onChange={(e) => void updateRole(u.id, e.target.value)} aria-label={`Papel de ${u.nome}`} className={selectCls}>
+      {ROLES.map((r) => (
+        <option key={r} value={r}>
+          {roleLabel(r)}
+        </option>
+      ))}
+    </select>
+  );
+
+  const managers = (u: UserRow) => {
+    const ids = getManagers(u.id);
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        {ids.map((id) => {
+          const name = users.find((x) => x.id === id)?.nome || "Pessoa removida";
+          return (
+            <span key={id} className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-muted/50 pl-2 pr-0.5 text-xs sm:h-7">
+              {name}
+              <button
+                type="button"
+                onClick={() => void removeManager(u.id, id)}
+                aria-label={`Remover ${name} dos gestores de ${u.nome}`}
+                className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-400 sm:p-1"
+              >
+                <X className="h-3 w-3" aria-hidden />
+              </button>
+            </span>
+          );
+        })}
+        <AddManagerMenu
+          candidates={users
+            .filter((x) => x.id !== u.id && MANAGER_ROLES.includes(x.role) && !ids.includes(x.id))
+            .map((x) => ({ id: x.id, nome: x.nome }))}
+          onPick={(managerId) => void addManager(u.id, managerId)}
+        />
+      </div>
+    );
+  };
+
+  const access = (u: UserRow) => {
+    const acc = describeAccess(u.last_seen_at, lastLoginOf(u));
+    return acc ? (
+      <div className={`space-y-0.5 text-xs ${acc.stale ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
+        {acc.lines.map((line) => (
+          <div key={line} className="xl:whitespace-nowrap">
+            {line}
+          </div>
+        ))}
+      </div>
+    ) : (
+      <span className="text-xs text-muted-foreground">Sem registro</span>
+    );
+  };
+
+  const deleteButton = (u: UserRow) =>
+    isMe(u) ? null : (
+      <button
+        type="button"
+        onClick={() => {
+          setErrorMessage("");
+          setDeleteTarget(u);
+        }}
+        aria-label={`Excluir a conta de ${u.nome}`}
+        title="Excluir conta"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-400 sm:h-8 sm:w-8"
+      >
+        <Trash2 className="h-4 w-4" aria-hidden />
+      </button>
+    );
 
   return (
     <AppShell crumbs={[{ label: "Administração", to: "/admin/users" }, ADMIN_TAB_LABEL[tab]]}>
@@ -667,7 +761,7 @@ export default function AdminUsers() {
         }
       />
 
-      <div role="tablist" aria-label="Seções da administração" className="flex gap-5 overflow-x-auto border-b border-border">
+      <div role="tablist" aria-label="Seções da administração" className="flex gap-5 overflow-x-auto overflow-y-hidden border-b border-border">
         {(
           [
             ["usuarios", "Usuários", users.length, "muted"],
@@ -684,7 +778,7 @@ export default function AdminUsers() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors ${
+            className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors ${
               tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -706,7 +800,7 @@ export default function AdminUsers() {
         ))}
       </div>
 
-      {errorMessage && !createOpen ? (
+      {errorMessage && !createOpen && !deleteTarget ? (
         <div role="alert" className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
           <span className="flex-1">{errorMessage}</span>
           <button type="button" onClick={() => setErrorMessage("")} aria-label="Fechar aviso" className="rounded p-0.5 hover:bg-red-500/10">
@@ -752,121 +846,60 @@ export default function AdminUsers() {
             </div>
             {lastLoginError ? <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">{lastLoginError}</p> : null}
 
-            {filteredUsers.length === 0 ? (
+            {!loaded ? (
+              <SkeletonRows rows={6} className="p-3" />
+            ) : filteredUsers.length === 0 ? (
               <EmptyState
                 icon={<UsersRound />}
                 title={listSearch.trim() ? "Nenhum usuário encontrado" : "Nenhum usuário ainda"}
                 description={listSearch.trim() ? "Confira o nome ou o e-mail digitado." : undefined}
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[880px] text-sm">
+              <>
+                <ul className="divide-y divide-border lg:hidden">
+                  {filteredUsers.map((u) => (
+                    <li key={u.id} className="space-y-3 px-3 py-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        {person(u)}
+                        {deleteButton(u)}
+                      </div>
+                      <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 [&_dt]:text-xs [&_dt]:text-muted-foreground">
+                        <dt>Papel</dt>
+                        <dd>{roleSelect(u)}</dd>
+                        <dt>Gestores</dt>
+                        <dd>{managers(u)}</dd>
+                        <dt>Acesso</dt>
+                        <dd>{access(u)}</dd>
+                      </dl>
+                    </li>
+                  ))}
+                </ul>
+
+                <table className="hidden w-full text-sm lg:table">
                   <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                     <tr>
                       <th className="px-3 py-2.5 font-medium">Pessoa</th>
                       <th className="w-40 px-3 py-2.5 font-medium">Papel</th>
                       <th className="px-3 py-2.5 font-medium">Gestores</th>
-                      <th className="w-56 px-3 py-2.5 font-medium">Acesso</th>
+                      <th className="w-64 px-3 py-2.5 font-medium">Acesso</th>
                       <th className="w-12 px-3 py-2.5">
                         <span className="sr-only">Ações</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {filteredUsers.map((u) => {
-                      const managersIds = getManagers(u.id);
-                      const acc = describeAccess(u.last_seen_at, lastLoginOf(u));
-                      return (
-                        <tr key={u.id} className="align-top transition-colors hover:bg-muted/30">
-                          <td className="px-3 py-3">
-                            <div className="flex items-center gap-2.5">
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground">
-                                {initials(u.nome)}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-medium">{u.nome}</span>
-                                  {isMe(u) ? <span className="text-xs text-muted-foreground">(você)</span> : null}
-                                  {u.aprovado === false ? (
-                                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
-                                      Pendente
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <div className="truncate text-xs text-muted-foreground">{u.email}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-3 py-3">
-                            <select value={u.role} onChange={(e) => updateRole(u.id, e.target.value)} aria-label={`Papel de ${u.nome}`} className={selectCls}>
-                              {ROLES.map((r) => (
-                                <option key={r} value={r}>
-                                  {roleLabel(r)}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-3 py-3">
-                            <div className="flex flex-wrap items-center gap-1">
-                              {managersIds.map((mId: string) => {
-                                const manager = users.find((x) => x.id === mId);
-                                return (
-                                  <span key={mId} className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-muted/50 pl-2 pr-1 text-xs">
-                                    {manager?.nome || "?"}
-                                    <button
-                                      type="button"
-                                      onClick={() => removeManager(u.id, mId)}
-                                      aria-label={`Remover ${manager?.nome || "gestor"} dos gestores de ${u.nome}`}
-                                      className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
-                                    >
-                                      <X className="h-3 w-3" aria-hidden />
-                                    </button>
-                                  </span>
-                                );
-                              })}
-                              <AddManagerMenu
-                                candidates={users
-                                  .filter(
-                                    (x) =>
-                                      x.id !== u.id &&
-                                      (x.role === "diretor" || x.role === "coordenador" || x.role === "supervisor" || x.role === "gerente") &&
-                                      !managersIds.includes(x.id)
-                                  )
-                                  .map((x) => ({ id: x.id, nome: x.nome }))}
-                                onPick={(managerId) => void addManager(u.id, managerId)}
-                              />
-                            </div>
-                          </td>
-                          <td className="px-3 py-3">
-                            {acc ? (
-                              <div className={`space-y-0.5 text-xs ${acc.stale ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
-                                {acc.lines.map((line) => (
-                                  <div key={line}>{line}</div>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-3 text-right">
-                            {isMe(u) ? null : (
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(u)}
-                                aria-label={`Excluir a conta de ${u.nome}`}
-                                title="Excluir conta"
-                                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden />
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {filteredUsers.map((u) => (
+                      <tr key={u.id} className="align-top transition-colors hover:bg-muted/30">
+                        <td className="px-3 py-3">{person(u)}</td>
+                        <td className="px-3 py-3">{roleSelect(u)}</td>
+                        <td className="px-3 py-3">{managers(u)}</td>
+                        <td className="px-3 py-3">{access(u)}</td>
+                        <td className="px-3 py-3 text-right">{deleteButton(u)}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
-              </div>
+              </>
             )}
           </div>
         </>
@@ -894,14 +927,14 @@ export default function AdminUsers() {
                       </span>
                       <div className="min-w-0">
                         <div className="font-medium">{u.nome}</div>
-                        <div className="truncate text-xs text-muted-foreground">
+                        <div className="break-words text-xs text-muted-foreground">
                           {u.email}
                           {u.created_at ? ` · cadastro em ${new Date(u.created_at).toLocaleDateString("pt-BR")}` : ""}
                         </div>
                       </div>
                     </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                      <label className="flex w-full items-center gap-2 text-xs text-muted-foreground sm:w-auto">
                         Papel
                         <select
                           value={u.role || "assistente"}
@@ -916,11 +949,18 @@ export default function AdminUsers() {
                           ))}
                         </select>
                       </label>
-                      <ActionButton onClick={() => setDeleteTarget(u)}>Recusar</ActionButton>
+                      <ActionButton
+                        onClick={() => {
+                          setErrorMessage("");
+                          setDeleteTarget(u);
+                        }}
+                      >
+                        Recusar
+                      </ActionButton>
                       <button
                         type="button"
-                        onClick={() => approveUser(u)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-sm font-medium text-white transition-colors hover:bg-emerald-500 sm:h-8"
+                        onClick={() => void approveUser(u)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-700 px-3 text-sm font-medium text-white transition-colors hover:bg-emerald-600 sm:h-8"
                       >
                         <CheckCircle2 className="h-4 w-4" aria-hidden /> Aprovar
                       </button>
@@ -944,14 +984,12 @@ export default function AdminUsers() {
 
       <Modal
         open={createOpen}
-        onClose={() => {
-          if (!loading) setCreateOpen(false);
-        }}
+        onClose={() => void closeCreate()}
         title="Novo usuário"
         description="A conta já nasce aprovada. Passe a senha inicial para a pessoa por um canal seguro."
         footer={
           <>
-            <ActionButton onClick={() => setCreateOpen(false)} disabled={loading}>
+            <ActionButton onClick={() => void closeCreate()} disabled={loading}>
               Cancelar
             </ActionButton>
             <ActionButton type="submit" form="create-user-form" variant="primary" disabled={loading}>
@@ -989,7 +1027,7 @@ export default function AdminUsers() {
             </Field>
           </div>
           {errorMessage ? (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="text-sm text-red-700 dark:text-red-400">
               {errorMessage}
             </p>
           ) : null}
@@ -1001,7 +1039,11 @@ export default function AdminUsers() {
           key={deleteTarget.id}
           target={deleteTarget}
           busy={deleting}
-          onCancel={() => setDeleteTarget(null)}
+          error={errorMessage}
+          onCancel={() => {
+            setErrorMessage("");
+            setDeleteTarget(null);
+          }}
           onConfirm={() => void confirmDeleteUser()}
         />
       ) : null}

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 
 /** Cartão padrão das telas internas, com cabeçalho opcional. */
 export function Card({
@@ -32,37 +33,47 @@ export function Card({
   );
 }
 
-/** Indicador numérico (KPI). */
+/** Indicador numérico (KPI). Com `to`, leva à lista por trás do número. */
 export function StatTile({
   label,
   value,
   hint,
   icon,
   tone = "default",
+  to,
 }: {
   label: ReactNode;
   value: ReactNode;
   hint?: ReactNode;
   icon?: ReactNode;
   tone?: "default" | "danger" | "success" | "warning";
+  to?: string;
 }) {
   const toneClass =
     tone === "danger"
-      ? "text-red-600 dark:text-red-400"
+      ? "text-red-700 dark:text-red-400"
       : tone === "success"
-        ? "text-emerald-600 dark:text-emerald-400"
+        ? "text-emerald-700 dark:text-emerald-400"
         : tone === "warning"
-          ? "text-amber-600 dark:text-amber-400"
+          ? "text-amber-700 dark:text-amber-400"
           : "text-foreground";
-  return (
-    <div className="rounded-lg border border-border bg-card p-4">
+  const boxClass = "block rounded-lg border border-border bg-card p-4";
+  const content = (
+    <>
       <div className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
         <span className="truncate">{label}</span>
         {icon ? <span className={`shrink-0 [&_svg]:h-4 [&_svg]:w-4 ${tone === "default" ? "" : toneClass}`}>{icon}</span> : null}
       </div>
       <div className={`mt-1.5 text-2xl font-semibold tabular-nums ${toneClass}`}>{value}</div>
-      {hint ? <div className="mt-0.5 truncate text-xs text-muted-foreground">{hint}</div> : null}
-    </div>
+      {hint ? <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{hint}</div> : null}
+    </>
+  );
+  return to ? (
+    <Link to={to} className={`${boxClass} transition-colors hover:bg-muted/50`}>
+      {content}
+    </Link>
+  ) : (
+    <div className={boxClass}>{content}</div>
   );
 }
 

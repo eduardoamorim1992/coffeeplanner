@@ -1,3 +1,4 @@
+import { failure } from "@/lib/quickInsightsRepository";
 import { supabase } from "@/lib/supabase";
 
 export type InsightTagPreset = {
@@ -75,7 +76,7 @@ function localFallbackTextTemplates(): InsightTextTemplate[] {
 }
 
 export function presetsTablesMissingHint(): string {
-  return "Execute o SQL das tabelas quick_insight_tag_presets e quick_insight_text_templates no SQL Editor do Supabase.";
+  return "Recurso indisponível no momento. Fale com o suporte.";
 }
 
 export async function loadTagPresetsWithSeed(): Promise<{
@@ -102,7 +103,7 @@ export async function loadTagPresetsWithSeed(): Promise<{
         usedLocalFallback: true,
       };
     }
-    return { items: [], error: error.message, usedLocalFallback: false };
+    return { items: [], error: failure(error), usedLocalFallback: false };
   }
 
   if (!rows?.length) {
@@ -125,7 +126,7 @@ export async function loadTagPresetsWithSeed(): Promise<{
           usedLocalFallback: true,
         };
       }
-      return { items: [], error: ins.error.message, usedLocalFallback: false };
+      return { items: [], error: failure(ins.error), usedLocalFallback: false };
     }
     return {
       items: (ins.data ?? []).map(mapTagRow),
@@ -161,7 +162,7 @@ export async function loadTextTemplatesWithSeed(): Promise<{
         usedLocalFallback: true,
       };
     }
-    return { items: [], error: error.message, usedLocalFallback: false };
+    return { items: [], error: failure(error), usedLocalFallback: false };
   }
 
   if (!rows?.length) {
@@ -183,7 +184,7 @@ export async function loadTextTemplatesWithSeed(): Promise<{
           usedLocalFallback: true,
         };
       }
-      return { items: [], error: ins.error.message, usedLocalFallback: false };
+      return { items: [], error: failure(ins.error), usedLocalFallback: false };
     }
     return {
       items: (ins.data ?? []).map(mapTplRow),
@@ -247,7 +248,7 @@ export async function updateTagPreset(
     .eq("id", id)
     .eq("user_id", user.id);
 
-  return { error: error?.message ?? null };
+  return { error: failure(error) };
 }
 
 export async function insertTagPreset(input: {
@@ -290,7 +291,7 @@ export async function insertTagPreset(input: {
     if (isTableMissingError(error?.message)) {
       return { item: null, error: presetsTablesMissingHint() };
     }
-    return { item: null, error: error?.message ?? "Falha ao criar tag." };
+    return { item: null, error: failure(error) ?? "Não foi possível criar a tag." };
   }
   return { item: mapTagRow(data), error: null };
 }
@@ -321,7 +322,7 @@ export async function deleteTagPreset(id: string): Promise<{
     .eq("id", id)
     .eq("user_id", user.id);
 
-  return { error: error?.message ?? null };
+  return { error: failure(error) };
 }
 
 export async function updateTextTemplate(
@@ -346,7 +347,7 @@ export async function updateTextTemplate(
     .eq("id", id)
     .eq("user_id", user.id);
 
-  return { error: error?.message ?? null };
+  return { error: failure(error) };
 }
 
 export async function insertTextTemplate(input: {
@@ -386,7 +387,7 @@ export async function insertTextTemplate(input: {
     if (isTableMissingError(error?.message)) {
       return { item: null, error: presetsTablesMissingHint() };
     }
-    return { item: null, error: error?.message ?? "Falha ao criar modelo." };
+    return { item: null, error: failure(error) ?? "Não foi possível criar o atalho." };
   }
   return { item: mapTplRow(data), error: null };
 }
@@ -417,5 +418,5 @@ export async function deleteTextTemplate(id: string): Promise<{
     .eq("id", id)
     .eq("user_id", user.id);
 
-  return { error: error?.message ?? null };
+  return { error: failure(error) };
 }

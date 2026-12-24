@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useDialogKeys } from "@/hooks/useDialogKeys";
 
 /**
  * Janela modal do sistema: fundo escurecido, Esc fecha, foco preso dentro
@@ -15,6 +16,7 @@ export function Modal({
   footer,
   size = "md",
   role = "dialog",
+  dismissable = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -24,59 +26,21 @@ export function Modal({
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
   role?: "dialog" | "alertdialog";
+  /** false: Esc e clique fora não fecham (há algo digitado que se perderia). */
+  dismissable?: boolean;
 }) {
   const titleId = useId();
   const descId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const panel = panelRef.current;
-
-    // Foca o primeiro campo (ou o próprio painel).
-    requestAnimationFrame(() => {
-      const first = panel?.querySelector<HTMLElement>(
-        "[data-autofocus], input:not([type=hidden]):not([disabled]), textarea, select, button:not([data-modal-close])"
-      );
-      (first ?? panel)?.focus();
-    });
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onCloseRef.current();
-        return;
-      }
-      if (e.key !== "Tab" || !panel) return;
-      const items = Array.from(
-        panel.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter((el) => el.offsetParent !== null);
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      document.body.style.overflow = prevOverflow;
-      previous?.focus?.();
-    };
-  }, [open]);
+  const dismiss = () => {
+    if (dismissable) onClose();
+  };
+  useDialogKeys(
+    open,
+    panelRef,
+    dismiss,
+    "[data-autofocus], input:not([type=hidden]):not([disabled]), textarea, select, button:not([data-modal-close])"
+  );
 
   if (!open) return null;
 
@@ -84,7 +48,7 @@ export function Modal({
 
   return createPortal(
     <div className="fixed inset-0 z-[200] flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onMouseDown={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onMouseDown={dismiss} aria-hidden />
       <div
         ref={panelRef}
         role={role}

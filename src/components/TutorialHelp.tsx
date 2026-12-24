@@ -1,337 +1,258 @@
+import { useState, type ReactNode } from "react";
 import {
-  useCallback,
-  useEffect,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
-import { createPortal } from "react-dom";
-import { ActionButton } from "@/components/ui/ActionButton";
-import {
-  BookOpen,
-  CalendarDays,
-  LayoutDashboard,
-  Share2,
-  Users,
-  X,
-  KeyRound,
-  Sparkles,
-  Repeat,
-  RefreshCw,
+  Bell,
   CalendarCheck2,
+  CalendarDays,
+  ChevronDown,
+  CopyPlus,
+  Keyboard,
+  KeyRound,
+  LayoutDashboard,
   Lightbulb,
-  HelpCircle,
   Link2,
-  UserPlus,
+  ListChecks,
+  ListPlus,
+  Share2,
+  Sparkles,
+  Target,
+  UsersRound,
+  type LucideIcon,
 } from "lucide-react";
+import { ActionButton } from "@/components/ui/ActionButton";
+import { Modal } from "@/components/ui/Modal";
 
-function Section({
-  icon: Icon,
-  title,
-  children,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="rounded-lg border border-border bg-muted/30 px-3 py-3 sm:px-4">
-      <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
-        <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-        {title}
-      </h3>
-      <div className="space-y-2 text-xs leading-relaxed text-muted-foreground sm:text-sm">
-        {children}
-      </div>
-    </section>
-  );
+/** Nome de botão, tela ou tecla dentro do texto. */
+function B({ children }: { children: ReactNode }) {
+  return <strong className="font-medium text-foreground">{children}</strong>;
 }
 
-export function TutorialModal({ onClose }: { onClose: () => void }) {
-  const onKey = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    },
-    [onClose]
-  );
+const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
+  {
+    icon: Sparkles,
+    title: "Primeiro acesso",
+    text: [
+      <>
+        Entre com seu e-mail e senha. Se a sua empresa ainda não usa o sistema, toque em <B>Criar conta grátis</B> na tela
+        de login: você entra como administrador. Se alguém da empresa já usa, peça o link de convite.
+      </>,
+      <>
+        Depois do cadastro, abra o link de confirmação que chega no seu e-mail. Se não chegar, use{" "}
+        <B>Reenviar e-mail de confirmação</B>.
+      </>,
+    ],
+  },
+  {
+    icon: ListPlus,
+    title: "Montar sua rotina",
+    text: [
+      <>
+        Na primeira vez, o <B>Início</B> mostra <B>Monte sua rotina</B>: escreva uma atividade por linha e o sistema cria
+        as próximas 4 semanas, só nos dias úteis.
+      </>,
+      <>
+        Depois, use <B>Nova atividade</B>, no topo de qualquer tela. Em <B>Repetir</B>, escolha se ela volta nos dias
+        úteis, todo dia, toda semana ou todo mês.
+      </>,
+      <>Ao editar ou excluir uma atividade que se repete, você escolhe se a mudança vale também para as próximas iguais.</>,
+    ],
+  },
+  {
+    icon: CalendarDays,
+    title: "Agenda do mês e da semana",
+    text: [
+      <>
+        Em <B>Minha agenda</B>, clique no texto da atividade para concluir ou reabrir. O lápis edita.
+      </>,
+      <>
+        No <B>Mês</B>, ficam em amarelo os dias que passaram com algo pendente e em verde os dias com tudo concluído.
+      </>,
+      <>
+        Na <B>Semana</B>, escreva em <B>Adicionar</B> e tecle Enter. O ícone de repetir cria a mesma atividade em outros
+        dias.
+      </>,
+    ],
+  },
+  {
+    icon: CopyPlus,
+    title: "Copiar a rotina para o mês seguinte",
+    text: [
+      <>
+        No topo da agenda, o botão <B>Copiar</B> leva a rotina do mês que está na tela para o mês seguinte. O que você faz
+        toda semana vai para todas as semanas.
+      </>,
+      <>
+        Feriados nacionais e atividades que já existem ficam de fora. Antes de criar, o sistema mostra quantas são. Dá para
+        desfazer.
+      </>,
+    ],
+  },
+  {
+    icon: ListChecks,
+    title: "Tarefas",
+    text: [
+      <>
+        A tela <B>Tarefas</B> junta tudo em uma lista, com filtros de período, prioridade e situação. Selecione várias para
+        concluir, mudar a data ou excluir de uma vez.
+      </>,
+    ],
+  },
+  {
+    icon: Bell,
+    title: "Avisos",
+    text: [
+      <>
+        O sino guarda os lembretes das atividades com horário, o resumo da manhã, o fechamento do dia e os pedidos dos
+        colegas. Dá para concluir ou adiar pelo próprio aviso.
+      </>,
+      <>
+        Os avisos chegam enquanto o sistema está aberto numa aba ou instalado como aplicativo. Em{" "}
+        <B>Configurações → Notificações</B>, escolha o que avisar e o horário de silêncio.
+      </>,
+    ],
+  },
+  {
+    icon: Target,
+    title: "Metas (OKRs)",
+    text: [
+      <>
+        Na sua agenda, a aba <B>OKRs</B> guarda cada objetivo com os resultados-chave e o prazo. O sistema avisa quando o
+        prazo está perto.
+      </>,
+    ],
+  },
+  {
+    icon: UsersRound,
+    title: "Equipe, para gestores",
+    text: [
+      <>
+        Em <B>Equipe</B>, o botão <B>Cadastrar colaborador</B> cria o acesso na hora, com uma senha temporária para você
+        enviar pelo WhatsApp. No primeiro acesso, a pessoa cria a senha dela.
+      </>,
+      <>
+        A mesma tela mostra quem está com atividades atrasadas. O ícone de olho escolhe quem aparece no seu menu lateral.
+      </>,
+      <>Na agenda de alguém da equipe, você conclui, edita e exclui. Só a própria pessoa cria atividades.</>,
+    ],
+  },
+  {
+    icon: LayoutDashboard,
+    title: "Dashboard, para gestores",
+    text: [
+      <>
+        Mostra as atividades da equipe nos últimos 7, 30 ou 365 dias: quanto foi concluído, por dia e por pessoa, e o que
+        tem prioridade alta e continua em aberto.
+      </>,
+    ],
+  },
+  {
+    icon: Share2,
+    title: "Compartilhamentos",
+    text: [
+      <>
+        Peça para ver a agenda de um colega pelo e-mail dele. Se ele aceitar, o nome aparece no seu menu, só para ver. Quem
+        compartilhou pode parar quando quiser.
+      </>,
+    ],
+  },
+  {
+    icon: CalendarCheck2,
+    title: "Outlook",
+    text: [
+      <>
+        Em <B>Minha agenda</B>, toque em <B>Conectar Outlook</B>, entre na sua conta da Microsoft e autorize. É só uma vez.
+      </>,
+      <>
+        Os compromissos dos próximos 90 dias entram como atividades. Para buscar novidades, use <B>Sincronizar Outlook</B>.
+      </>,
+    ],
+  },
+  {
+    icon: Lightbulb,
+    title: "Anotação rápida",
+    text: [
+      <>
+        O ícone de lâmpada guarda uma ideia sem sair da tela. Só você vê suas anotações. As concluídas somem depois de 24
+        horas.
+      </>,
+    ],
+  },
+  {
+    icon: Link2,
+    title: "Links",
+    text: [
+      <>
+        Guarde em <B>Links</B> os endereços que você abre todo dia. Um clique abre o site em outra aba. Eles também
+        aparecem no Início.
+      </>,
+    ],
+  },
+  {
+    icon: KeyRound,
+    title: "Senha",
+    text: [
+      <>
+        Para trocar a senha, abra <B>Configurações → Segurança</B>. Se esqueceu, toque em <B>Esqueceu a senha?</B> na tela
+        de login e siga o link que chega no seu e-mail.
+      </>,
+    ],
+  },
+  {
+    icon: Keyboard,
+    title: "Atalhos de teclado",
+    text: [
+      <>
+        <B>N</B> cria uma atividade, <B>Ctrl + K</B> busca e <B>Alt + Shift + I</B> abre a anotação rápida. A tecla{" "}
+        <B>?</B> mostra todos os atalhos.
+      </>,
+    ],
+  },
+];
 
-  useEffect(() => {
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onKey]);
-
-  const layer = (
-    <div
-      className="fixed inset-0 z-[100050] flex items-center justify-center p-3 sm:p-5"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="tutorial-title"
-    >
-      <button
-        type="button"
-        className="absolute inset-0 bg-black/50"
-        aria-label="Fechar tutorial"
-        onClick={onClose}
-      />
-      <div
-        className="relative z-10 flex max-h-[min(90dvh,760px)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-background shadow-xl ring-1 ring-white/10 dark:bg-zinc-950 dark:ring-white/5"
-      >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            <p
-              id="tutorial-title"
-              className="text-base font-semibold leading-tight text-foreground"
-            >
-              Guia rápido — CoffePlanner
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Passo a passo para usar o sistema no dia a dia.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label="Fechar"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5 sm:py-4">
-          <Section icon={Sparkles} title="Primeiro acesso">
-            <p>
-              Faça login com o e-mail e a senha cadastrados. Se a sua empresa
-              ainda não usa o sistema, clique em{" "}
-              <strong className="text-foreground">Criar conta grátis</strong> na
-              tela de login: você cria a conta e entra como administrador da
-              sua empresa. O nome da empresa você ajusta depois, em{" "}
-              <strong className="text-foreground">Configurações → Empresa</strong>.
-              Se alguém da sua empresa já usa, peça a ele o{" "}
-              <strong className="text-foreground">link de convite</strong>.
-            </p>
-            <p>
-              Depois do cadastro, abra o link de confirmação que enviamos para o
-              seu e-mail antes de entrar.
-            </p>
-          </Section>
-
-          <Section icon={Users} title="Menu lateral (usuários)">
-            <p>
-              À esquerda aparecem as <strong className="text-foreground">pessoas</strong>{" "}
-              que você acompanha: sua equipe (se for gestor) e colegas que
-              autorizaram ver as atividades deles em{" "}
-              <strong className="text-foreground">Compartilhamentos</strong>.
-            </p>
-            <p>
-              O administrador escolhe quem aparece na lista em{" "}
-              <strong className="text-foreground">Equipe</strong>, clicando no
-              ícone de olho ao lado de cada pessoa.
-            </p>
-            <p>
-              Toque no nome para abrir o <strong className="text-foreground">calendário</strong>{" "}
-              daquela pessoa. O número ao lado indica as tarefas ainda não concluídas (no grupo, a soma de todos).
-            </p>
-          </Section>
-
-          <Section icon={CalendarDays} title="Calendário e atividades">
-            <p>
-              No calendário, adicione atividades por dia, marque como concluídas
-              e use o gráfico ou a aba <strong className="text-foreground">OKR</strong>{" "}
-              para acompanhar objetivos, quando disponível.
-            </p>
-            <p>
-              Gestores costumam ver a equipe agregada; analistas veem em geral
-              só o próprio planejamento, salvo permissões extras.
-            </p>
-          </Section>
-
-          <Section icon={Repeat} title="Replicar na semana (ícone de repetir)">
-            <p>
-              Na visão <strong className="text-foreground">Semana</strong>, cada
-              atividade tem um botão com ícone de repetir (azul). Ele abre um
-              painel para escolher em quais{" "}
-              <strong className="text-foreground">dias da semana</strong> do{" "}
-              <strong className="text-foreground">mês atual</strong> você quer
-              criar a mesma tarefa (mesmo texto, horário e prioridade).
-            </p>
-            <p>
-              Há atalhos: dias da semana que já têm atividades nesta semana,
-              segunda a sexta, semana inteira ou só o mesmo dia da semana da
-              tarefa original. O sistema não duplica se já existir uma combinação
-              igual (data + hora + título + prioridade).
-            </p>
-          </Section>
-
-          <Section icon={RefreshCw} title="Replicar para o próximo mês (botão azul)">
-            <p>
-              No topo do calendário, o botão{" "}
-              <strong className="text-foreground">Replicar p/ próximo mês</strong>{" "}
-              usa o <strong className="text-foreground">mês que está visível</strong>{" "}
-              na aba <strong className="text-foreground">Mensal</strong> como
-              origem. Depois de confirmar, o sistema copia cada atividade desse
-              mês para <strong className="text-foreground">todas as datas do mês seguinte</strong>{" "}
-              que coincidem com o <strong className="text-foreground">mesmo dia da semana</strong>{" "}
-              (ex.: toda segunda, toda terça…). Atividades já existentes no
-              destino com o mesmo horário e título são ignoradas.
-            </p>
-            <p>
-              Esse botão só aparece quando você está vendo{" "}
-              <strong className="text-foreground">o seu próprio calendário</strong>{" "}
-              (não o de outro usuário no menu lateral).
-            </p>
-          </Section>
-
-          <Section icon={CalendarCheck2} title="Conectar o Outlook (agenda automática)">
-            <p>
-              No calendário, toque em{" "}
-              <strong className="text-foreground">Conectar Outlook</strong>, faça
-              login na sua conta da Microsoft e autorize. É preciso fazer isso{" "}
-              <strong className="text-foreground">uma única vez</strong>.
-            </p>
-            <p>
-              A partir daí, seus compromissos da agenda do Outlook entram{" "}
-              <strong className="text-foreground">automaticamente</strong> como
-              atividades (próximos 90 dias), com o prefixo{" "}
-              <strong className="text-foreground">[Outlook]</strong> no título.
-              Depois de conectado, o botão vira{" "}
-              <strong className="text-foreground">Sincronizar Outlook</strong> para
-              buscar novidades quando quiser. Disponível só no{" "}
-              <strong className="text-foreground">seu calendário</strong>.
-            </p>
-          </Section>
-
-          <Section icon={Lightbulb} title="Insight rápido (notação rápida)">
-            <p>
-              O botão flutuante de <strong className="text-foreground">insight rápido</strong>{" "}
-              (canto da tela) abre uma captura rápida: anote ideias em uma ou duas
-              frases, use tags e modelos quando disponíveis, e salve na lista.
-              Atalho de teclado:{" "}
-              <strong className="text-foreground">Alt + Shift + I</strong>.
-            </p>
-            <p>
-              Os insights ficam na sua conta: você pode editar, marcar como
-              concluído, fixar, copiar ou exportar — são independentes do
-              calendário de atividades.
-            </p>
-          </Section>
-
-          <Section icon={LayoutDashboard} title="Dashboard">
-            <p>
-              O <strong className="text-foreground">Dashboard</strong>{" "}
-              (menu superior, para perfis com acesso) mostra indicadores do
-              período — visão da organização ou da sua equipe, conforme seu
-              papel.
-            </p>
-          </Section>
-
-          <Section icon={Share2} title="Compartilhamentos">
-            <p>
-              Em <strong className="text-foreground">Compartilhamentos</strong>{" "}
-              você pode pedir por email permissão para ver as atividades de um
-              colega. Ele aprova ou recusa; se aprovar, o nome dele aparece no
-              menu para você acompanhar.
-            </p>
-          </Section>
-
-          <Section icon={UserPlus} title="Cadastrar colaborador (gestores)">
-            <p>
-              Em <strong className="text-foreground">Equipe</strong>, o botão{" "}
-              <strong className="text-foreground">Cadastrar colaborador</strong>{" "}
-              cria o acesso na hora, com uma senha temporária. Envie o acesso por
-              WhatsApp ou copie a mensagem: no primeiro login a pessoa cria a
-              senha dela.
-            </p>
-            <p>
-              Quem você cadastra já entra na sua lista do menu lateral.
-            </p>
-          </Section>
-
-          <Section icon={Link2} title="Links">
-            <p>
-              Guarde em <strong className="text-foreground">Links</strong> os
-              endereços que você abre todo dia (ERP, portais, planilhas). Um
-              clique abre o site numa aba nova do navegador. Os mais recentes
-              também aparecem no Início.
-            </p>
-          </Section>
-
-          <Section icon={KeyRound} title="Senha e conta">
-            <p>
-              Para trocar a senha, abra{" "}
-              <strong className="text-foreground">Configurações → Segurança</strong>. Em{" "}
-              <strong className="text-foreground">Esqueci minha senha</strong>{" "}
-              na tela de login você recebe um link por email para redefinir.
-            </p>
-          </Section>
-        </div>
-
-        <div className="shrink-0 border-t border-border bg-muted/20 px-4 py-3 sm:px-5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground hover:opacity-95"
-          >
-            Entendi
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
-  if (typeof document === "undefined") return null;
-
-  return createPortal(layer, document.body);
-}
-
-/** Botão que abre o guia (use no header ou em qualquer tela logada). */
-export function TutorialHelpButton({
-  className = "",
-  collapsedLabel,
-  iconOnly,
+/** Guia de uso: um assunto por vez. */
+export function TutorialModal({
+  onClose,
+  start = 1,
 }: {
-  className?: string;
-  /** Se definido, esconde o texto em telas pequenas */
-  collapsedLabel?: boolean;
-  /** Só o ícone (barra do topo) */
-  iconOnly?: boolean;
+  onClose: () => void;
+  /** Assunto que já vem aberto. Quem está dentro do sistema já passou do primeiro acesso. */
+  start?: number;
 }) {
-  const [open, setOpen] = useState(false);
-
   return (
-    <>
-      {iconOnly ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          title="Como usar o sistema"
-          aria-label="Como usar o sistema"
-          className={`touch-target rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${className}`}
-        >
-          <HelpCircle className="h-[18px] w-[18px]" aria-hidden />
-        </button>
-      ) : (
-        <ActionButton
-          onClick={() => setOpen(true)}
-          title="Como usar o sistema"
-          variant="secondary"
-          icon={<BookOpen className="h-4 w-4" aria-hidden />}
-          className={className}
-        >
-          <span className={collapsedLabel ? "hidden sm:inline" : ""}>Tutorial</span>
+    <Modal
+      open
+      onClose={onClose}
+      title="Como usar o Coffe Planner"
+      description="Toque em um assunto para abrir."
+      footer={
+        <ActionButton variant="primary" onClick={onClose}>
+          Fechar
         </ActionButton>
-      )}
-      {open ? <TutorialModal onClose={() => setOpen(false)} /> : null}
-    </>
+      }
+    >
+      <div className="-my-2 divide-y divide-border">
+        {TOPICS.map(({ icon: Icon, title, text }, i) => (
+          <details key={title} open={i === start} className="group">
+            <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-md py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+              <span className="min-w-0 flex-1">{title}</span>
+              <ChevronDown
+                className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                aria-hidden
+              />
+            </summary>
+            <div className="space-y-2 pb-4 pl-[1.625rem] pr-2 text-[13px] leading-relaxed text-muted-foreground">
+              {text.map((p, j) => (
+                <p key={j}>{p}</p>
+              ))}
+            </div>
+          </details>
+        ))}
+      </div>
+    </Modal>
   );
 }
 
-/** Link de texto para a tela de login (mesmo conteúdo do tutorial). */
+/** Link da tela de login para o mesmo guia. */
 export function LoginTutorialLink() {
   const [open, setOpen] = useState(false);
   return (
@@ -339,11 +260,11 @@ export function LoginTutorialLink() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="block w-full text-center text-sm text-zinc-400 hover:text-white underline underline-offset-2"
+        className="block w-full text-center text-xs text-zinc-400 transition-colors hover:text-zinc-200"
       >
-        Guia rápido — como usar o sistema
+        Como usar o sistema
       </button>
-      {open ? <TutorialModal onClose={() => setOpen(false)} /> : null}
+      {open ? <TutorialModal start={0} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

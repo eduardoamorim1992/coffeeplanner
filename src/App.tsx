@@ -10,7 +10,7 @@ import { Toaster } from "sonner";
 import { DesktopNotifyProvider } from "@/contexts/DesktopNotifyContext";
 import { AuthHtmlChrome } from "@/components/AuthHtmlChrome";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
-import { TaskReminders } from "@/components/TaskReminders";
+import { NotificationEngine } from "@/components/notifications/NotificationEngine";
 import { PageLoader } from "@/components/PageLoader";
 import Login from "@/pages/Login";
 import Landing from "@/pages/Landing";
@@ -37,10 +37,15 @@ const Links = lazy(() => import("@/pages/Links"));
 const Termos = lazy(() => import("@/pages/Termos"));
 const Privacidade = lazy(() => import("@/pages/Privacidade"));
 import { useAuthUser } from "@/hooks/useAuthUser";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useTheme } from "@/hooks/useTheme";
 import { supabase } from "@/lib/supabase";
 import { getPreferences } from "@/lib/preferences";
 import { getMyProfile } from "@/lib/tasks";
 import { billingAccess, loadOrgContext } from "@/lib/organization";
+
+/** Logo abaixo da barra do topo (3.5rem, mais o recorte da tela do celular). */
+const NOTICE_TOP = { top: "calc(4rem + env(safe-area-inset-top, 0px))" };
 
 /** /app → tela inicial escolhida em Configurações (padrão: Início). */
 function HomeRedirect() {
@@ -194,25 +199,34 @@ function ProtectedRoute({
 }
 
 export default function App() {
+  const { theme } = useTheme();
+  const isMobile = useIsMobile();
   return (
-    <BrowserRouter>
+    // A tela atual continua visível enquanto a próxima carrega, sem piscar.
+    <BrowserRouter future={{ v7_startTransition: true }}>
       <AuthHtmlChrome />
       <DesktopNotifyProvider>
         <Toaster
+          theme={theme}
           richColors
           closeButton
-          position="top-center"
+          pauseWhenPageIsHidden
+          // No computador, no canto: não cobre o topo nem o que está sendo lido.
+          position={isMobile ? "top-center" : "bottom-right"}
+          // No celular, abaixo da barra do topo: menu, busca e sino seguem ao alcance.
+          offset={isMobile ? NOTICE_TOP : undefined}
+          mobileOffset={NOTICE_TOP}
           expand
           visibleToasts={4}
           toastOptions={{
             classNames: {
               toast:
-                "min-h-[48px] text-base sm:text-sm touch-manipulation",
+                "min-h-[48px] text-sm touch-manipulation",
             },
           }}
         />
         <PwaInstallPrompt />
-        <TaskReminders />
+        <NotificationEngine />
         <Suspense fallback={<PageLoader />}>
         <Routes>
 

@@ -1,4 +1,7 @@
-import { useParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { BarChart3, CalendarDays, CalendarX2, Target } from "lucide-react";
+import { toast } from "sonner";
 import { StreakCard } from "@/components/StreakCard";
 import { AppHeader, type Crumb } from "@/components/AppHeader";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -9,473 +12,299 @@ import { CalendarView } from "@/components/CalendarView";
 import { OutlookSyncButton } from "@/components/OutlookSyncButton";
 import { DashboardChart } from "@/components/DashboardChart";
 import { OKRPanel } from "@/components/OKRPanel";
+import { ActionButton } from "@/components/ui/ActionButton";
+import { EmptyState } from "@/components/ui/Card";
+import { LoadError } from "@/components/ui/LoadError";
+import { useAutoReload } from "@/hooks/useAutoReload";
+import { useToday } from "@/hooks/useToday";
 import { supabase } from "@/lib/supabase";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
-import { useEffect, useRef, useState } from "react";
-import { BarChart3, CalendarDays, Target } from "lucide-react";
-import type { AtividadeRow, UserRow } from "@/types/db";
-import type { CalendarTask } from "@/lib/calendarDayTasks";
-import { onTasksChanged } from "@/lib/tasks";
+import { groupByDay, type CalendarData } from "@/lib/calendarDayTasks";
+import { insertRows, planMonthCopy } from "@/lib/routine";
+import { deleteTasks, emitTasksChanged, fetchTasks, getMyProfile, toIso } from "@/lib/tasks";
+import { MANAGER_ROLES, useDirectory } from "@/lib/teamDirectory";
 import { confirmAction } from "@/lib/uiStore";
-import { useDirectory } from "@/lib/teamDirectory";
-import { toast } from "sonner";
+import { toastUndo } from "@/lib/undoToast";
 
-// 🔥 FORMATAR DATA
-function formatDateLocal(date: Date) {
-  return `${date.getFullYear()}-${String(
-    date.getMonth() + 1
-  ).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+type AgendaView = "calendar" | "chart" | "okr";
+const VIEW_BY_PARAM: Record<string, AgendaView> = { grafico: "chart", okrs: "okr" };
+const VIEW_TABS = [
+  { value: "calendar" as const, label: "Calendário", icon: CalendarDays },
+  { value: "chart" as const, label: "Gráfico", icon: BarChart3 },
+  { value: "okr" as const, label: "OKRs", icon: Target },
+];
+
+/** De quem é a agenda aberta e o que dá para fazer nela. */
+type Access = {
+  ownerId: string;
+  name: string;
+  own: boolean;
+  /** Só compartilhada: dá para ver, não para alterar (o banco aplica a mesma regra). */
+  readOnly: boolean;
+};
+
+async function loadAccess(userId: string | undefined): Promise<Access | "denied"> {
+  const me = await getMyProfile();
+  if (!me) throw new Error("Não foi possível identificar sua conta.");
+  if (!userId || userId === me.id) return { ownerId: me.id, name: me.nome, own: true, readOnly: false };
+
+  const role = String(me.role || "").toLowerCase().trim();
+  const [person, team, sharedIds] = await Promise.all([
+    supabase.from("users").select("nome").eq("id", userId).maybeSingle(),
+    MANAGER_ROLES.includes(role)
+      ? supabase.from("user_managers").select("user_id").eq("manager_id", me.id).eq("user_id", userId).limit(1)
+      : null,
+    role === "admin" ? [] : fetchApprovedShareTargetIds(me.id),
+  ]);
+  if (person.error || team?.error) throw new Error("Não foi possível conferir o acesso.");
+  // Pode alterar: as da equipe (gestor) e, para o admin, todas.
+  const canEdit = role === "admin" || Boolean(team?.data?.length);
+  if (!person.data || (!canEdit && !sharedIds.includes(userId))) return "denied";
+  return { ownerId: userId, name: person.data.nome, own: false, readOnly: !canEdit };
 }
 
-// 🔥 PARSE DATA
-function parseLocalDate(dateString: string) {
-  const [year, month, day] = dateString.split("-").map(Number);
-  return new Date(year, month - 1, day);
+type Range = { from: string; to: string };
+const EVERYTHING: Range = { from: "0001-01-01", to: "9999-12-31" };
+
+/** O mês escolhido com um de folga para cada lado: mudar de mês ou de semana não espera. */
+function rangeAround(month: string): Range {
+  const [y, m] = month.split("-").map(Number);
+  return { from: toIso(new Date(y, m - 2, 1)), to: toIso(new Date(y, m + 1, 0)) };
 }
 
-// 🔥 OCORRÊNCIA DO DIA
-function getWeekdayOccurrence(date: Date) {
-  const weekday = date.getDay();
-  let count = 0;
-
-  for (let d = 1; d <= date.getDate(); d++) {
-    const current = new Date(date.getFullYear(), date.getMonth(), d);
-    if (current.getDay() === weekday) count++;
-  }
-
-  return count;
-}
-
-// 🔥 MESMA OCORRÊNCIA NO PRÓXIMO MÊS
-function getNthWeekday(
-  year: number,
-  month: number,
-  weekday: number,
-  occurrence: number
-) {
-  let count = 0;
-
-  for (let d = 1; d <= 31; d++) {
-    const date = new Date(year, month, d);
-    if (date.getMonth() !== month) break;
-
-    if (date.getDay() === weekday) {
-      count++;
-      if (count === occurrence) return date;
-    }
-  }
-
-  return null;
-}
-
-// 🔥 USUÁRIO LOGADO
-async function getLoggedUser() {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) return null;
-
-  const { data } = await supabase
-    .from("users")
-    .select("*")
-    .eq("email", user.email)
-    .single();
-
-  return data;
-}
+const monthOf = (y: number, m: number): Range => ({ from: toIso(new Date(y, m, 1)), to: toIso(new Date(y, m + 1, 0)) });
 
 export default function DivisionPage() {
   const { userId } = useParams();
+  const today = useToday();
+  const [selectedDate, setSelectedDate] = useState(today);
 
-  const [calendarData, setCalendarData] = useState<Record<string, CalendarTask[]>>({});
-  const [selectedDate, setSelectedDate] = useState<string>(
-    formatDateLocal(new Date())
-  );
-  const [view, setView] = useState<"calendar" | "chart" | "okr">("calendar");
-  const [userName, setUserName] = useState("");
-  const [loadingReplicate, setLoadingReplicate] = useState(false);
-  const [me, setMe] = useState<UserRow | null>(null);
-  /** Agenda de quem só compartilhou as atividades: dá para ver, não para alterar. */
-  const [readOnlyAgenda, setReadOnlyAgenda] = useState(false);
-  const notifiedTasksRef = useRef<Set<string>>(new Set());
-
-  // 🔥 CARREGAR ATIVIDADES COM PERMISSÃO
-  async function loadTasks() {
-    const meData = await getLoggedUser();
-    if (!meData) return;
-
-    setMe(meData);
-
-    const role = String(meData.role || "").toLowerCase().trim();
-
-    let allowedUserIds: string[] = [];
-
-    // 🔥 ADMIN
-    if (role === "admin") {
-      const { data } = await supabase.from("users").select("id");
-      allowedUserIds = data?.map((u) => u.id) || [];
-    }
-
-    // 🔥 GESTOR
-    else if (
-      role === "diretor" ||
-      role === "coordenador" ||
-      role === "supervisor" ||
-      role === "gerente"
-    ) {
-      const { data } = await supabase
-        .from("user_managers")
-        .select("user_id")
-        .eq("manager_id", meData.id);
-
-      allowedUserIds = [meData.id, ...(data?.map((d) => d.user_id) || [])];
-    }
-
-    // 🔥 NORMAL
-    else {
-      allowedUserIds = [meData.id];
-    }
-
-    // Pode alterar: as próprias, as da equipe (gestor) e, para o admin, todas.
-    // Compartilhamento é só para ver (o banco aplica a mesma regra).
-    const editableIds = new Set(allowedUserIds);
-
-    // Quem aprovou compartilhamento de atividades com você
-    if (role !== "admin") {
-      const sharedIds = await fetchApprovedShareTargetIds(meData.id);
-      allowedUserIds = [...new Set([...allowedUserIds, ...sharedIds])];
-    }
-
-    let finalUserIds = allowedUserIds;
-
-    if (userId && allowedUserIds.includes(userId)) {
-      finalUserIds = [userId];
-      setReadOnlyAgenda(!editableIds.has(userId));
-
-      const { data: userData } = await supabase
-        .from("users")
-        .select("nome")
-        .eq("id", userId)
-        .single();
-
-      setUserName(userData?.nome || "");
-    } else {
-      setReadOnlyAgenda(false);
-      setUserName(meData.nome);
-    }
-
-    // O Supabase devolve no máximo 1000 linhas por consulta. Contas com mais
-    // atividades perdiam as mais novas no calendário, então buscamos em páginas.
-    const PAGE_SIZE = 1000;
-    const tasks: AtividadeRow[] = [];
-    for (let from = 0; ; from += PAGE_SIZE) {
-      const { data: page, error } = await supabase
-        .from("atividades")
-        .select("*")
-        .in("user_id", finalUserIds)
-        .order("id", { ascending: true })
-        .range(from, from + PAGE_SIZE - 1);
-
-      if (error) {
-        console.error("loadTasks:", error);
-        break;
-      }
-
-      tasks.push(...(page || []));
-      if (!page || page.length < PAGE_SIZE) break;
-    }
-
-    const grouped: Record<string, CalendarTask[]> = {};
-
-    tasks?.forEach((task) => {
-      if (!grouped[task.data]) grouped[task.data] = [];
-
-      grouped[task.data].push({
-        id: task.id,
-        title: task.titulo,
-        time: task.hora ? task.hora.slice(0, 5) : null,
-        completed: task.completed,
-        priority: (task.prioridade || "media") as CalendarTask["priority"],
-        readOnly: !editableIds.has(String(task.user_id)),
-      });
-    });
-
-    setCalendarData(grouped);
-  }
-
+  // Página aberta de um dia para o outro: quem estava em "hoje" continua em hoje.
+  const lastToday = useRef(today);
   useEffect(() => {
-    loadTasks();
-    // Recarrega quando uma atividade muda em outra parte do sistema
-    // (janela "Nova atividade", lista de tarefas, outra aba do calendário).
-    let t: number | undefined;
-    const off = onTasksChanged(() => {
-      window.clearTimeout(t);
-      t = window.setTimeout(() => void loadTasks(), 250);
-    });
-    return () => {
-      off();
-      window.clearTimeout(t);
-    };
-  }, [userId]);
+    const before = lastToday.current;
+    lastToday.current = today;
+    if (before !== today) setSelectedDate((d) => (d === before ? today : d));
+  }, [today]);
 
-  useEffect(() => {
-    if (!("Notification" in window)) return;
+  // Cada pessoa abre com o estado limpo: nada da agenda anterior aparece na nova.
+  return <Agenda key={userId ?? "eu"} userId={userId} today={today} selectedDate={selectedDate} setSelectedDate={setSelectedDate} />;
+}
 
-    if (Notification.permission === "default") {
-      Notification.requestPermission();
-    }
-  }, []);
-
-  useEffect(() => {
-    const checkUpcomingTasks = () => {
-      const now = new Date();
-      const today = formatDateLocal(now);
-      const tasksToday = calendarData[today] || [];
-
-      tasksToday.forEach((task) => {
-        if (!task?.id || !task?.time || task.completed) return;
-
-        const [h, m] = String(task.time).split(":").map(Number);
-        if (Number.isNaN(h) || Number.isNaN(m)) return;
-
-        const scheduledAt = new Date(now);
-        scheduledAt.setHours(h, m, 0, 0);
-
-        const diffMs = scheduledAt.getTime() - now.getTime();
-        const taskKey = `${today}-${task.id}-${task.time}`;
-
-        // Notifica apenas no intervalo de 10 minutos antes da atividade.
-        if (diffMs > 0 && diffMs <= 10 * 60 * 1000 && !notifiedTasksRef.current.has(taskKey)) {
-          notifiedTasksRef.current.add(taskKey);
-
-          if ("Notification" in window && Notification.permission === "granted") {
-            new Notification("Atividade agendada", {
-              body: `${task.title} as ${task.time}`,
-            });
-          }
-        }
-      });
-    };
-
-    checkUpcomingTasks();
-    const interval = setInterval(checkUpcomingTasks, 60 * 1000);
-
-    return () => clearInterval(interval);
-  }, [calendarData]);
-
-  // 🔥 REPLICAR: mês visível no calendário → mesmo dia da semana no mês SEGUINTE (SOMENTE USUÁRIO LOGADO)
-  async function replicateMonth(sourceYear: number, sourceMonthIndex: number) {
-    const targetStart = new Date(sourceYear, sourceMonthIndex + 1, 1);
-    const targetYear = targetStart.getFullYear();
-    const targetMonth = targetStart.getMonth();
-
-    const monthFmt = new Intl.DateTimeFormat("pt-BR", {
-      month: "long",
-      year: "numeric",
-    });
-    const sourceLabel = monthFmt.format(new Date(sourceYear, sourceMonthIndex, 1));
-    const targetLabel = monthFmt.format(new Date(targetYear, targetMonth, 1));
-
-    const ok = await confirmAction({
-      title: "Replicar o mês?",
-      description: `As atividades de ${sourceLabel} serão copiadas para os mesmos dias da semana em ${targetLabel}. Atividades iguais que já existem não são duplicadas.`,
-      confirmLabel: "Replicar",
-    });
-    if (!ok) return;
-
-    setLoadingReplicate(true);
-
-    if (!me) {
-      setLoadingReplicate(false);
-      return;
-    }
-
-    const sourceLastDay = new Date(sourceYear, sourceMonthIndex + 1, 0).getDate();
-    const rangeStart = formatDateLocal(new Date(sourceYear, sourceMonthIndex, 1));
-    const rangeEnd = formatDateLocal(
-      new Date(sourceYear, sourceMonthIndex, sourceLastDay)
-    );
-
-    const targetLastDay = new Date(targetYear, targetMonth + 1, 0).getDate();
-    const targetRangeStart = formatDateLocal(new Date(targetYear, targetMonth, 1));
-    const targetRangeEnd = formatDateLocal(
-      new Date(targetYear, targetMonth, targetLastDay)
-    );
-
-    const { data: sourceTasks, error: sourceError } = await supabase
-      .from("atividades")
-      .select("*")
-      .eq("user_id", me.id)
-      .gte("data", rangeStart)
-      .lte("data", rangeEnd);
-
-    if (sourceError) {
-      console.error("Erro ao buscar atividades para replicar:", sourceError);
-      setLoadingReplicate(false);
-      return;
-    }
-
-    const { data: existingTasks, error: existingError } = await supabase
-      .from("atividades")
-      .select("data, hora, titulo")
-      .eq("user_id", me.id)
-      .gte("data", targetRangeStart)
-      .lte("data", targetRangeEnd);
-
-    if (existingError) {
-      console.error("Erro ao buscar atividades existentes:", existingError);
-      setLoadingReplicate(false);
-      return;
-    }
-
-    const keyOf = (dataIso: string, hora?: string | null, titulo?: string | null) =>
-      `${dataIso}|${hora ?? ""}|${titulo ?? ""}`;
-
-    const existingKeys = new Set(
-      (existingTasks || []).map((t: Pick<AtividadeRow, "data" | "hora" | "titulo">) =>
-        keyOf(t.data, t.hora, t.titulo)
-      )
-    );
-
-    const inserts: Omit<AtividadeRow, "id">[] = [];
-    const insertedKeys = new Set<string>();
-
-    for (const task of sourceTasks || []) {
-      const original = parseLocalDate(task.data);
-      const weekday = original.getDay();
-
-      for (let d = 1; d <= targetLastDay; d++) {
-        const date = new Date(targetYear, targetMonth, d);
-        if (date.getDay() !== weekday) continue;
-
-        const targetIso = formatDateLocal(date);
-        const k = keyOf(targetIso, task.hora, task.titulo);
-
-        if (existingKeys.has(k) || insertedKeys.has(k)) continue;
-
-        inserts.push({
-          user_id: me.id,
-          data: targetIso,
-          hora: task.hora,
-          titulo: task.titulo,
-          prioridade: task.prioridade,
-          completed: false,
-        });
-
-        insertedKeys.add(k);
-      }
-    }
-
-    if (inserts.length > 0) {
-      const { error: insertError } = await supabase
-        .from("atividades")
-        .insert(inserts);
-
-      if (insertError) {
-        console.error("Erro ao inserir atividades replicadas:", insertError);
-        toast.error("Não foi possível replicar as atividades.");
-      } else {
-        toast.success(`${inserts.length} atividade${inserts.length === 1 ? "" : "s"} copiada${inserts.length === 1 ? "" : "s"} para ${targetLabel}`);
-      }
-    } else {
-      toast.info(`Nenhuma atividade nova para copiar para ${targetLabel}.`);
-    }
-
-    setLoadingReplicate(false);
-    loadTasks();
-  }
-
-  const isOwnAgenda = !userId || userId === me?.id;
+function Agenda({
+  userId,
+  today,
+  selectedDate,
+  setSelectedDate,
+}: {
+  userId: string | undefined;
+  today: string;
+  selectedDate: string;
+  setSelectedDate: Dispatch<SetStateAction<string>>;
+}) {
   const dir = useDirectory();
-  const pageTitle = isOwnAgenda ? "Minha agenda" : userName || "Agenda";
-  const viewLabel = view === "calendar" ? "Calendário" : view === "chart" ? "Gráfico" : "OKRs";
-  const crumbs: Crumb[] = isOwnAgenda
-    ? [{ label: "Principal", to: "/inicio" }, "Minha agenda", viewLabel]
-    : [dir.isAdmin || dir.isManager ? { label: "Equipe", to: "/equipe" } : "Pessoas", userName || "…", viewLabel];
+  // A visão fica no endereço: dá para voltar, atualizar e abrir direto por um aviso.
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const view = VIEW_BY_PARAM[params.get("ver") ?? ""] ?? "calendar";
+  const setView = (v: AgendaView) => {
+    const ver = Object.keys(VIEW_BY_PARAM).find((k) => VIEW_BY_PARAM[k] === v);
+    setParams(ver ? { ver } : {}, { replace: true });
+  };
 
-  const VIEW_TABS = [
-    { value: "calendar" as const, label: "Calendário", icon: CalendarDays },
-    { value: "chart" as const, label: "Gráfico", icon: BarChart3 },
-    { value: "okr" as const, label: "OKRs", icon: Target },
-  ];
+  const [access, setAccess] = useState<Access | "denied" | null>(null);
+  const [calendarData, setCalendarData] = useState<CalendarData>({});
+  /** Período que já está em `calendarData`. */
+  const [loaded, setLoaded] = useState<Range | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [copying, setCopying] = useState(false);
+
+  const month = selectedDate.slice(0, 7);
+  // O gráfico compara meses e anos: só ele precisa do histórico todo.
+  const wantsAll = view === "chart";
+  const range = useMemo(() => (wantsAll ? EVERYTHING : rangeAround(month)), [wantsAll, month]);
+
+  // Só a resposta da busca mais recente vale.
+  const reqRef = useRef(0);
+  const accessRef = useRef<Access | null>(null);
+
+  const load = useCallback(async () => {
+    const req = ++reqRef.current;
+    const stale = () => req !== reqRef.current;
+    try {
+      const who = accessRef.current ?? (await loadAccess(userId));
+      if (stale()) return;
+      setAccess(who);
+      if (who !== "denied") {
+        accessRef.current = who;
+        const rows = await fetchTasks({ userIds: [who.ownerId], from: range.from, to: range.to });
+        if (stale()) return;
+        setCalendarData(groupByDay(rows, who.readOnly));
+        setLoaded(range);
+      }
+      setFailed(false);
+    } catch (err) {
+      console.error("agenda:", err);
+      // O que já estava na tela continua lá.
+      if (!stale()) setFailed(true);
+    }
+  }, [userId, range]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useAutoReload(load);
+
+  const covers = loaded !== null && loaded.from <= `${month}-01` && loaded.to >= `${month}-31`;
+  const ready = wantsAll ? loaded?.from === EVERYTHING.from : covers;
+  const loading = !failed && !ready;
+  // A busca falhou e não há dados deste período: um mês vazio pareceria dia livre.
+  const blank = failed && !ready;
+
+  /** Copia a rotina do mês escolhido para o mês seguinte. */
+  async function copyMonth(ownerId: string) {
+    const [y, m] = month.split("-").map(Number);
+    const target = new Date(y, m, 1);
+    const targetLabel = target.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+    setCopying(true);
+    try {
+      const [source, existing] = await Promise.all(
+        [monthOf(y, m - 1), monthOf(y, m)].map((r) => fetchTasks({ userIds: [ownerId], ...r }))
+      );
+      const rows = planMonthCopy(source, existing, { year: target.getFullYear(), month: target.getMonth() }, today);
+      if (rows.length === 0) {
+        toast.info(source.length === 0 ? "Este mês não tem atividades para copiar." : `Nada novo para copiar para ${targetLabel}.`);
+        return;
+      }
+      const ok = await confirmAction({
+        title: `Criar ${rows.length} atividade${rows.length === 1 ? "" : "s"} em ${targetLabel}?`,
+        description:
+          "O que você faz toda semana vai para todas as semanas. O que aconteceu uma vez vai para a mesma semana do mês. Feriados e atividades que já existem ficam de fora.",
+        confirmLabel: "Criar",
+      });
+      if (!ok) return;
+      const created = await insertRows(rows);
+      toastUndo(`${created.length} atividade${created.length === 1 ? "" : "s"} em ${targetLabel}`, () =>
+        deleteTasks(created.map((r) => r.id))
+      );
+    } catch (err) {
+      toast.error(err instanceof Error && err.message.startsWith("Não") ? err.message : "Não foi possível copiar o mês. Tente de novo.");
+    } finally {
+      setCopying(false);
+    }
+  }
+
+  const who = access === "denied" ? null : access;
+  const own = who?.own ?? (!userId || userId === dir.me?.id);
+  const name = who?.name ?? "";
+  const viewLabel = VIEW_TABS.find((t) => t.value === view)?.label ?? "";
+  const denied = access === "denied";
+  const crumbs: Crumb[] = own
+    ? [{ label: "Principal", to: "/inicio" }, "Minha agenda", viewLabel]
+    : [
+        dir.isAdmin || dir.isManager ? { label: "Equipe", to: "/equipe" } : "Pessoas",
+        name || "Agenda",
+        ...(denied ? [] : [viewLabel]),
+      ];
 
   return (
-    <div className="flex h-[100dvh] min-h-0 bg-background overflow-hidden">
+    <div className="flex h-[100dvh] min-h-0 overflow-hidden bg-background">
       <AppSidebar />
 
-      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <AppHeader crumbs={crumbs} />
 
-        <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:px-6 md:pb-8 md:pt-5">
+        {/* No celular sobra espaço embaixo para a barra e o botão flutuante. */}
+        <main className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:px-6 md:pb-10 md:pt-5">
           <div className="mx-auto w-full max-w-[1400px] space-y-4">
-            <PageHeader
-              title={pageTitle}
-              description={
-                isOwnAgenda && me?.id ? (
-                  <StreakCard userId={me.id} compact />
-                ) : readOnlyAgenda ? (
-                  `Só para ver: ${userName || "esta pessoa"} compartilhou as atividades com você.`
-                ) : (
-                  "Visualizando a agenda de um colaborador."
-                )
-              }
-            />
-
-            <PageTabs<typeof view> tabs={VIEW_TABS} value={view} onChange={setView} className="hidden md:flex" />
-
-            <section className="w-full">
-              {view === "calendar" && (
-                <CalendarView
-                  calendarData={calendarData}
-                  setCalendarData={setCalendarData}
-                  selectedDate={selectedDate}
-                  setSelectedDate={setSelectedDate}
-                  loadingReplicate={loadingReplicate}
-                  onReplicateMonth={replicateMonth}
-                  canReplicate={isOwnAgenda}
-                  actionSlot={isOwnAgenda ? <OutlookSyncButton onSynced={loadTasks} /> : null}
+            {denied ? (
+              <EmptyState
+                icon={<CalendarX2 />}
+                title="Você não tem acesso a esta agenda"
+                description="Peça para ver e, quando a pessoa liberar, a agenda aparece no seu menu."
+                action={
+                  <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                    <ActionButton variant="primary" onClick={() => navigate("/compartilhamentos")}>
+                      Pedir para ver
+                    </ActionButton>
+                    <Link to="/inicio" className="text-sm font-medium text-muted-foreground hover:text-foreground">
+                      Voltar ao início
+                    </Link>
+                  </div>
+                }
+                className="py-20"
+              />
+            ) : (
+              <>
+                <PageHeader
+                  title={own ? "Minha agenda" : name || "Agenda"}
+                  description={
+                    !who ? undefined : own ? (
+                      <StreakCard userId={who.ownerId} compact />
+                    ) : who.readOnly ? (
+                      `Só para ver: ${name} compartilhou as atividades com você.`
+                    ) : (
+                      "Você pode concluir, editar e excluir. Só a própria pessoa cria atividades."
+                    )
+                  }
                 />
-              )}
 
-              {view === "chart" && <DashboardChart calendarData={calendarData} />}
+                <PageTabs<AgendaView> tabs={VIEW_TABS} value={view} onChange={setView} className="hidden md:flex" />
 
-              {view === "okr" && <OKRPanel viewedUserId={userId} viewedUserName={userName} />}
-            </section>
+                {failed && view !== "okr" ? <LoadError message="Não foi possível carregar a agenda." onRetry={load} /> : null}
+
+                <section className="w-full">
+                  {view === "calendar" && !blank ? (
+                    <CalendarView
+                      calendarData={calendarData}
+                      setCalendarData={setCalendarData}
+                      selectedDate={selectedDate}
+                      setSelectedDate={setSelectedDate}
+                      today={today}
+                      loading={loading}
+                      own={own}
+                      copying={copying}
+                      onCopyMonth={() => who && void copyMonth(who.ownerId)}
+                      actionSlot={own ? <OutlookSyncButton onSynced={emitTasksChanged} /> : null}
+                    />
+                  ) : null}
+
+                  {view === "chart" && !blank ? <DashboardChart calendarData={calendarData} loading={loading} /> : null}
+
+                  {view === "okr" ? <OKRPanel viewedUserId={userId} viewedUserName={name} /> : null}
+                </section>
+              </>
+            )}
           </div>
         </main>
 
-        {/* Barra inferior — celular */}
-        <nav
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-safe backdrop-blur-md supports-[backdrop-filter]:bg-background/90 md:hidden"
-          aria-label="Visualização"
-        >
-          <div className="mx-auto grid max-w-lg grid-cols-3">
-            {VIEW_TABS.map(({ value, label, icon: Icon }) => {
-              const active = view === value;
-              return (
+        {/* Barra inferior: celular */}
+        {denied ? null : (
+          <nav
+            className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-safe backdrop-blur-md supports-[backdrop-filter]:bg-background/90 md:hidden"
+            aria-label="Visualização"
+          >
+            <div className="mx-auto grid max-w-lg grid-cols-3">
+              {VIEW_TABS.map(({ value, label, icon: Icon }) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => setView(value)}
-                  aria-current={active ? "page" : undefined}
+                  aria-current={view === value ? "page" : undefined}
                   className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-                    active ? "text-primary" : "text-muted-foreground"
+                    view === value ? "text-primary" : "text-muted-foreground"
                   }`}
                 >
                   <Icon className="h-5 w-5" aria-hidden />
                   {label}
                 </button>
-              );
-            })}
-          </div>
-        </nav>
+              ))}
+            </div>
+          </nav>
+        )}
       </div>
 
-      <QuickInsightCapture
-        contextLabel={userName}
-        reserveMobileNav
-      />
+      <QuickInsightCapture contextLabel={name} reserveMobileNav={!denied} />
     </div>
   );
 }

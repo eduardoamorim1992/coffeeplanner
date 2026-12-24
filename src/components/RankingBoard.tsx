@@ -1,109 +1,68 @@
-import { Trophy } from "lucide-react";
-
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { Card } from "@/components/ui/Card";
+import { kpiRateColor, rateBarColor } from "@/lib/utils";
 import type { GlobalCalendarData } from "@/types/db";
 
-interface Props {
-  globalCalendarData: GlobalCalendarData;
-}
+const FIRST = 8;
 
-export function RankingBoard({ globalCalendarData }: Props) {
-
-  const users: Record<
-    string,
-    { total: number; completed: number; displayName: string }
-  > = {};
-
-  // Agrupa por user_id (evita fundir homônimos) e exibe nome amigável
-  Object.values(globalCalendarData).forEach((division) => {
-
-    Object.values(division).forEach((tasks) => {
-
-      tasks.forEach((task) => {
-
-        const uid = task.user_id ? String(task.user_id) : "sem-id";
-        const displayName = task.userName || "Sem usuário";
-
-        if (!users[uid]) {
-          users[uid] = { total: 0, completed: 0, displayName };
-        }
-
-        users[uid].total++;
-
-        if (task.completed) {
-          users[uid].completed++;
-        }
-
-      });
-
-    });
-
-  });
-
-  const ranking = Object.entries(users).map(([uid, val]) => ({
-    id: uid,
-    name: val.displayName,
-    total: val.total,
-    completed: val.completed,
-    rate:
-      val.total > 0
-        ? Math.round((val.completed / val.total) * 100)
-        : 0,
-  }));
-
-  // 🔥 ordena
-  ranking.sort((a, b) => b.rate - a.rate);
+/** Percentual concluído de cada pessoa no período. */
+export function RankingBoard({ globalCalendarData }: { globalCalendarData: GlobalCalendarData }) {
+  const [all, setAll] = useState(false);
+  const ranking = useMemo(() => {
+    // Por id: homônimos não se misturam.
+    const people = new Map<string, { id: string; name: string; total: number; done: number }>();
+    for (const t of Object.values(globalCalendarData).flatMap((byDay) => Object.values(byDay).flat())) {
+      const id = String(t.user_id ?? "");
+      const p = people.get(id) ?? { id, name: t.userName || "Sem usuário", total: 0, done: 0 };
+      p.total++;
+      if (t.completed) p.done++;
+      people.set(id, p);
+    }
+    return [...people.values()]
+      .map((p) => ({ ...p, rate: Math.round((p.done / p.total) * 100) }))
+      // Mesmo percentual: quem concluiu mais vem antes.
+      .sort((a, b) => b.rate - a.rate || b.done - a.done || a.name.localeCompare(b.name, "pt-BR"));
+  }, [globalCalendarData]);
 
   return (
-    <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
-
-      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-        <Trophy size={18} />
-        Ranking de Performance (Usuários)
-      </h3>
-
-      <div className="space-y-3">
-
-        {ranking.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            Ainda não há atividades no período para montar o ranking.
-          </p>
-        )}
-
-        {ranking.map((user, index) => {
-
-          const medal =
-            index === 0 ? "🥇" :
-            index === 1 ? "🥈" :
-            index === 2 ? "🥉" : `${index + 1}.`;
-
-          return (
-            <div
-              key={user.id}
-              className="flex justify-between items-center gap-2 text-sm"
+    <Card title="Conclusão por pessoa" bodyClassName={ranking.length > 0 ? "p-0" : "p-4"}>
+      {ranking.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Ainda não há atividades no período.</p>
+      ) : (
+        <>
+          <ol className="divide-y divide-border">
+            {(all ? ranking : ranking.slice(0, FIRST)).map((p, i) => (
+              <li key={p.id}>
+                <Link to={`/user/${p.id}`} className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
+                  <span className="w-5 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="truncate text-sm">{p.name}</span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {p.done} de {p.total}
+                      </span>
+                    </span>
+                    <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+                      <span className={`block h-full rounded-full ${rateBarColor(p.rate, p.total)}`} style={{ width: `${p.rate}%` }} />
+                    </span>
+                  </span>
+                  <span className={`w-10 shrink-0 text-right text-sm font-semibold tabular-nums ${kpiRateColor(p.rate, p.total)}`}>{p.rate}%</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+          {ranking.length > FIRST ? (
+            <button
+              type="button"
+              onClick={() => setAll((v) => !v)}
+              className="w-full border-t border-border px-4 py-2.5 text-left text-[13px] font-medium text-primary hover:underline"
             >
-
-              <span className="text-muted-foreground truncate min-w-0">
-                {medal} {user.name}
-              </span>
-
-              <span
-                className={`font-semibold ${
-                  user.rate >= 70
-                    ? "text-green-500"
-                    : user.rate >= 40
-                    ? "text-yellow-500"
-                    : "text-red-500"
-                }`}
-              >
-                {user.rate}%
-              </span>
-
-            </div>
-          );
-        })}
-
-      </div>
-
-    </div>
+              {all ? "Mostrar menos" : `Mostrar todos (${ranking.length})`}
+            </button>
+          ) : null}
+        </>
+      )}
+    </Card>
   );
 }

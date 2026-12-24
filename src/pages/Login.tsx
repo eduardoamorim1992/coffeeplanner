@@ -1,8 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { refreshOrgContext } from "@/lib/organization";
-import { loginErrorMessage, resetErrorMessage } from "@/lib/authErrors";
+import { isEmailNotConfirmed, loginErrorMessage, resetErrorMessage } from "@/lib/authErrors";
+import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
+import { useCooldown } from "@/hooks/useCooldown";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { LoginMouseBackground } from "@/components/LoginMouseBackground";
 import { LoginTutorialLink } from "@/components/TutorialHelp";
 import {
@@ -21,9 +24,9 @@ import {
 } from "lucide-react";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const RESEND_COOLDOWN_SEC = 60;
 
 export default function Login() {
+  usePageTitle("Entrar");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -33,8 +36,9 @@ export default function Login() {
   const [messageKind, setMessageKind] = useState<"info" | "success" | "error">(
     "info"
   );
-  const [cooldown, setCooldown] = useState(0);
-  const cooldownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [cooldown, startCooldown] = useCooldown(60);
+  /** E-mail que tentou entrar sem ter confirmado o cadastro. */
+  const [unconfirmed, setUnconfirmed] = useState("");
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -48,29 +52,10 @@ export default function Login() {
     }
   }, [location, navigate]);
 
-  useEffect(() => {
-    return () => {
-      if (cooldownTimer.current) clearInterval(cooldownTimer.current);
-    };
-  }, []);
-
-  function startCooldown() {
-    setCooldown(RESEND_COOLDOWN_SEC);
-    if (cooldownTimer.current) clearInterval(cooldownTimer.current);
-    cooldownTimer.current = setInterval(() => {
-      setCooldown((s) => {
-        if (s <= 1) {
-          if (cooldownTimer.current) clearInterval(cooldownTimer.current);
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
-  }
-
   const handleLogin = async () => {
     setMessage("");
     setMessageKind("info");
+    setUnconfirmed("");
 
     if (!email.trim() || !password) {
       setMessageKind("error");
@@ -90,6 +75,7 @@ export default function Login() {
     if (error) {
       setMessageKind("error");
       setMessage(loginErrorMessage(error));
+      if (isEmailNotConfirmed(error)) setUnconfirmed(cleanEmail);
       setLoading(false);
       return;
     }
@@ -158,17 +144,18 @@ export default function Login() {
 
   const handleForgotPassword = async () => {
     setMessage("");
+    setUnconfirmed("");
     const clean = email.trim().toLowerCase();
 
     if (!clean) {
       setMessageKind("error");
-      setMessage("Digite seu email acima e clique novamente em Esqueci minha senha.");
+      setMessage("Digite seu e-mail acima e toque de novo em “Esqueceu a senha?”.");
       return;
     }
 
     if (!EMAIL_RE.test(clean)) {
       setMessageKind("error");
-      setMessage("Digite um email válido.");
+      setMessage("Digite um e-mail válido.");
       return;
     }
 
@@ -193,7 +180,7 @@ export default function Login() {
 
     setMessageKind("success");
     setMessage(
-      "Se existir uma conta com esse email, enviamos um link para redefinir a senha. Confira a caixa de entrada e o spam. O link expira em poucas horas."
+      "Se existir uma conta com esse e-mail, enviamos um link para criar uma senha nova. Confira também o spam."
     );
     startCooldown();
   };
@@ -348,6 +335,7 @@ export default function Login() {
                 <span>{message}</span>
               </div>
             ) : null}
+            {unconfirmed ? <ResendConfirmation key={unconfirmed} email={unconfirmed} /> : null}
 
             <button
               type="submit"
@@ -378,17 +366,17 @@ export default function Login() {
           </p>
         </div>
 
-        <div className="mt-6 w-full max-w-[400px] text-xs [&_button]:text-xs [&_button]:text-zinc-500 [&_button]:no-underline [&_button:hover]:text-zinc-300">
+        <div className="mt-6 w-full max-w-[400px]">
           <LoginTutorialLink />
         </div>
-        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-zinc-600">
-          <ShieldCheck size={13} /> Conexão segura e criptografada
+        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-zinc-400">
+          <ShieldCheck size={13} aria-hidden /> Conexão segura e criptografada
         </p>
-        <p className="mt-2 flex gap-4 text-[11px] text-zinc-600">
-          <Link to="/termos" className="hover:text-zinc-400">
+        <p className="mt-2 flex gap-4 text-[11px] text-zinc-400">
+          <Link to="/termos" className="hover:text-zinc-200">
             Termos de uso
           </Link>
-          <Link to="/privacidade" className="hover:text-zinc-400">
+          <Link to="/privacidade" className="hover:text-zinc-200">
             Privacidade
           </Link>
         </p>
@@ -400,7 +388,7 @@ export default function Login() {
 const FEATURES = [
   {
     icon: CalendarCheck,
-    title: "Agenda e tarefas do dia",
+    title: "Agenda do dia e do mês",
     text: "Calendário mensal e semanal com prioridades, lembretes e recorrência.",
   },
   {

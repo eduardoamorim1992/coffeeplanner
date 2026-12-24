@@ -17,7 +17,7 @@ export function WeekBarsChart({ bars, today, ariaLabel }: { bars: WeekBar[]; tod
               b.total ? "bg-muted-foreground/20" : "bg-muted"
             }`}
           >
-            <div className="w-full bg-primary transition-[height] duration-300" style={{ height: `${b.pct}%` }} />
+            <div className="w-full bg-emerald-500 transition-[height] duration-300" style={{ height: `${b.pct}%` }} />
           </div>
           <span className={`mt-0.5 text-[10px] uppercase ${b.iso === today ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
             {b.label}

@@ -4,7 +4,7 @@
  * e a sequência lê só as páginas que precisa.
  */
 import { supabase } from "@/lib/supabase";
-import { PAGE_SIZE } from "@/lib/tasks";
+import { PAGE_SIZE, isWorkday } from "@/lib/tasks";
 
 /** "AAAA-MM-DD" no fuso do aparelho. */
 function iso(d: Date): string {
@@ -15,20 +15,20 @@ function iso(d: Date): string {
 
 /**
  * Dias seguidos com tarefa concluída, terminando hoje (ou ontem, se hoje ainda
- * não tem nenhuma). `first` é o dia mais antigo da sequência.
+ * não tem nenhuma). Fim de semana e feriado sem tarefa não contam nem quebram a
+ * sequência. `brokenAt` é o dia útil sem tarefa em que ela parou.
  */
-export function streakRun(days: Set<string>, now: Date = new Date()): { length: number; first: string | null } {
+export function streakRun(days: Set<string>, now: Date = new Date()): { length: number; brokenAt: string } {
   const cur = new Date(now);
   cur.setHours(12, 0, 0, 0);
   if (!days.has(iso(cur))) cur.setDate(cur.getDate() - 1);
   let length = 0;
-  let first: string | null = null;
-  while (days.has(iso(cur))) {
-    length++;
-    first = iso(cur);
+  for (;;) {
+    const day = iso(cur);
+    if (days.has(day)) length++;
+    else if (isWorkday(day)) return { length, brokenAt: day };
     cur.setDate(cur.getDate() - 1);
   }
-  return { length, first };
 }
 
 /** Total de concluídas, contado no banco: buscando as linhas, ele para em 1000. */
@@ -66,10 +66,9 @@ export async function loadStreak(userId: string, now: Date = new Date()): Promis
     for (const r of rows) days.add(r.data);
     const run = streakRun(days, now);
     if (rows.length < PAGE_SIZE) return run.length;
-    // Se a sequência começa depois do dia mais antigo desta página, o dia
-    // anterior a ela já foi lido e não tem tarefa: não precisa de mais páginas.
-    const oldest = rows[rows.length - 1].data;
-    if (run.first === null || run.first > oldest) return run.length;
+    // O dia em que a sequência parou já foi lido (é mais novo que o mais antigo
+    // desta página) e não tem tarefa: não precisa de mais páginas.
+    if (run.brokenAt > rows[rows.length - 1].data) return run.length;
   }
   return streakRun(days, now).length;
 }

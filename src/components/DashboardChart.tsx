@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react";
-import { kpiCompletedColor, kpiPendingColor, kpiRateColor } from "@/lib/utils";
+import { ChartTable } from "@/components/ChartTable";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { chartMotion } from "@/lib/chartMotion";
+import { kpiCompletedColor, kpiPendingColor, kpiRateColor, rateBarColor } from "@/lib/utils";
 import {
   AreaChart,
   Area,
@@ -19,11 +22,12 @@ interface Task {
 
 interface DashboardChartProps {
   calendarData: Record<string, Task[]>;
+  loading?: boolean;
 }
 
 const MONTH_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
-export function DashboardChart({ calendarData }: DashboardChartProps) {
+export function DashboardChart({ calendarData, loading = false }: DashboardChartProps) {
   const now = new Date();
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
@@ -96,9 +100,22 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
     cursor: { fill: "hsl(var(--muted) / 0.5)" },
   };
   const DONE = "#10b981";
-  const PENDING = "#94a3b8";
+  const PENDING = "#64748b";
   const selectCls =
     "h-8 rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20 [color-scheme:light] dark:[color-scheme:dark]";
+
+  if (loading) {
+    return (
+      <div className="space-y-4" role="status" aria-label="Carregando o gráfico">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-[92px]" />
+          ))}
+        </div>
+        <Skeleton className="h-72" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -134,10 +151,10 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
           <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiPendingColor(totals.pending)}`}>{totals.pending}</p>
         </div>
         <div className="rounded-lg border border-border bg-card p-4">
-          <p className="text-xs text-muted-foreground">Taxa de conclusão</p>
+          <p className="text-xs text-muted-foreground">Conclusão</p>
           <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiRateColor(totals.rate, totals.total)}`}>{totals.rate}%</p>
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${totals.rate}%` }} />
+            <div className={`h-full rounded-full ${rateBarColor(totals.rate, totals.total)}`} style={{ width: `${totals.rate}%` }} />
           </div>
         </div>
       </div>
@@ -148,7 +165,11 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
             <h3 className="text-sm font-semibold">Atividades por dia</h3>
             <span className="text-xs text-muted-foreground">{selectedPeriodLabel}</span>
           </div>
-          <div className="relative h-60 w-full min-w-0 p-3 sm:h-72">
+          <ChartTable
+            caption={`Atividades por dia em ${selectedPeriodLabel}`}
+            rows={dailySeries.map((d) => ({ label: `Dia ${d.day}`, done: d.completed, pending: d.pending }))}
+          />
+          <div className="relative h-60 w-full min-w-0 p-3 sm:h-72" aria-hidden={totals.total > 0}>
             {totals.total === 0 && (
               <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6 text-center">
                 <p className="rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground sm:text-sm">
@@ -157,7 +178,7 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
               </div>
             )}
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={dailySeries} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+              <AreaChart data={dailySeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="fillDone" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor={DONE} stopOpacity={0.28} />
@@ -173,8 +194,8 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
                 <YAxis width={32} tick={chartTick} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip {...tooltipStyle} cursor={{ stroke: "hsl(var(--border))" }} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "12px", paddingTop: 4 }} />
-                <Area type="monotone" dataKey="completed" stackId="day" stroke={DONE} strokeWidth={2} fill="url(#fillDone)" name="Concluídas" />
-                <Area type="monotone" dataKey="pending" stackId="day" stroke={PENDING} strokeWidth={2} fill="url(#fillPending)" name="Pendentes" />
+                <Area type="monotone" dataKey="completed" stackId="day" stroke={DONE} strokeWidth={2} fill="url(#fillDone)" name="Concluídas" {...chartMotion()} />
+                <Area type="monotone" dataKey="pending" stackId="day" stroke={PENDING} strokeWidth={2} fill="url(#fillPending)" name="Pendentes" {...chartMotion()} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -185,16 +206,20 @@ export function DashboardChart({ calendarData }: DashboardChartProps) {
             <h3 className="text-sm font-semibold">Atividades por mês</h3>
             <span className="text-xs text-muted-foreground">{selectedYear}</span>
           </div>
-          <div className="h-60 w-full min-w-0 p-3 sm:h-72">
+          <ChartTable
+            caption={`Atividades por mês em ${selectedYear}`}
+            rows={monthlySeries.map((m) => ({ label: m.month, done: m.completed, pending: m.pending }))}
+          />
+          <div className="h-60 w-full min-w-0 p-3 sm:h-72" aria-hidden>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlySeries} margin={{ top: 8, right: 8, left: -16, bottom: 0 }} barGap={2}>
+              <BarChart data={monthlySeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
                 <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis dataKey="month" tick={chartTick} tickLine={false} axisLine={false} />
                 <YAxis width={32} tick={chartTick} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip {...tooltipStyle} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "12px", paddingTop: 4 }} />
-                <Bar dataKey="completed" stackId="a" fill={DONE} name="Concluídas" maxBarSize={22} />
-                <Bar dataKey="pending" stackId="a" fill={PENDING} name="Pendentes" radius={[3, 3, 0, 0]} maxBarSize={22} />
+                <Bar dataKey="completed" stackId="a" fill={DONE} name="Concluídas" maxBarSize={22} {...chartMotion()} />
+                <Bar dataKey="pending" stackId="a" fill={PENDING} name="Pendentes" radius={[3, 3, 0, 0]} maxBarSize={22} {...chartMotion()} />
               </BarChart>
             </ResponsiveContainer>
           </div>

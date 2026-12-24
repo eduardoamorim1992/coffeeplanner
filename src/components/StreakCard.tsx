@@ -50,10 +50,10 @@ export function StreakCard({ userId, compact = false }: Props & { compact?: bool
   }, [userId, version]);
 
   const achievements = [
-    { id: "first", label: "Primeira tarefa concluída", icon: Star, ok: total >= 1 },
-    { id: "ten", label: "10 tarefas concluídas", icon: Medal, ok: total >= 10 },
-    { id: "fifty", label: "50 tarefas concluídas", icon: Award, ok: total >= 50 },
-    { id: "hundred", label: "100 tarefas concluídas", icon: Trophy, ok: total >= 100 },
+    { id: "first", label: "Primeira atividade concluída", icon: Star, ok: total >= 1 },
+    { id: "ten", label: "10 atividades concluídas", icon: Medal, ok: total >= 10 },
+    { id: "fifty", label: "50 atividades concluídas", icon: Award, ok: total >= 50 },
+    { id: "hundred", label: "100 atividades concluídas", icon: Trophy, ok: total >= 100 },
     { id: "s3", label: "3 dias seguidos", icon: Flame, ok: streak >= 3 },
     { id: "s7", label: "7 dias seguidos", icon: Zap, ok: streak >= 7 },
     { id: "s30", label: "30 dias seguidos", icon: Crown, ok: streak >= 30 },
@@ -66,7 +66,7 @@ export function StreakCard({ userId, compact = false }: Props & { compact?: bool
     return (
       <span
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
-        title={`${unlocked} de ${achievements.length} conquistas`}
+        title={`${unlocked} de ${achievements.length} conquistas. Fim de semana e feriado não quebram a sequência.`}
       >
         <Flame className={`h-3.5 w-3.5 ${streak > 0 ? "text-amber-500" : ""}`} aria-hidden />
         <span>
@@ -104,7 +104,7 @@ export function StreakCard({ userId, compact = false }: Props & { compact?: bool
 
       <div className="leading-tight">
         <p className="text-lg font-bold tabular-nums">{total.toLocaleString("pt-BR")}</p>
-        <p className="text-[11px] text-muted-foreground">tarefas concluídas</p>
+        <p className="text-[11px] text-muted-foreground">atividades concluídas</p>
       </div>
 
       <div className="ml-auto flex flex-wrap items-center gap-1.5">

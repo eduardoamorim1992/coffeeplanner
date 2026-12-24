@@ -1,6 +1,8 @@
 import { Link, useLocation } from "react-router-dom";
 import { MailCheck, ShieldCheck, Sparkles, UsersRound } from "lucide-react";
 import { AuthLayout, type AuthFeature } from "@/components/auth/AuthLayout";
+import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 const FEATURES: readonly AuthFeature[] = [
   { icon: MailCheck, title: "1. Confirme o e-mail", text: "Abra o link que enviamos para ativar a conta." },
@@ -9,6 +11,7 @@ const FEATURES: readonly AuthFeature[] = [
 ];
 
 export default function CadastroObrigado() {
+  usePageTitle("Confirme seu e-mail");
   const location = useLocation();
   const email = (location.state as { email?: string } | null)?.email;
 
@@ -29,7 +32,18 @@ export default function CadastroObrigado() {
           {email ? <strong className="font-medium text-zinc-200">{email}</strong> : "o seu e-mail"}. Ao abrir o
           link, você já entra no sistema.
         </p>
-        <p className="mt-3 text-xs text-zinc-500">Não chegou em alguns minutos? Confira o spam e a aba Promoções.</p>
+        <p className="mt-3 text-xs text-zinc-400">Não chegou em alguns minutos? Confira o spam e a aba Promoções.</p>
+        {email ? (
+          <div className="mt-5">
+            <ResendConfirmation email={email} justSent />
+            <p className="mt-3 text-xs text-zinc-400">
+              E-mail errado?{" "}
+              <Link to="/cadastro" className="font-medium text-white hover:text-primary">
+                Fazer o cadastro de novo
+              </Link>
+            </p>
+          </div>
+        ) : null}
 
         <Link
           to="/login"
@@ -37,8 +51,8 @@ export default function CadastroObrigado() {
         >
           Ir para o login
         </Link>
-        <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
-          <ShieldCheck size={13} /> Seus dados ficam separados dos de outras empresas.
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-zinc-400">
+          <ShieldCheck size={13} aria-hidden /> Seus dados ficam separados dos de outras empresas.
         </p>
       </div>
     </AuthLayout>

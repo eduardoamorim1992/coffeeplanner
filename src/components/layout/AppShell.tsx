@@ -20,8 +20,12 @@ export function AppShell({
       <AppSidebar />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <AppHeader crumbs={crumbs} />
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-24 pt-4 sm:px-4 md:px-6 md:pb-10 md:pt-5">
-          <div className={`mx-auto w-full ${maxWidth} space-y-5`}>{children}</div>
+        {/* relative: o que é posicionado fica preso aqui e não aumenta a página inteira. */}
+        <main className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-24 pt-4 sm:px-4 md:px-6 md:pb-10 md:pt-5">
+          {/* Tela estreita ou larga, o conteúdo começa sempre na mesma margem. */}
+          <div className="mx-auto w-full max-w-[1400px]">
+            <div className={`w-full ${maxWidth} space-y-5`}>{children}</div>
+          </div>
         </main>
       </div>
       <QuickInsightCapture contextLabel={label} />

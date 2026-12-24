@@ -23,27 +23,20 @@ import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Field, inputClass } from "@/components/ui/Modal";
+import { newPasswordErrorMessage } from "@/lib/authErrors";
 import { supabase } from "@/lib/supabase";
 import { getMyProfile } from "@/lib/tasks";
 import { initials, roleLabel } from "@/lib/teamDirectory";
 import { setPreferences, usePreferences, type Preferences } from "@/lib/preferences";
 import { useTheme } from "@/hooks/useTheme";
 import { useAccent } from "@/hooks/useAccent";
-import {
-  LEAD_OPTIONS,
-  addNotification,
-  getPrefs,
-  setPrefs,
-  showSystemNotification,
-  subscribeNotifications,
-  systemNotificationsSupported,
-  type NotificationPrefs,
-} from "@/lib/notificationCenter";
 import { disconnectOutlook, getOutlookStatus, startOutlookConnect, syncOutlook, type OutlookStatus } from "@/lib/outlookApi";
 import { confirmAction } from "@/lib/uiStore";
 import type { UserRow } from "@/types/db";
 import { CompanySettings } from "@/components/settings/CompanySettings";
 import { BillingSettings } from "@/components/settings/BillingSettings";
+import { NotificationSettings } from "@/components/settings/NotificationSettings";
+import { Row, Toggle, selectClass } from "@/components/settings/SettingsRow";
 import { useOrgContext } from "@/lib/organization";
 
 const TABS = [
@@ -97,7 +90,7 @@ export default function Configuracoes() {
           {tab === "empresa" ? <CompanySettings /> : null}
           {tab === "plano" ? <BillingSettings /> : null}
           {tab === "preferencias" ? <PreferencesTab /> : null}
-          {tab === "notificacoes" ? <NotificationsTab /> : null}
+          {tab === "notificacoes" ? <NotificationSettings /> : null}
           {tab === "seguranca" ? <SecurityTab /> : null}
           {tab === "integracoes" ? <IntegrationsTab /> : null}
         </div>
@@ -107,33 +100,6 @@ export default function Configuracoes() {
 }
 
 /* ------------------------------------------------------------------ */
-
-function Row({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-      <div className="min-w-0">
-        <div className="text-sm font-medium">{label}</div>
-        {hint ? <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div> : null}
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
-  );
-}
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${checked ? "bg-primary" : "bg-muted-foreground/30"}`}
-    >
-      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-    </button>
-  );
-}
 
 function Segmented<T extends string>({
   value,
@@ -166,9 +132,6 @@ function Segmented<T extends string>({
     </div>
   );
 }
-
-const selectClass =
-  "h-8 rounded-md border border-input bg-background px-2 text-[13px] outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20 [color-scheme:light] dark:[color-scheme:dark]";
 
 /* ------------------------------------------------------------------ */
 
@@ -348,95 +311,6 @@ function PreferencesTab() {
 
 /* ------------------------------------------------------------------ */
 
-function NotificationsTab() {
-  const [prefs, setLocal] = useState<NotificationPrefs>(getPrefs);
-  const supported = systemNotificationsSupported();
-  const [perm, setPerm] = useState<NotificationPermission | "unsupported">(supported ? Notification.permission : "unsupported");
-
-  useEffect(() => subscribeNotifications(() => setLocal(getPrefs())), []);
-
-  const update = (patch: Partial<NotificationPrefs>) => {
-    setPrefs(patch);
-    toast.success("Preferência salva");
-  };
-
-  async function ask() {
-    if (!supported) return;
-    const result = await Notification.requestPermission();
-    setPerm(result);
-    if (result === "granted") toast.success("Notificações liberadas");
-    else if (result === "denied") toast.error("O navegador bloqueou as notificações. Libere nas configurações do site.");
-  }
-
-  async function test() {
-    const shown = await showSystemNotification("Coffe Planner", { body: "As notificações estão funcionando.", tag: "teste" });
-    addNotification({ kind: "system", title: "Notificação de teste", body: "As notificações estão funcionando." });
-    if (!shown) toast.info("Aviso registrado no sino. Para aparecer fora do navegador, libere as notificações.");
-  }
-
-  const permLabel =
-    perm === "granted" ? "Liberadas" : perm === "denied" ? "Bloqueadas pelo navegador" : perm === "unsupported" ? "Não suportadas neste navegador" : "Ainda não liberadas";
-
-  return (
-    <>
-      <Card title="Notificações do sistema" description="Avisos que aparecem mesmo com o sistema em segundo plano.">
-        <div className="divide-y divide-border">
-          <Row
-            label="Situação"
-            hint={
-              perm === "denied"
-                ? "Para liberar, clique no cadeado ao lado do endereço do site e permita as notificações."
-                : "Permissão do navegador para mostrar avisos."
-            }
-          >
-            {perm === "default" ? (
-              <ActionButton variant="primary" onClick={() => void ask()}>
-                Permitir notificações
-              </ActionButton>
-            ) : (
-              <span
-                className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${
-                  perm === "granted" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {perm === "granted" ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
-                {permLabel}
-              </span>
-            )}
-          </Row>
-          <Row label="Enviar um aviso de teste" hint="Confere se os avisos chegam neste dispositivo.">
-            <ActionButton onClick={() => void test()} icon={<Bell aria-hidden />}>
-              Testar
-            </ActionButton>
-          </Row>
-        </div>
-      </Card>
-
-      <Card title="Lembretes">
-        <div className="divide-y divide-border">
-          <Row label="Antecedência" hint="Quanto tempo antes de uma atividade com horário.">
-            <select aria-label="Antecedência dos lembretes" value={prefs.leadMin} onChange={(e) => update({ leadMin: Number(e.target.value) })} className={selectClass}>
-              {LEAD_OPTIONS.map((m) => (
-                <option key={m} value={m}>
-                  {m < 60 ? `${m} minutos` : "1 hora"}
-                </option>
-              ))}
-            </select>
-          </Row>
-          <Row label="Som" hint="Toca um aviso sonoro junto com o lembrete.">
-            <Toggle checked={prefs.sound} onChange={(v) => update({ sound: v })} label="Som nos avisos" />
-          </Row>
-          <Row label="Pedidos de compartilhamento" hint="Avisar quando alguém pedir para ver suas atividades.">
-            <Toggle checked={prefs.shareRequests} onChange={(v) => update({ shareRequests: v })} label="Avisar pedidos de compartilhamento" />
-          </Row>
-        </div>
-      </Card>
-    </>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
 function SecurityTab() {
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
@@ -455,7 +329,7 @@ function SecurityTab() {
     const { error: err } = await supabase.auth.updateUser({ password, data: { senha_temporaria: false } });
     if (err) {
       setBusy(false);
-      setError(err.message.includes("different") ? "A nova senha precisa ser diferente da atual." : "Não foi possível alterar a senha. Tente novamente.");
+      setError(newPasswordErrorMessage(err));
       return;
     }
     setBusy(false);

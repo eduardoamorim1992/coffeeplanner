@@ -23,6 +23,7 @@ import {
   taskStatus,
   toCsv,
   weekDayBars,
+  matchTasks,
 } from "./tasks";
 
 const TODAY = "2026-12-19"; // sábado
@@ -83,6 +84,14 @@ describe("repetição", () => {
 
   it("sem repetição devolve só a data", () => {
     expect(buildRecurringDates(TODAY, "none")).toEqual([TODAY]);
+  });
+
+  it("dias úteis: 4 semanas sem fim de semana nem feriado nacional", () => {
+    const d = buildRecurringDates("2026-12-23", "weekdays");
+    expect(d).toHaveLength(18);
+    expect(d.slice(0, 4)).toEqual(["2026-12-23", "2026-12-24", "2026-12-28", "2026-12-29"]);
+    // Começando num sábado, a primeira é a segunda-feira.
+    expect(buildRecurringDates("2026-12-26", "weekdays")[0]).toBe("2026-12-28");
   });
 });
 
@@ -232,5 +241,26 @@ describe("weekDayBars", () => {
     expect(bars[2]).toEqual({ iso: "2026-12-23", total: 3, done: 1, pct: 33 });
     expect(bars[6]).toEqual({ iso: "2026-12-27", total: 0, done: 0, pct: 0 });
     expect(bars.some((b) => b.iso === "2026-12-30")).toBe(false);
+  });
+});
+
+describe("matchTasks (busca do Ctrl+K)", () => {
+  const row = (id: string, titulo: string, data: string) =>
+    ({ id, user_id: "u1", titulo, data, hora: null, prioridade: "media", completed: false }) as never;
+  const rows = [
+    row("a", "Fechar o caixa", "2026-12-01"),
+    row("b", "Fechar o caixa", "2026-12-24"),
+    row("c", "[Outlook] Fechar o caixa", "2026-12-20"),
+    row("d", "Reunião de fechamento", "2027-01-10"),
+    row("e", "Comprar café", "2026-12-23"),
+  ];
+
+  it("mostra uma vez cada atividade repetida, na data mais perto de hoje", () => {
+    expect(matchTasks(rows, "fecha", "2026-12-23").map((r) => r.id)).toEqual(["b", "d"]);
+  });
+
+  it("ignora acentos e espera duas letras", () => {
+    expect(matchTasks(rows, "cafe", "2026-12-23").map((r) => r.id)).toEqual(["e"]);
+    expect(matchTasks(rows, "c", "2026-12-23")).toEqual([]);
   });
 });

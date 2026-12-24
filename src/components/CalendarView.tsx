@@ -1,85 +1,70 @@
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { CalendarDays, CalendarRange, CopyPlus, Loader2 } from "lucide-react";
 import { MonthlyView } from "@/components/MonthlyView";
 import { WeeklyView } from "@/components/WeeklyView";
 import { MiniDayTaskList } from "@/components/MiniDayTaskList";
 import { ActionButton } from "@/components/ui/ActionButton";
-import {
-  CalendarDays,
-  CalendarRange,
-  Loader2,
-  RefreshCw,
-} from "lucide-react";
-import { useState } from "react";
+import type { CalendarData } from "@/lib/calendarDayTasks";
 import { getPreferences } from "@/lib/preferences";
-import type { Dispatch, SetStateAction, ReactNode } from "react";
-
-interface Task {
-  id: string;
-  title: string;
-  time?: string;
-  completed: boolean;
-  priority: "alta" | "media" | "baixa";
-}
+import { toIso } from "@/lib/tasks";
 
 interface CalendarViewProps {
-  calendarData: Record<string, Task[]>;
-  setCalendarData: Dispatch<SetStateAction<Record<string, Task[]>>>;
+  calendarData: CalendarData;
+  setCalendarData: Dispatch<SetStateAction<CalendarData>>;
+  /** O dia escolhido manda no mês e na semana que aparecem. */
   selectedDate: string;
   setSelectedDate: Dispatch<SetStateAction<string>>;
-  loadingReplicate: boolean;
-  /** Mês de origem (0–11) = mês visível no calendário; réplicas vão para o mês seguinte. */
-  onReplicateMonth: (sourceYear: number, sourceMonthIndex: number) => void;
-  canReplicate: boolean;
+  today: string;
+  loading: boolean;
+  /** Agenda da própria pessoa: dá para criar, repetir e copiar o mês. */
+  own: boolean;
+  copying: boolean;
+  onCopyMonth: () => void;
   /** Ações extras na barra do calendário (ex.: conectar/sincronizar Outlook). */
   actionSlot?: ReactNode;
 }
 
-const today = new Date();
+const MODES = [
+  ["month", "Mês", CalendarDays],
+  ["week", "Semana", CalendarRange],
+] as const;
 
 export function CalendarView({
   calendarData,
   setCalendarData,
   selectedDate,
   setSelectedDate,
-  loadingReplicate,
-  onReplicateMonth,
-  canReplicate,
+  today,
+  loading,
+  own,
+  copying,
+  onCopyMonth,
   actionSlot,
 }: CalendarViewProps) {
   // Começa na visualização escolhida em Configurações.
-  const [calendarMode, setCalendarMode] = useState<"month" | "week">(() => getPreferences().calendarView);
-  const [viewMonth, setViewMonth] = useState(today.getMonth());
-  const [viewYear, setViewYear] = useState(today.getFullYear());
+  const [mode, setMode] = useState<"month" | "week">(() => getPreferences().calendarView);
+  const [year, month] = selectedDate.split("-").map(Number);
+  const monthName = (offset: number) => new Date(year, month - 1 + offset, 1).toLocaleDateString("pt-BR", { month: "long" });
 
-  const changeMonth = (offset: number) => {
-    const newDate = new Date(viewYear, viewMonth + offset, 1);
-    setViewMonth(newDate.getMonth());
-    setViewYear(newDate.getFullYear());
-  };
+  /** Muda de mês e leva o dia escolhido junto: hoje, se for o mês atual, ou o dia 1. */
+  function changeMonth(offset: number) {
+    const first = toIso(new Date(year, month - 1 + offset, 1));
+    setSelectedDate(first.slice(0, 7) === today.slice(0, 7) ? today : first);
+  }
 
   return (
-    <div className="space-y-2 transition-all duration-300 sm:space-y-3 md:space-y-4">
+    <div className="space-y-3 md:space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <div
-          role="tablist"
-          aria-label="Visualização do calendário"
-          className="inline-flex w-full rounded-md border border-border bg-muted/40 p-0.5 sm:w-auto"
-        >
-          {(
-            [
-              ["month", "Mês", CalendarDays],
-              ["week", "Semana", CalendarRange],
-            ] as const
-          ).map(([mode, label, Icon]) => (
+        <div role="tablist" aria-label="Visualização do calendário" className="inline-flex w-full rounded-md border border-border bg-muted/40 p-0.5 sm:w-auto">
+          {MODES.map(([value, label, Icon]) => (
             <button
-              key={mode}
+              key={value}
               type="button"
               role="tab"
-              aria-selected={calendarMode === mode}
-              onClick={() => setCalendarMode(mode)}
+              aria-selected={mode === value}
+              onClick={() => setMode(value)}
               className={`flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-3 text-[13px] font-medium transition-colors sm:flex-none ${
-                calendarMode === mode
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
+                mode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -89,64 +74,55 @@ export function CalendarView({
         </div>
 
         <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:flex-1 sm:[&>*]:flex-none">
-          {canReplicate && (
+          {selectedDate !== today ? <ActionButton onClick={() => setSelectedDate(today)}>Hoje</ActionButton> : null}
+          {own ? (
             <ActionButton
-              onClick={() => onReplicateMonth(viewYear, viewMonth)}
-              disabled={loadingReplicate}
-              variant="secondary"
-              className="w-full sm:w-auto"
-              icon={
-                loadingReplicate ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <RefreshCw className="h-4 w-4" aria-hidden />
-                )
-              }
+              onClick={onCopyMonth}
+              disabled={copying}
+              title="Copia sua rotina deste mês para o mês seguinte"
+              icon={copying ? <Loader2 className="animate-spin" aria-hidden /> : <CopyPlus aria-hidden />}
             >
-              {loadingReplicate ? (
-                "Copiando..."
-              ) : (
-                <>
-                  <span className="sm:hidden">Próximo mês</span>
-                  <span className="hidden sm:inline">Replicar para o próximo mês</span>
-                </>
-              )}
+              {copying ? "Copiando…" : `Copiar ${monthName(0)} para ${monthName(1)}`}
             </ActionButton>
-          )}
+          ) : null}
           {actionSlot}
         </div>
       </div>
 
-      {calendarMode === "month" ? (
-        <div className="flex w-full min-w-0 flex-col gap-2 sm:gap-3 lg:flex-row lg:gap-5 lg:items-start">
-          <div className="w-full max-w-4xl shrink-0">
+      {mode === "month" ? (
+        <div className="flex w-full min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:gap-5">
+          <div className="w-full min-w-0 lg:max-w-4xl lg:flex-[2]" aria-busy={loading}>
             <MonthlyView
               calendarData={calendarData}
-              currentMonth={viewMonth}
-              currentYear={viewYear}
+              currentMonth={month - 1}
+              currentYear={year}
+              today={today}
               selectedDate={selectedDate}
               onMonthChange={changeMonth}
-              onSelectDate={(date) => {
-                setSelectedDate(date);
-              }}
+              onSelectDate={setSelectedDate}
             />
           </div>
-          <div className="w-full lg:flex-1 lg:min-w-0 lg:max-w-md xl:max-w-lg">
+          <div className="w-full lg:min-w-[260px] lg:max-w-lg lg:flex-1">
             <MiniDayTaskList
               isoDate={selectedDate}
+              today={today}
               calendarData={calendarData}
               setCalendarData={setCalendarData}
-              onOpenWeek={() => setCalendarMode("week")}
+              onOpenWeek={() => setMode("week")}
+              canAdd={own}
+              loading={loading}
             />
           </div>
         </div>
       ) : (
-        <div className="w-full min-w-0">
+        <div aria-busy={loading}>
           <WeeklyView
             calendarData={calendarData}
             setCalendarData={setCalendarData}
             selectedDate={selectedDate}
             setSelectedDate={setSelectedDate}
+            today={today}
+            canAdd={own}
           />
         </div>
       )}

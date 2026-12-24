@@ -13,6 +13,7 @@ import {
 import { getInviteInfo, nomeEmpresaPadrao, refreshOrgContext, type InviteInfo } from "@/lib/organization";
 import { roleLabel } from "@/lib/teamDirectory";
 import { LEGAL } from "@/lib/legal";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -55,6 +56,7 @@ function signupErrorMessage(raw: string): string {
 }
 
 export default function Cadastro() {
+  usePageTitle("Criar conta");
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const token = (params.get("convite") || "").trim();

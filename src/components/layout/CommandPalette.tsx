@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
+  Bell,
   Building2,
   CalendarDays,
+  Circle,
+  CircleCheck,
   CornerDownLeft,
   Home,
   Keyboard,
@@ -22,7 +26,19 @@ import {
   Link2,
 } from "lucide-react";
 import { initials, roleLabel, useDirectory } from "@/lib/teamDirectory";
-import { openNewTask, openQuickInsight, setShortcutsOpen } from "@/lib/uiStore";
+import { openEditTask, openNewTask, openNotifications, openQuickInsight, setShortcutsOpen } from "@/lib/uiStore";
+import {
+  addDaysIso,
+  cleanTitle,
+  fetchTasks,
+  getMyProfile,
+  matchTasks,
+  normalizeTime,
+  relativeDayLabel,
+  todayIso,
+} from "@/lib/tasks";
+import { useDialogKeys } from "@/hooks/useDialogKeys";
+import type { AtividadeRow } from "@/types/db";
 import { toggleTheme } from "@/hooks/useTheme";
 import { supabase } from "@/lib/supabase";
 
@@ -30,7 +46,7 @@ type Item = {
   id: string;
   label: string;
   hint?: string;
-  group: "Ações" | "Páginas" | "Pessoas";
+  group: "Atividades" | "Ações" | "Páginas" | "Pessoas";
   href?: string;
   run?: () => void;
   icon?: LucideIcon;
@@ -41,13 +57,35 @@ function normalize(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-/** Busca rápida (Ctrl+K): pular para uma página ou para a agenda de uma pessoa. */
+/** Busca rápida (Ctrl+K): abrir uma atividade, uma página ou a agenda de uma pessoa. */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const { me, people, isAdmin, isManager } = useDirectory();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [tasks, setTasks] = useState<AtividadeRow[]>([]);
+  useDialogKeys(open, panelRef, onClose, "input");
+
+  // Minhas atividades de um mês para trás e um para a frente.
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    (async () => {
+      const profile = await getMyProfile();
+      if (!profile) return;
+      const today = todayIso();
+      const rows = await fetchTasks({ userIds: [profile.id], from: addDaysIso(today, -30), to: addDaysIso(today, 30) });
+      if (alive) setTasks(rows);
+    })().catch(() => {
+      /* sem as atividades, a busca ainda acha páginas e pessoas */
+    });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
 
   const items = useMemo<Item[]>(() => {
     const actions: Item[] = [
@@ -64,6 +102,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             },
           ]
         : []),
+      { id: "a-bell", label: "Ver notificações", group: "Ações", run: openNotifications, icon: Bell },
       { id: "a-theme", label: "Alternar tema claro/escuro", group: "Ações", run: toggleTheme, icon: SunMoon },
       { id: "a-keys", label: "Atalhos de teclado", hint: "?", group: "Ações", run: () => setShortcutsOpen(true), icon: Keyboard },
       {
@@ -102,18 +141,35 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
     const q = normalize(query.trim());
     const all = [...actions, ...pages, ...ppl];
-    return q ? all.filter((i) => normalize(`${i.label} ${i.hint ?? ""}`).includes(q)) : all;
-  }, [me, people, isAdmin, isManager, query, navigate]);
+    if (!q) return all;
+    const today = todayIso();
+    const found: Item[] = matchTasks(tasks, query, today).map((t) => {
+      const time = normalizeTime(t.hora);
+      return {
+        id: `t-${t.id}`,
+        label: cleanTitle(t.titulo),
+        hint: `${relativeDayLabel(t.data, today)}${time ? `, ${time}` : ""}${t.completed ? " · concluída" : ""}`,
+        group: "Atividades",
+        run: () => openEditTask(t),
+        icon: t.completed ? CircleCheck : Circle,
+      };
+    });
+    return [...found, ...all.filter((i) => normalize(`${i.label} ${i.hint ?? ""}`).includes(q))];
+  }, [me, people, isAdmin, isManager, query, navigate, tasks]);
 
   useEffect(() => {
     if (open) {
       setQuery("");
       setActive(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
 
   useEffect(() => setActive(0), [query]);
+
+  // Com as setas, a opção marcada acompanha a rolagem.
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
 
   if (!open) return null;
 
@@ -134,17 +190,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     } else if (e.key === "Enter") {
       e.preventDefault();
       go(items[active]);
-    } else if (e.key === "Escape") {
-      onClose();
     }
   };
 
   let lastGroup = "";
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onMouseDown={onClose}>
+  // Fora da barra do topo: o desfoque dela prenderia o fundo escuro ali dentro.
+  return createPortal(
+    <div className="fixed inset-0 z-[200] flex items-start justify-center bg-black/55 p-4 pt-[8vh] sm:pt-[12vh]" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         role="dialog"
+        aria-modal="true"
         aria-label="Buscar"
         className="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
@@ -156,28 +213,39 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Buscar pessoa, página ou ação…"
+            placeholder="Buscar atividade, pessoa ou página…"
             className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:outline-none"
-            aria-label="Buscar pessoa, página ou ação"
+            aria-label="Buscar atividade, pessoa ou página"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="busca-opcoes"
+            aria-activedescendant={items[active] ? `busca-${items[active].id}` : undefined}
+            autoComplete="off"
           />
           <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">Esc</kbd>
         </div>
-        <ul className="max-h-[50vh] overflow-y-auto p-1.5" role="listbox">
+        <ul ref={listRef} id="busca-opcoes" className="max-h-[50vh] overflow-y-auto p-1.5" role="listbox" aria-label="Resultados">
           {items.length === 0 ? (
-            <li className="px-3 py-8 text-center text-sm text-muted-foreground">Nada encontrado para "{query}".</li>
+            <li role="presentation" className="px-3 py-8 text-center text-sm text-muted-foreground">
+              Nada encontrado para "{query}".
+            </li>
           ) : (
             items.map((item, idx) => {
               const header = item.group !== lastGroup ? item.group : null;
               lastGroup = item.group;
               const Icon = item.icon;
               return (
-                <li key={item.id}>
+                <li key={item.id} role="presentation">
                   {header ? (
-                    <div className="px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground">{header}</div>
+                    <div className="px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground" aria-hidden>
+                      {header}
+                    </div>
                   ) : null}
                   <button
                     type="button"
+                    id={`busca-${item.id}`}
                     role="option"
+                    tabIndex={-1}
                     aria-selected={idx === active}
                     onMouseEnter={() => setActive(idx)}
                     onClick={() => go(item)}
@@ -198,7 +266,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                         {item.hint}
                       </kbd>
                     ) : item.hint ? (
-                      <span className="text-xs text-muted-foreground">{item.hint}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">{item.hint}</span>
                     ) : null}
                     {idx === active && !(item.hint && item.group === "Ações") ? (
                       <CornerDownLeft className="ml-auto h-3.5 w-3.5 text-muted-foreground" aria-hidden />
@@ -210,6 +278,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           )}
         </ul>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

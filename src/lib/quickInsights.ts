@@ -50,19 +50,19 @@ export function insightSmartHint(text: string): string | null {
   const t = text.trim().toLowerCase();
   if (t.length < 4) return null;
   if (/\b(urgente|urgência|hoje|agora|já|ja|imediato|asap)\b/.test(t)) {
-    return "Tom de urgência detectado — vale levar isso para uma tarefa com data no calendário.";
+    return "Parece urgente. Vale criar uma atividade com data na sua agenda.";
   }
   if (/\b(reunião|reuniao|1:1|one-on-one|call|video|teams|zoom)\b/.test(t)) {
-    return "Parece ligado a conversa — a tag Follow-up ajuda a achar depois.";
+    return "Parece uma conversa. A tag Follow-up ajuda a achar depois.";
   }
   if (/\b(meta|okr|kpi|indicador|performance|dashboard)\b/.test(t)) {
-    return "Insight de resultado — combina com revisão no painel OKR.";
+    return "Fala de resultado. Vale rever seus OKRs na agenda.";
   }
   if (/\b(risco|problema|atraso|bloqueio|impedimento|bug)\b/.test(t)) {
-    return "Possível risco ou bloqueio — marque com a tag Risco para priorizar.";
+    return "Pode ser um risco ou bloqueio. Marque com a tag Risco para priorizar.";
   }
   if (/\b(cliente|venda|contrato|proposta)\b/.test(t)) {
-    return "Contexto comercial — anote números ou próximo passo para não perder o fio.";
+    return "Assunto comercial. Anote os números e o próximo passo.";
   }
   return null;
 }

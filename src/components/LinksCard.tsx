@@ -18,7 +18,9 @@ export function LinksCard() {
     const load = () =>
       fetchLinks()
         .then((l) => {
-          if (alive) setLinks(l);
+          if (!alive) return;
+          setLinks(l);
+          setUnavailable(false);
         })
         .catch(() => {
           if (alive) setUnavailable(true);

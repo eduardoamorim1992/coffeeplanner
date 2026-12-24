@@ -1,24 +1,48 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { AlarmClock, ArrowDown, ArrowUp, ChevronRight, Download, Eye, EyeOff, Gauge, Link2, Search, UserPlus, UserX, UsersRound } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, ChevronRight, Download, Eye, EyeOff, Gauge, Link2, MessageCircle, Search, UserPlus, UserX, UsersRound } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, StatTile } from "@/components/ui/Card";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { inputClass } from "@/components/ui/Modal";
-import { addDaysIso, downloadCsv, fetchTasks, formatDateBR, onTasksChanged, summarizeTasks, toCsv, todayIso, type TaskSummary } from "@/lib/tasks";
+import { addDaysIso, downloadCsv, fetchTasks, formatDateBR, summarizeTasks, toCsv, type TaskSummary } from "@/lib/tasks";
+import { kpiRateColor, rateBarColor, rateLevel } from "@/lib/utils";
+import { useAutoReload } from "@/hooks/useAutoReload";
+import { useToday } from "@/hooks/useToday";
 import { initials, requestDirectoryRefresh, roleLabel, useDirectory } from "@/lib/teamDirectory";
 import { supabase } from "@/lib/supabase";
-import { rpcErrorMessage, useOrgContext } from "@/lib/organization";
+import { rpcErrorMessage, useOrgContext, whatsappShareUrl } from "@/lib/organization";
 import { NovoColaboradorModal } from "@/components/team/NovoColaboradorModal";
+import { LoadError } from "@/components/ui/LoadError";
 import type { AtividadeRow } from "@/types/db";
 
 const RANGES = [7, 30, 90] as const;
 type SortKey = "nome" | "total" | "completed" | "pending" | "overdue" | "rate";
 
 type Row = { id: string; nome: string; role: string; isMe: boolean } & TaskSummary;
+
+const SORT_LABEL: Record<SortKey, string> = {
+  rate: "Conclusão",
+  overdue: "Atrasadas",
+  pending: "Pendentes",
+  completed: "Concluídas",
+  total: "Atividades",
+  nome: "Nome",
+};
+/** Sentido que faz sentido primeiro: menor conclusão, mais atrasadas, A a Z. */
+const firstDir = (k: SortKey) => (k === "nome" || k === "rate" ? "asc" : "desc");
+const RATE_TONE = { none: "default", good: "success", attention: "warning", bad: "danger" } as const;
+
+/** Convite pronto para quem ainda não registrou nada. */
+function nudgeUrl(nome: string): string {
+  const first = nome.trim().split(/\s+/)[0] || "";
+  return whatsappShareUrl(
+    `Oi${first ? `, ${first}` : ""}! Coloca as suas atividades da semana no Coffe Planner? É rapidinho: ${window.location.origin}/inicio`
+  );
+}
 
 export default function Equipe() {
   const navigate = useNavigate();
@@ -42,15 +66,21 @@ export default function Equipe() {
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
   const [tasks, setTasks] = useState<AtividadeRow[]>([]);
   const [loading, setLoading] = useState(true);
+  /** De qual busca são as atividades em `tasks`. */
+  const [loadedKey, setLoadedKey] = useState("");
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("rate");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
-  const today = todayIso();
+  const today = useToday();
   const from = addDaysIso(today, -(days - 1));
   const allowed = isAdmin || isManager;
   const peopleKey = people.map((p) => p.id).join(",");
+
+  const key = [peopleKey, from, today].join("|");
+  // Sem os dados deste período, todo mundo pareceria "sem atividades".
+  const blank = !loading && loadedKey !== key;
 
   // Só a resposta da busca mais recente vale.
   const reqRef = useRef(0);
@@ -62,28 +92,21 @@ export default function Equipe() {
       const data = await fetchTasks({ userIds: peopleKey.split(","), from, to: today });
       if (req !== reqRef.current) return;
       setTasks(data);
+      setLoadedKey(key);
       setError("");
     } catch {
       if (req === reqRef.current) setError("Não foi possível carregar os indicadores da equipe.");
     } finally {
       if (req === reqRef.current) setLoading(false);
     }
-  }, [peopleKey, from, today]);
+  }, [peopleKey, from, today, key]);
 
   useEffect(() => {
     if (!allowed) return;
     setLoading(true);
     void load();
-    let t: number | undefined;
-    const off = onTasksChanged(() => {
-      window.clearTimeout(t);
-      t = window.setTimeout(() => void load(), 300);
-    });
-    return () => {
-      off();
-      window.clearTimeout(t);
-    };
   }, [load, allowed]);
+  useAutoReload(load, allowed);
 
   const rows = useMemo<Row[]>(() => {
     const byUser = new Map<string, AtividadeRow[]>();
@@ -119,12 +142,14 @@ export default function Equipe() {
 
   const totals = useMemo(() => summarizeTasks(tasks, today), [tasks, today]);
   const idle = rows.filter((r) => r.total === 0).length;
+  const lateUrl = (who: string) =>
+    `/tarefas?resp=${who}&periodo=personalizado&de=${from}&ate=${today}&status=atrasadas`;
 
   function toggleSort(k: SortKey) {
     if (sortKey === k) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     else {
       setSortKey(k);
-      setSortDir(k === "nome" || k === "rate" ? "asc" : "desc");
+      setSortDir(firstDir(k));
     }
   }
 
@@ -193,7 +218,7 @@ export default function Equipe() {
                 </button>
               ))}
             </div>
-            <ActionButton onClick={exportCsv} disabled={loading || visible.length === 0} icon={<Download aria-hidden />}>
+            <ActionButton onClick={exportCsv} disabled={loading || blank || visible.length === 0} icon={<Download aria-hidden />}>
               Exportar
             </ActionButton>
             {isAdmin ? (
@@ -208,35 +233,35 @@ export default function Equipe() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 lg:grid-cols-4 ${blank ? "hidden" : ""}`}>
         {loading ? (
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[92px]" />)
         ) : (
           <>
             <StatTile label="Pessoas" value={people.length} hint={`${people.length - idle} com atividades no período`} icon={<UsersRound />} />
             <StatTile
-              label="Conclusão geral"
+              label="Conclusão"
               value={`${totals.rate}%`}
               hint={`${totals.completed} de ${totals.total} atividades`}
               icon={<Gauge />}
-              tone={totals.total ? (totals.rate >= 70 ? "success" : totals.rate < 40 ? "danger" : "default") : "default"}
+              tone={RATE_TONE[rateLevel(totals.rate, totals.total)]}
             />
-            <StatTile label="Atrasadas" value={totals.overdue} hint="Pendentes de dias anteriores" icon={<AlarmClock />} tone={totals.overdue ? "warning" : "default"} />
+            <StatTile
+              label="Atrasadas"
+              value={totals.overdue}
+              hint="Pendentes de dias anteriores"
+              icon={<AlarmClock />}
+              tone={totals.overdue ? "warning" : "default"}
+              to={totals.overdue ? lateUrl("equipe") : undefined}
+            />
             <StatTile label="Sem atividades" value={idle} hint="Pessoas sem nada registrado no período" icon={<UserX />} tone={idle ? "warning" : "default"} />
           </>
         )}
       </div>
 
-      {error ? (
-        <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-          {error}{" "}
-          <button type="button" onClick={() => void load()} className="font-medium underline underline-offset-2">
-            Tentar de novo
-          </button>
-        </div>
-      ) : null}
+      {error ? <LoadError message={error} onRetry={load} /> : null}
 
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className={`overflow-hidden rounded-lg border border-border bg-card ${blank ? "hidden" : ""}`}>
         <div className="flex items-center gap-2 border-b border-border p-3">
           <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -244,12 +269,28 @@ export default function Equipe() {
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Filtrar pessoas"
+              placeholder="Filtrar"
               aria-label="Filtrar pessoas"
               className={`${inputClass} h-8 pl-8 text-[13px]`}
             />
           </div>
-          <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">
+          <select
+            aria-label="Ordenar por"
+            value={sortKey}
+            onChange={(e) => {
+              const k = e.target.value as SortKey;
+              setSortKey(k);
+              setSortDir(firstDir(k));
+            }}
+            className={`${inputClass} h-8 w-auto px-2 text-[13px] lg:hidden`}
+          >
+            {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
+              <option key={k} value={k}>
+                {SORT_LABEL[k]}
+              </option>
+            ))}
+          </select>
+          <span className="ml-auto hidden text-xs text-muted-foreground lg:inline">
             {isAdmin ? "Use o olho para escolher quem aparece na sua lista lateral." : "Clique numa pessoa para abrir a agenda dela."}
           </span>
         </div>
@@ -259,7 +300,51 @@ export default function Equipe() {
         ) : visible.length === 0 ? (
           <EmptyState icon={<UsersRound />} title="Ninguém encontrado" description="Ajuste o filtro de nomes." />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Celular e tablet: uma linha por pessoa */}
+          <ul className="divide-y divide-border lg:hidden">
+            {visible.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 px-3 py-3">
+                <span
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground"
+                  aria-hidden
+                >
+                  {initials(r.nome)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <Link to={`/user/${r.id}`} className="block truncate text-sm font-medium hover:underline">
+                    {r.nome}
+                    {r.isMe ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">(você)</span> : null}
+                  </Link>
+                  <p className="truncate text-xs text-muted-foreground">{roleLabel(r.role)}</p>
+                  {r.overdue ? (
+                    <Link to={lateUrl(r.isMe ? "eu" : r.id)} className="mt-0.5 inline-block text-xs font-medium text-amber-700 hover:underline dark:text-amber-400">
+                      {r.overdue} atrasada{r.overdue === 1 ? "" : "s"}
+                    </Link>
+                  ) : null}
+                  {r.total === 0 && !r.isMe ? <NudgeLink nome={r.nome} /> : null}
+                </div>
+                {r.total ? (
+                  <div className="w-20 shrink-0 text-right">
+                    <p className={`text-sm font-semibold tabular-nums ${kpiRateColor(r.rate, r.total)}`}>{r.rate}%</p>
+                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
+                      <div className={`h-full rounded-full ${rateBarColor(r.rate, r.total)}`} style={{ width: `${r.rate}%` }} />
+                    </div>
+                    <p className="mt-1 text-[11px] tabular-nums text-muted-foreground">
+                      {r.completed} de {r.total}
+                    </p>
+                  </div>
+                ) : (
+                  <span className="shrink-0 text-xs text-muted-foreground">Sem atividades</span>
+                )}
+                {isAdmin && !r.isMe ? (
+                  <MonitorButton row={r} on={monitored.has(r.id)} busy={toggling === r.id} onClick={() => void toggleMonitor(r.id)} />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden overflow-x-auto lg:block">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                 <tr>
@@ -305,40 +390,42 @@ export default function Equipe() {
                     <td className="px-3 py-2.5 text-right tabular-nums">{r.total}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{r.completed}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{r.pending}</td>
-                    <td className={`px-3 py-2.5 text-right tabular-nums ${r.overdue ? "font-medium text-amber-600 dark:text-amber-400" : ""}`}>{r.overdue}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      {r.overdue ? (
+                        <Link
+                          to={lateUrl(r.isMe ? "eu" : r.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          title={`Ver as atrasadas de ${r.nome}`}
+                          className="font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-400"
+                        >
+                          {r.overdue}
+                        </Link>
+                      ) : (
+                        0
+                      )}
+                    </td>
                     <td className="px-3 py-2.5">
                       {r.total ? (
                         <div className="flex items-center gap-2">
                           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                             <div
-                              className={`h-full rounded-full ${r.rate >= 70 ? "bg-emerald-500" : r.rate >= 40 ? "bg-amber-500" : "bg-red-500"}`}
+                              className={`h-full rounded-full ${rateBarColor(r.rate, r.total)}`}
                               style={{ width: `${r.rate}%` }}
                             />
                           </div>
                           <span className="w-9 text-right text-xs tabular-nums">{r.rate}%</span>
                         </div>
                       ) : (
-                        <span className="text-xs text-muted-foreground">Sem atividades</span>
+                        <span className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                          Sem atividades
+                          {r.isMe ? null : <NudgeLink nome={r.nome} />}
+                        </span>
                       )}
                     </td>
                     {isAdmin ? (
                       <td className="px-3 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
                         {r.isMe ? null : (
-                          <button
-                            type="button"
-                            onClick={() => void toggleMonitor(r.id)}
-                            disabled={toggling === r.id}
-                            aria-pressed={monitored.has(r.id)}
-                            aria-label={monitored.has(r.id) ? `Tirar ${r.nome} da sua lista` : `Colocar ${r.nome} na sua lista`}
-                            title={monitored.has(r.id) ? "Na sua lista lateral: clique para tirar" : "Fora da sua lista: clique para acompanhar"}
-                            className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors disabled:opacity-50 ${
-                              monitored.has(r.id)
-                                ? "bg-primary/10 text-primary hover:bg-primary/15"
-                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                            }`}
-                          >
-                            {monitored.has(r.id) ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                          </button>
+                          <MonitorButton row={r} on={monitored.has(r.id)} busy={toggling === r.id} onClick={() => void toggleMonitor(r.id)} />
                         )}
                       </td>
                     ) : null}
@@ -350,6 +437,7 @@ export default function Equipe() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
@@ -361,6 +449,40 @@ export default function Equipe() {
         mostrarCusto={isAdmin && pagaMensalidade}
       />
     </AppShell>
+  );
+}
+
+function NudgeLink({ nome }: { nome: string }) {
+  return (
+    <a
+      href={nudgeUrl(nome)}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+    >
+      <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+      Chamar no WhatsApp
+    </a>
+  );
+}
+
+/** Olho: põe ou tira a pessoa da lista lateral do admin. */
+function MonitorButton({ row, on, busy, onClick }: { row: Row; on: boolean; busy: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      aria-pressed={on}
+      aria-label={`Acompanhar ${row.nome} na sua lista`}
+      title={on ? "Na sua lista lateral: clique para tirar" : "Fora da sua lista: clique para acompanhar"}
+      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors disabled:opacity-50 lg:h-7 lg:w-7 ${
+        on ? "bg-primary/10 text-primary hover:bg-primary/15" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+      }`}
+    >
+      {on ? <Eye className="h-4 w-4" aria-hidden /> : <EyeOff className="h-4 w-4" aria-hidden />}
+    </button>
   );
 }
 

@@ -23,7 +23,8 @@ import { EmptyState } from "@/components/ui/Card";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { inputClass } from "@/components/ui/Modal";
-import { PriorityBadge, StatusBadge } from "@/components/tasks/TaskBits";
+import { PriorityBadge, StatusBadge, TaskCheck } from "@/components/tasks/TaskBits";
+import { LoadError } from "@/components/ui/LoadError";
 import {
   PERIOD_LABEL,
   PRIORITY_LABEL,
@@ -36,21 +37,24 @@ import {
   filterTasks,
   formatDateBR,
   getMyProfile,
+  isNamedDay,
   normalizePriority,
   normalizeTime,
-  onTasksChanged,
   periodRange,
   relativeDayLabel,
   rescheduleTasks,
+  restoreDates,
   setTasksCompleted,
   taskStatus,
   toCsv,
-  todayIso,
   type PeriodKey,
   type TaskFilters,
 } from "@/lib/tasks";
 import { confirmAction, openEditTask, openNewTask } from "@/lib/uiStore";
 import { useDirectory } from "@/lib/teamDirectory";
+import { toastUndo } from "@/lib/undoToast";
+import { useAutoReload } from "@/hooks/useAutoReload";
+import { useToday } from "@/hooks/useToday";
 import type { AtividadeRow, UserRow } from "@/types/db";
 
 const PAGE_SIZE = 50;
@@ -78,13 +82,19 @@ export default function Tarefas() {
   const [me, setMe] = useState<UserRow | null>(null);
   const [rows, setRows] = useState<AtividadeRow[]>([]);
   const [loading, setLoading] = useState(true);
+  /** De qual busca são as linhas em `rows`. */
+  const [loadedKey, setLoadedKey] = useState("");
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [sortKey, setSortKey] = useState<SortKey>("data");
+  // No celular, as caixas de seleção só aparecem quando a pessoa pede.
+  const [selecting, setSelecting] = useState(false);
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  // Atrasadas primeiro, depois pendentes e concluídas.
+  const [sortKey, setSortKey] = useState<SortKey>("status");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(0);
 
-  const today = todayIso();
+  const today = useToday();
   const canSeeTeam = isAdmin || isManager || people.length > 1;
   const nameById = useMemo(() => new Map(people.map((p) => [p.id, p.nome])), [people]);
 
@@ -112,6 +122,10 @@ export default function Tarefas() {
   // Só recarrega por mudança na equipe quando a lista mostra a equipe.
   const teamKey = resp === "equipe" ? people.map((p) => p.id).join(",") : "";
 
+  const key = [resp, teamKey, range.from, range.to, range.onlyPending].join("|");
+  // A busca falhou e o que há em mãos é de outro período ou pessoa: não mostrar como se fosse deste.
+  const blank = !loading && loadedKey !== key;
+
   // Só a resposta da busca mais recente vale (evita uma busca antiga sobrescrever a nova).
   const reqRef = useRef(0);
 
@@ -132,27 +146,20 @@ export default function Tarefas() {
       const data = await fetchTasks({ userIds: ids, from: range.from, to: range.to, onlyPending: range.onlyPending });
       if (stale()) return;
       setRows(data);
+      setLoadedKey(key);
       setError("");
     } catch {
       if (!stale()) setError("Não foi possível carregar as atividades.");
     } finally {
       if (!stale()) setLoading(false);
     }
-  }, [resp, teamKey, range]);
+  }, [resp, teamKey, range, key]);
 
   useEffect(() => {
     setLoading(true);
     void load();
-    let t: number | undefined;
-    const off = onTasksChanged(() => {
-      window.clearTimeout(t);
-      t = window.setTimeout(() => void load(), 200);
-    });
-    return () => {
-      off();
-      window.clearTimeout(t);
-    };
   }, [load]);
+  useAutoReload(load);
 
   // Limpa a seleção e volta à 1ª página quando o filtro muda.
   useEffect(() => {
@@ -201,6 +208,28 @@ export default function Tarefas() {
     });
   }
 
+  /** Conclui ou reabre direto na linha. */
+  async function toggleDone(r: AtividadeRow) {
+    if (busy.has(r.id)) return;
+    const next = !r.completed;
+    setBusy((prev) => new Set(prev).add(r.id));
+    setRows((prev) => prev.map((x) => (x.id === r.id ? { ...x, completed: next } : x)));
+    try {
+      await setTasksCompleted([r.id], next);
+      // Concluída, ela muda de lugar na lista: dá para voltar atrás.
+      if (next) toastUndo("Atividade concluída", () => setTasksCompleted([r.id], false));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível concluir a ação.");
+      void load();
+    } finally {
+      setBusy((prev) => {
+        const rest = new Set(prev);
+        rest.delete(r.id);
+        return rest;
+      });
+    }
+  }
+
   function toggleAllOnPage() {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -215,6 +244,7 @@ export default function Tarefas() {
     if (ids.length === 0) return;
     const n = ids.length;
     const plural = n === 1 ? "" : "s";
+    const chosen = rows.filter((r) => selected.has(r.id));
     try {
       if (action === "excluir") {
         const ok = await confirmAction({
@@ -228,12 +258,15 @@ export default function Tarefas() {
         toast.success(`${n} atividade${plural} excluída${plural}`);
       } else if (action === "hoje") {
         await rescheduleTasks(ids, today);
-        toast.success(`${n} atividade${plural} movida${plural} para hoje`);
+        toastUndo(`${n} atividade${plural} movida${plural} para hoje`, () => restoreDates(chosen));
       } else {
-        await setTasksCompleted(ids, action === "concluir");
-        toast.success(action === "concluir" ? `${n} atividade${plural} concluída${plural}` : `${n} atividade${plural} reaberta${plural}`);
+        const done = action === "concluir";
+        const changed = chosen.filter((r) => r.completed !== done).map((r) => r.id);
+        await setTasksCompleted(ids, done);
+        toastUndo(`${n} atividade${plural} ${done ? "concluída" : "reaberta"}${plural}`, () => setTasksCompleted(changed, !done));
       }
       setSelected(new Set());
+      setSelecting(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível concluir a ação.");
     }
@@ -273,13 +306,15 @@ export default function Tarefas() {
       <PageHeader
         title="Tarefas"
         description={
-          loading
-            ? "Carregando…"
+          loading || blank
+            ? loading
+              ? "Carregando…"
+              : undefined
             : `${filtered.length} atividade${filtered.length === 1 ? "" : "s"} · ${counts.pend} pendente${counts.pend === 1 ? "" : "s"} · ${counts.late} atrasada${counts.late === 1 ? "" : "s"} · ${counts.done} concluída${counts.done === 1 ? "" : "s"}`
         }
         actions={
           <>
-            <ActionButton onClick={exportCsv} disabled={loading || filtered.length === 0} icon={<Download aria-hidden />}>
+            <ActionButton onClick={exportCsv} disabled={loading || blank || filtered.length === 0} icon={<Download aria-hidden />}>
               Exportar para Excel
             </ActionButton>
           </>
@@ -320,20 +355,20 @@ export default function Tarefas() {
             onChange={(e) => setParam("status", e.target.value === "todas" ? null : e.target.value)}
             className={selectClass}
           >
-            <option value="todas">Todas as situações</option>
+            <option value="todas">Toda situação</option>
             <option value="pendentes">Pendentes</option>
             <option value="atrasadas">Atrasadas</option>
             <option value="concluidas">Concluídas</option>
           </select>
           <select aria-label="Prioridade" value={prioridade} onChange={(e) => setParam("prioridade", e.target.value === "todas" ? null : e.target.value)} className={selectClass}>
-            <option value="todas">Todas as prioridades</option>
+            <option value="todas">Toda prioridade</option>
             <option value="alta">Alta</option>
             <option value="media">Média</option>
             <option value="baixa">Baixa</option>
           </select>
           {canSeeTeam ? (
             <select aria-label="Responsável" value={resp} onChange={(e) => setParam("resp", e.target.value === "eu" ? null : e.target.value)} className={selectClass}>
-              <option value="eu">Minhas atividades</option>
+              <option value="eu">Só as minhas</option>
               {isAdmin || isManager ? <option value="equipe">{isAdmin ? "Todas as pessoas" : "Toda a equipe"}</option> : null}
               {people
                 .filter((p) => p.id !== me?.id)
@@ -387,17 +422,10 @@ export default function Tarefas() {
         </div>
       ) : null}
 
-      {error ? (
-        <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-          {error}{" "}
-          <button type="button" onClick={() => void load()} className="font-medium underline underline-offset-2">
-            Tentar de novo
-          </button>
-        </div>
-      ) : null}
+      {error ? <LoadError message={error} onRetry={load} /> : null}
 
       {/* Tabela */}
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className={`overflow-hidden rounded-lg border border-border bg-card ${blank ? "hidden" : ""}`}>
         {loading ? (
           <SkeletonRows rows={8} className="p-4" />
         ) : filtered.length === 0 ? (
@@ -417,15 +445,31 @@ export default function Tarefas() {
           {/* Celular e tablet: lista em cartões */}
           <div className="lg:hidden">
             {selectableOnPage.length > 0 ? (
-              <label className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={allOnPageSelected}
-                  onChange={toggleAllOnPage}
-                  className="h-4 w-4 rounded border-input accent-[hsl(var(--primary))]"
-                />
-                Selecionar as minhas desta página
-              </label>
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 pl-3 pr-1 text-xs text-muted-foreground">
+                {selecting ? (
+                  <label className="flex min-h-10 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={allOnPageSelected}
+                      onChange={toggleAllOnPage}
+                      className="h-4 w-4 rounded border-input accent-[hsl(var(--primary))]"
+                    />
+                    Selecionar as minhas desta página
+                  </label>
+                ) : (
+                  <span>Toque no círculo para concluir</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelecting((v) => !v);
+                    setSelected(new Set());
+                  }}
+                  className="h-10 shrink-0 rounded-md px-2 text-[13px] font-medium text-foreground"
+                >
+                  {selecting ? "Cancelar" : "Selecionar"}
+                </button>
+              </div>
             ) : null}
             <ul className="divide-y divide-border">
               {pageRows.map((r) => {
@@ -433,18 +477,32 @@ export default function Tarefas() {
                 const time = normalizeTime(r.hora);
                 return (
                   <li key={r.id} className={`flex items-start gap-3 px-3 py-3 ${selected.has(r.id) ? "bg-primary/5" : ""}`}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Selecionar "${cleanTitle(r.titulo)}"`}
-                      checked={selected.has(r.id)}
-                      disabled={!mine}
-                      onChange={() => toggleRow(r.id)}
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-[hsl(var(--primary))] disabled:opacity-30"
-                    />
+                    {selecting ? (
+                      <label className="-my-3 -ml-3 flex shrink-0 self-stretch py-3.5 pl-3 pr-1">
+                        <input
+                          type="checkbox"
+                          aria-label={`Selecionar "${cleanTitle(r.titulo)}"`}
+                          checked={selected.has(r.id)}
+                          disabled={!mine}
+                          onChange={() => toggleRow(r.id)}
+                          className="h-4 w-4 rounded border-input accent-[hsl(var(--primary))] disabled:opacity-30"
+                        />
+                      </label>
+                    ) : mine ? (
+                      <span className="mt-0.5">
+                        <TaskCheck
+                          checked={r.completed}
+                          disabled={busy.has(r.id)}
+                          onChange={() => void toggleDone(r)}
+                          label={`${r.completed ? "Reabrir" : "Concluir"} "${cleanTitle(r.titulo)}"`}
+                        />
+                      </span>
+                    ) : null}
                     <div className="min-w-0 flex-1">
                       <p className={`text-sm leading-snug ${r.completed ? "text-muted-foreground line-through" : ""}`}>{cleanTitle(r.titulo)}</p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        {relativeDayLabel(r.data, today)} · {formatDateBR(r.data)}
+                        {relativeDayLabel(r.data, today)}
+                        {isNamedDay(r.data, today) ? ` · ${formatDateBR(r.data)}` : ""}
                         {time ? ` · ${time}` : ""}
                         {showOwner ? ` · ${mine ? "Você" : nameById.get(r.user_id || "") || "—"}` : ""}
                       </p>
@@ -457,7 +515,7 @@ export default function Tarefas() {
                       <button
                         type="button"
                         onClick={() => openEditTask(r)}
-                        className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="-my-1.5 -mr-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                         aria-label={`Editar "${cleanTitle(r.titulo)}"`}
                       >
                         <Pencil className="h-4 w-4" aria-hidden />
@@ -515,12 +573,21 @@ export default function Tarefas() {
                       <td className="whitespace-nowrap px-3 py-2">
                         <div className="text-[13px]">{relativeDayLabel(r.data, today)}</div>
                         <div className="font-mono text-[11px] text-muted-foreground">
-                          {formatDateBR(r.data)}
-                          {time ? ` · ${time}` : ""}
+                          {[isNamedDay(r.data, today) ? formatDateBR(r.data) : "", time].filter(Boolean).join(" · ")}
                         </div>
                       </td>
                       <td className="max-w-0 px-3 py-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5">
+                          {mine ? (
+                            <TaskCheck
+                              checked={r.completed}
+                              disabled={busy.has(r.id)}
+                              onChange={() => void toggleDone(r)}
+                              label={`${r.completed ? "Reabrir" : "Concluir"} "${cleanTitle(r.titulo)}"`}
+                            />
+                          ) : showOwner ? (
+                            <span className="w-[18px] shrink-0" aria-hidden />
+                          ) : null}
                           <span className={`truncate ${r.completed ? "text-muted-foreground line-through" : ""}`} title={cleanTitle(r.titulo)}>
                             {cleanTitle(r.titulo)}
                           </span>

@@ -118,6 +118,12 @@
     --sidebar-primary: 350 72% 44%;
     --sidebar-ring: 350 72% 44%;
   }
+  /* Texto dos botões: branco não se lê sobre as cores claras do tema escuro. */
+  .dark[data-accent]:not([data-accent="crimson"]),
+  [data-accent="amber"] {
+    --primary-foreground: 220 20% 7%;
+    --sidebar-primary-foreground: 220 20% 7%;
+  }
   .dark[data-accent="crimson"] {
     --primary: 0 72% 51%;
     --ring: 0 72% 51%;
@@ -139,10 +145,10 @@
   }
 
   [data-accent="emerald"] {
-    --primary: 160 84% 30%;
-    --ring: 160 84% 30%;
-    --sidebar-primary: 160 84% 30%;
-    --sidebar-ring: 160 84% 30%;
+    --primary: 160 84% 28%;
+    --ring: 160 84% 28%;
+    --sidebar-primary: 160 84% 28%;
+    --sidebar-ring: 160 84% 28%;
   }
   .dark[data-accent="emerald"] {
     --primary: 155 70% 43%;
@@ -201,6 +207,12 @@
     --ring: 330 82% 64%;
     --sidebar-primary: 330 82% 64%;
     --sidebar-ring: 330 82% 64%;
+  }
+
+  /* Vermelho da marca como texto pequeno: um tom mais claro no escuro. */
+  .dark:not([data-accent]) .text-primary,
+  .dark[data-accent="crimson"] .text-primary {
+    color: hsl(0 84% 64%);
   }
 
   html {
@@ -314,7 +326,8 @@
 
   /* Card de login: entrada, inclinação 3D e brilho de vidro deslizante */
   .login-card-enter {
-    animation: login-card-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+    /* Curta e sem desfoque: quem chega já quer digitar. */
+    animation: login-card-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .login-card-tilt {
@@ -352,7 +365,6 @@
       var(--delay, 0s) infinite;
   }
 
-  /* Animações do login sempre ativas (app pessoal — efeito desejado em todos os dispositivos). */
 }
 
 @keyframes login-smoke-rise {
@@ -413,13 +425,11 @@
 @keyframes login-card-in {
   from {
     opacity: 0;
-    transform: translateY(42px) scale(0.9);
-    filter: blur(8px);
+    transform: translateY(14px) scale(0.98);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-    filter: blur(0);
   }
 }
 
@@ -511,6 +521,51 @@ body {
   background-color: hsl(var(--muted-foreground) / 0.5);
 }
 
+/* No celular, campo com letra menor que 16px faz o iPhone dar zoom sozinho. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Semana: no toque as ações ficam ao lado do texto; com mouse, flutuam por cima
+   ao passar ou ao chegar pelo teclado, e o texto usa a coluna inteira. */
+@media (min-width: 1024px) and (hover: hover) {
+  .agenda-actions {
+    position: absolute;
+    top: 0.125rem;
+    right: 0.125rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 0.375rem;
+    background: hsl(var(--popover));
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .group:hover > .agenda-actions,
+  .agenda-actions:focus-within {
+    opacity: 1;
+  }
+}
+
+/* Quem pede menos movimento no aparelho não vê animações. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .login-particle,
+  .login-smoke,
+  .login-card-shine {
+    display: none;
+  }
+}
+
 /* Controles nativos seguem o tema (dropdown do <select>, hora, date pickers) */
 :root {
   color-scheme: light;
@@ -523,4 +578,73 @@ body {
 select option {
   background-color: hsl(var(--popover));
   color: hsl(var(--popover-foreground));
+}
+
+/* ========================= */
+/* 🔔 AVISOS NA TELA (sonner) com a fonte e as cores do sistema */
+/* ========================= */
+html [data-sonner-toaster] {
+  font-family: inherit;
+}
+html [data-sonner-toaster][data-theme] {
+  --normal-bg: hsl(var(--popover));
+  --normal-border: hsl(var(--border));
+  --normal-text: hsl(var(--popover-foreground));
+}
+html [data-sonner-toast][data-styled="true"] {
+  padding: 0.875rem 2.75rem 0.875rem 1rem;
+  border-radius: 0.625rem;
+  box-shadow: 0 12px 32px -10px rgb(0 0 0 / 0.4);
+}
+html [data-sonner-toast][data-styled="true"] [data-close-button] {
+  inset: 0.625rem 0.625rem auto auto;
+  transform: none;
+  height: 1.75rem;
+  width: 1.75rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+}
+html [data-sonner-toast][data-styled="true"] [data-close-button]:hover {
+  opacity: 1;
+}
+html [data-sonner-toast][data-styled="true"] [data-button] {
+  height: 2rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+}
+html .notice[data-sonner-toast] [data-description] {
+  color: hsl(var(--muted-foreground));
+}
+html .notice[data-sonner-toast][data-styled="true"] [data-action] {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+html .notice[data-sonner-toast][data-styled="true"] [data-cancel] {
+  border: 1px solid hsl(var(--border));
+  background: transparent;
+  color: inherit;
+}
+/* Com dois botões, eles ficam embaixo do texto, que assim não é espremido. */
+html .notice-task[data-sonner-toast] {
+  flex-wrap: wrap;
+  row-gap: 0.625rem;
+}
+html .notice-task[data-sonner-toast] [data-icon] {
+  align-self: flex-start;
+  margin-top: 0.125rem;
+}
+html .notice-task[data-sonner-toast] [data-content] {
+  flex: 1 1 calc(100% - 2rem);
+}
+html .notice-task[data-sonner-toast][data-styled="true"] [data-action] {
+  order: 1;
+  margin-inline: 1.5rem 0;
+}
+html .notice-task[data-sonner-toast][data-styled="true"] [data-cancel] {
+  order: 2;
+  margin: 0;
 }

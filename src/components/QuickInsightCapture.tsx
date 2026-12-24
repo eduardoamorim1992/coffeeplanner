@@ -18,7 +18,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
@@ -460,7 +459,7 @@ function InsightListCard({
           "mb-2 w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-sm leading-relaxed text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary",
           completed && "cursor-not-allowed opacity-80"
         )}
-        aria-label="Texto do insight"
+        aria-label="Texto da anotação"
       />
       {savingBody ? (
         <p className="mb-1 text-[10px] text-muted-foreground">Salvando…</p>
@@ -502,6 +501,7 @@ function InsightListCard({
               completed && "pointer-events-none opacity-40"
             )}
             title={it.pinned ? "Desafixar" : "Fixar no topo"}
+            aria-label={it.pinned ? "Desafixar anotação" : "Fixar anotação no topo"}
           >
             <Pin
               className="h-4 w-4"
@@ -513,6 +513,7 @@ function InsightListCard({
             onClick={() => onCopy(it)}
             className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
             title="Copiar"
+            aria-label="Copiar anotação"
           >
             <Copy className="h-4 w-4" />
           </button>
@@ -521,6 +522,7 @@ function InsightListCard({
             onClick={() => onRemove(it.id)}
             className="rounded-lg p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             title="Excluir"
+            aria-label="Excluir anotação"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -569,7 +571,7 @@ export function QuickInsightCapture({
     setPresetsLoading(false);
 
     if (lr.error) {
-      toast.error("Não foi possível carregar os insights", {
+      toast.error("Não foi possível carregar as anotações", {
         description: lr.error,
       });
     } else {
@@ -603,15 +605,6 @@ export function QuickInsightCapture({
   useEffect(() => {
     if (open) void refreshPresetsAndList();
   }, [open, refreshPresetsAndList]);
-
-  useEffect(() => {
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      void refreshPresetsAndList();
-    });
-    return () => subscription.unsubscribe();
-  }, [refreshPresetsAndList]);
 
   useEffect(() => {
     if (!tagPresets.length) return;
@@ -655,7 +648,7 @@ export function QuickInsightCapture({
     const text = draft.trim();
     if (!text) {
       toast.message("Escreva algo antes de salvar", {
-        description: "Uma frase já basta para não perder o insight.",
+        description: "Uma frase já basta para não esquecer.",
       });
       return;
     }
@@ -685,8 +678,8 @@ export function QuickInsightCapture({
       window.matchMedia("(min-width: 768px)").matches;
     if (desktop) {
       notify({
-        title: "Insight guardado",
-        description: "Sincronizado com o banco de dados da sua conta.",
+        title: "Anotação salva",
+        description: "Fica guardada na sua conta.",
         variant: "success",
       });
     } else {
@@ -697,8 +690,8 @@ export function QuickInsightCapture({
           /* alguns navegadores bloqueiam */
         }
       }
-      toast.success("Insight guardado", {
-        description: "Sincronizado com o banco de dados da sua conta.",
+      toast.success("Anotação salva", {
+        description: "Fica guardada na sua conta.",
       });
     }
     textareaRef.current?.focus();
@@ -752,10 +745,10 @@ export function QuickInsightCapture({
         return `### ${it.contextLabel}\n- ${tags}\n${it.text}\n`;
       })
       .join("\n");
-    const md = `# Insights rápidos\n\n${body}`;
+    const md = `# Anotações rápidas\n\n${body}`;
     try {
       await navigator.clipboard.writeText(md);
-      toast.success(`${list.length} insight(s) em Markdown`);
+      toast.success(`${list.length} anotaç${list.length === 1 ? "ão copiada" : "ões copiadas"}`);
     } catch {
       toast.error("Não foi possível copiar");
     }
@@ -848,11 +841,11 @@ export function QuickInsightCapture({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="Insight rápido — Alt+Shift+I"
-        aria-label="Abrir captura de insight rápido"
+        title="Anotação rápida"
+        aria-label="Anotação rápida"
         className={cn(
           // No computador o acesso fica na barra do topo (ícone de lâmpada).
-          "fixed z-40 flex h-12 w-12 items-center justify-center rounded-full md:hidden",
+          "fixed z-30 flex h-12 w-12 items-center justify-center rounded-full md:hidden",
           "bg-primary text-primary-foreground shadow-lg shadow-black/25 transition",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
           reserveMobileNav
@@ -890,20 +883,18 @@ export function QuickInsightCapture({
               <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border pb-3">
                 <div>
                   <Drawer.Title className="flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground">
-                    <Lightbulb className="h-5 w-5 text-amber-500" />
-                    Insight rápido
+                    <Lightbulb className="h-5 w-5 text-amber-500" aria-hidden />
+                    Anotação rápida
                   </Drawer.Title>
                   <Drawer.Description className="mt-1 text-xs text-muted-foreground">
-                    Contexto:{" "}
-                    <span className="font-medium text-foreground">
-                      {contextLabel}
+                    Só você vê suas anotações.
+                    <span className="hidden md:inline">
+                      {" "}
+                      Abra com{" "}
+                      <kbd className="rounded border border-border bg-muted px-1 py-px font-mono text-[10px]">
+                        Alt+Shift+I
+                      </kbd>
                     </span>
-                    <span className="mx-1 opacity-50">·</span>
-                    Salvo no banco na sua conta
-                    <span className="mx-1 opacity-50">·</span>
-                    <kbd className="rounded border border-border bg-muted px-1 py-px font-mono text-[10px]">
-                      Alt+Shift+I
-                    </kbd>
                   </Drawer.Description>
                 </div>
                 <Drawer.Close asChild>
@@ -925,24 +916,9 @@ export function QuickInsightCapture({
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                     <div>
-                      <p className="font-medium">Falta criar tabelas no Supabase</p>
-                      <p className="mt-1 text-[11px] opacity-90">
-                        As tabelas{" "}
-                        <code className="rounded bg-background/60 px-1 py-px font-mono text-[10px]">
-                          quick_insight_tag_presets
-                        </code>{" "}
-                        e{" "}
-                        <code className="rounded bg-background/60 px-1 py-px font-mono text-[10px]">
-                          quick_insight_text_templates
-                        </code>{" "}
-                        ainda não existem. Abra o{" "}
-                        <strong>SQL Editor</strong> no painel do Supabase, cole o
-                        script do arquivo{" "}
-                        <code className="font-mono text-[10px]">
-                          supabase/migrations/20250412000000_insight_presets_templates.sql
-                        </code>{" "}
-                        e execute. Depois recarregue esta tela — tags e atalhos
-                        padrão já aparecem abaixo para você usar agora.
+                      <p className="font-medium">Não dá para editar tags e atalhos no momento.</p>
+                      <p className="mt-1 opacity-90">
+                        Use os que já estão abaixo. Se continuar assim, fale com o suporte.
                       </p>
                     </div>
                   </div>
@@ -963,11 +939,7 @@ export function QuickInsightCapture({
                         <Pencil className="h-3 w-3" />
                         {editTags ? "Concluir" : "Editar tags"}
                       </button>
-                    ) : (
-                      <span className="text-[10px] text-muted-foreground">
-                        Edição após rodar o SQL
-                      </span>
-                    )}
+                    ) : null}
                   </div>
 
                   {presetsLoading && !tagPresets.length ? (
@@ -994,6 +966,7 @@ export function QuickInsightCapture({
                           <button
                             key={p.id}
                             type="button"
+                            aria-pressed={on}
                             onClick={() => toggleTag(p.slug)}
                             className={cn(
                               "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
@@ -1026,11 +999,7 @@ export function QuickInsightCapture({
                         <Pencil className="h-3 w-3" />
                         {editTemplates ? "Concluir" : "Editar atalhos"}
                       </button>
-                    ) : (
-                      <span className="text-[10px] text-muted-foreground">
-                        Edição após rodar o SQL
-                      </span>
-                    )}
+                    ) : null}
                   </div>
 
                   {presetsLoading && !textTemplates.length ? (
@@ -1077,7 +1046,8 @@ export function QuickInsightCapture({
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     rows={4}
-                    placeholder="Capture o insight em uma ou duas frases…"
+                    placeholder="Escreva em uma ou duas frases…"
+                    aria-label="Nova anotação"
                     className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                   {speechSupported ? (
@@ -1087,6 +1057,7 @@ export function QuickInsightCapture({
                         listening ? stopListening() : startListening()
                       }
                       title={listening ? "Parar" : "Ditar por voz"}
+                      aria-label={listening ? "Parar de ouvir" : "Ditar por voz"}
                       className={cn(
                         "absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-lg border transition",
                         listening
@@ -1120,7 +1091,7 @@ export function QuickInsightCapture({
                     {saving ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : null}
-                    Salvar insight
+                    Salvar anotação
                   </button>
                   <button
                     type="button"
@@ -1143,6 +1114,7 @@ export function QuickInsightCapture({
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         placeholder="Buscar…"
+                        aria-label="Buscar nas anotações"
                         className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-2 text-xs"
                       />
                     </div>
@@ -1152,7 +1124,7 @@ export function QuickInsightCapture({
                         onClick={() => void copyAllMarkdown()}
                         className="text-[11px] font-medium text-primary hover:underline"
                       >
-                        Copiar tudo (MD)
+                        Copiar tudo
                       </button>
                     ) : null}
                   </div>
@@ -1165,7 +1137,7 @@ export function QuickInsightCapture({
                   ) : filteredList.length === 0 ? (
                     <p className="py-6 text-center text-xs text-muted-foreground">
                       {list.length === 0
-                        ? "Nenhum insight ainda — o primeiro fica aqui."
+                        ? "Nenhuma anotação ainda. A primeira aparece aqui."
                         : "Nada encontrado na busca."}
                     </p>
                   ) : (

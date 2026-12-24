@@ -59,7 +59,7 @@ export function LeadsPanel({
       if (!res.ok) {
         setError(
           res.status === 404
-            ? "A lista de contatos só funciona no site publicado (Vercel)."
+            ? "O servidor não respondeu. Tente de novo em alguns minutos."
             : data?.error || "Não foi possível carregar os contatos."
         );
         return;

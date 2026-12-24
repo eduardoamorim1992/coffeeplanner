@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capitalizeFirst, kpiCompletedColor, kpiPendingColor, kpiRateColor } from "./utils";
+import { capitalizeFirst, kpiCompletedColor, kpiPendingColor, kpiRateColor, rateBarColor, rateLevel } from "./utils";
 
 describe("capitalizeFirst", () => {
   it("só a primeira letra vira maiúscula", () => {
@@ -17,14 +17,20 @@ describe("cores dos indicadores", () => {
     expect(kpiRateColor(0, 0)).toBe("text-muted-foreground");
   });
 
-  it("taxa por faixa", () => {
-    expect(kpiRateColor(95, 10)).toBe("text-green-500");
-    expect(kpiRateColor(70, 10)).toBe("text-amber-500");
-    expect(kpiRateColor(30, 10)).toBe("text-red-500");
+  it("taxa por faixa, a mesma em todas as telas: 70% e 40%", () => {
+    expect(rateLevel(70, 10)).toBe("good");
+    expect(rateLevel(69, 10)).toBe("attention");
+    expect(rateLevel(40, 10)).toBe("attention");
+    expect(rateLevel(39, 10)).toBe("bad");
+    expect(rateLevel(0, 0)).toBe("none");
+    expect(kpiRateColor(74, 10)).toContain("emerald");
+    expect(kpiRateColor(50, 10)).toContain("amber");
+    expect(kpiRateColor(30, 10)).toContain("red");
+    expect(rateBarColor(74, 10)).toContain("emerald");
   });
 
   it("pendentes em âmbar, concluídas em verde", () => {
-    expect(kpiPendingColor(3)).toBe("text-amber-500");
-    expect(kpiCompletedColor(3)).toBe("text-green-500");
+    expect(kpiPendingColor(3)).toContain("amber");
+    expect(kpiCompletedColor(3)).toContain("emerald");
   });
 });

@@ -1,8 +1,10 @@
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Compass } from "lucide-react";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 /** Página 404 com o visual do sistema. */
 export default function NotFound() {
+  usePageTitle("Página não encontrada");
   const navigate = useNavigate();
 
   return (

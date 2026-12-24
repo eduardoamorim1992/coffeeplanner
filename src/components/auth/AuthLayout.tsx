@@ -66,14 +66,14 @@ export function AuthLayout({
         </div>
 
         {below}
-        <p className="mt-4 flex items-center gap-1.5 text-[11px] text-zinc-600">
-          <ShieldCheck size={13} /> Conexão segura e criptografada
+        <p className="mt-4 flex items-center gap-1.5 text-[11px] text-zinc-400">
+          <ShieldCheck size={13} aria-hidden /> Conexão segura e criptografada
         </p>
-        <p className="mt-2 flex gap-4 text-[11px] text-zinc-600">
-          <Link to="/termos" className="hover:text-zinc-400">
+        <p className="mt-2 flex gap-4 text-[11px] text-zinc-400">
+          <Link to="/termos" className="hover:text-zinc-200">
             Termos de uso
           </Link>
-          <Link to="/privacidade" className="hover:text-zinc-400">
+          <Link to="/privacidade" className="hover:text-zinc-200">
             Privacidade
           </Link>
         </p>

@@ -1,20 +1,22 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ChevronRight, Lightbulb, Plus, Search } from "lucide-react";
+import { ChevronRight, CircleHelp, Lightbulb, Plus, Search } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccentThemePicker } from "@/components/AccentThemePicker";
-import { ReminderBell } from "@/components/ReminderBell";
-import { TutorialHelpButton } from "@/components/TutorialHelp";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { GlobalDialogs } from "@/components/system/GlobalDialogs";
 import {
   isTypingTarget,
   openNewTask,
   openQuickInsight,
+  setHelpOpen,
   setShortcutsOpen,
   useUiState,
 } from "@/lib/uiStore";
 import { useDirectory } from "@/lib/teamDirectory";
+import { useNotificationCenter } from "@/lib/notificationCenter";
+import { titleFromCrumbs, usePageTitle } from "@/hooks/usePageTitle";
 
 export type Crumb = string | { label: string; to: string };
 
@@ -44,6 +46,8 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const ui = useUiState();
   const goTargets = useGoTargets();
+  const { unseen } = useNotificationCenter();
+  usePageTitle(titleFromCrumbs(crumbs.map((c) => (typeof c === "string" ? c : c.label))), unseen);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
   // Refs para o listener (registrado uma vez) enxergar o estado atual.
@@ -96,7 +100,7 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
   }, [navigate]);
 
   return (
-    <header className="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 pl-safe pr-safe pt-safe backdrop-blur-sm supports-[backdrop-filter]:bg-background/80 sm:gap-3 md:px-6 md:pt-0">
+    <header className="relative z-30 flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 pl-safe pr-safe pt-safe backdrop-blur-sm supports-[backdrop-filter]:bg-background/80 sm:gap-3 md:h-14 md:px-6 md:pt-0">
       {/* Caminho — reserva espaço do botão de menu no celular */}
       <nav aria-label="Você está em" className="flex min-w-0 flex-1 items-center gap-1.5 pl-11 text-sm md:pl-0">
         {crumbs.map((c, i) => {
@@ -106,7 +110,7 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
           return (
             <Fragment key={`${label}-${i}`}>
               {i > 0 ? (
-                <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground/70 sm:block" aria-hidden />
+                <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground sm:block" aria-hidden />
               ) : null}
               {last ? (
                 <span className="truncate font-medium text-foreground" aria-current="page">
@@ -128,7 +132,7 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
         type="button"
         onClick={() => setSearchOpen(true)}
         className="hidden h-8 w-56 items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
-        aria-label="Buscar pessoa, página ou ação"
+        aria-label="Buscar atividade, pessoa ou página"
       >
         <Search className="h-3.5 w-3.5" aria-hidden />
         Buscar…
@@ -138,7 +142,7 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
         type="button"
         onClick={() => setSearchOpen(true)}
         className="touch-target rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
-        aria-label="Buscar pessoa, página ou ação"
+        aria-label="Buscar atividade, pessoa ou página"
       >
         <Search className="h-[18px] w-[18px]" />
       </button>
@@ -164,8 +168,16 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
         >
           <Lightbulb className="h-[18px] w-[18px]" aria-hidden />
         </button>
-        <ReminderBell />
-        <TutorialHelpButton iconOnly className="hidden md:inline-flex" />
+        <NotificationBell />
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          title="Como usar o sistema"
+          aria-label="Como usar o sistema"
+          className="hidden rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
+        >
+          <CircleHelp className="h-[18px] w-[18px]" aria-hidden />
+        </button>
         <div className="hidden md:block">
           <AccentThemePicker />
         </div>

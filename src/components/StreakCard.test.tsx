@@ -63,25 +63,36 @@ beforeEach(() => {
   db.state.consultas = [];
 });
 
+// 22/12/2026 é terça-feira; 19 e 20 são sábado e domingo.
 describe("streakRun", () => {
   it("conta a sequência que termina hoje", () => {
-    const dias = new Set(["2026-12-22", "2026-12-21", "2026-12-20", "2026-12-18"]);
-    expect(streakRun(dias, HOJE)).toEqual({ length: 3, first: "2026-12-20" });
+    const dias = new Set(["2026-12-22", "2026-12-21", "2026-12-20", "2026-12-17"]);
+    expect(streakRun(dias, HOJE)).toEqual({ length: 3, brokenAt: "2026-12-18" });
   });
 
   it("se hoje ainda não tem tarefa concluída, conta a partir de ontem", () => {
-    const dias = new Set(["2026-12-21", "2026-12-20"]);
-    expect(streakRun(dias, HOJE)).toEqual({ length: 2, first: "2026-12-20" });
+    expect(streakRun(new Set(["2026-12-21"]), HOJE)).toEqual({ length: 1, brokenAt: "2026-12-18" });
   });
 
-  it("sem tarefa hoje nem ontem, a sequência é zero", () => {
-    expect(streakRun(new Set(["2026-12-20", "2026-12-19"]), HOJE)).toEqual({ length: 0, first: null });
+  it("fim de semana sem tarefa não quebra nem conta", () => {
+    const dias = new Set(["2026-12-22", "2026-12-21", "2026-12-18", "2026-12-17"]);
+    expect(streakRun(dias, HOJE)).toEqual({ length: 4, brokenAt: "2026-12-16" });
+  });
+
+  it("feriado sem tarefa também não quebra", () => {
+    // 25/12/2026 (Natal) é sexta-feira.
+    const dias = new Set(["2026-12-28", "2026-12-24", "2026-12-23"]);
+    expect(streakRun(dias, new Date(2026, 11, 28, 9)).length).toBe(3);
+  });
+
+  it("dia útil sem tarefa quebra", () => {
+    expect(streakRun(new Set(["2026-12-18"]), HOJE)).toEqual({ length: 0, brokenAt: "2026-12-21" });
   });
 });
 
 describe("loadStreak", () => {
   it("para na primeira página quando a sequência quebra dentro dela", async () => {
-    db.state.rows = [...repetir("2026-12-22", 500), ...repetir("2026-12-21", 400), ...repetir("2026-12-19", 500)];
+    db.state.rows = [...repetir("2026-12-22", 500), ...repetir("2026-12-21", 400), ...repetir("2026-12-17", 500)];
     expect(await loadStreak("u1", HOJE)).toBe(2);
     expect(paginasLidas()).toBe(1);
   });
@@ -90,8 +101,8 @@ describe("loadStreak", () => {
     db.state.rows = [
       ...repetir("2026-12-22", 700),
       ...repetir("2026-12-21", 700),
-      ...repetir("2026-12-20", 10),
-      ...repetir("2026-12-18", 5),
+      ...repetir("2026-12-18", 10),
+      ...repetir("2026-12-16", 5),
     ];
     expect(await loadStreak("u1", HOJE)).toBe(3);
     expect(paginasLidas()).toBe(2);

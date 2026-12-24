@@ -3,6 +3,13 @@ import { sortInsights, type QuickInsight } from "@/lib/quickInsights";
 
 const MS_24H = 24 * 60 * 60 * 1000;
 
+/** O motivo técnico vai para o console; a pessoa lê o que dá para fazer. */
+export function failure(error: { message: string } | null | undefined): string | null {
+  if (!error) return null;
+  console.error("anotações:", error.message);
+  return "O servidor não respondeu. Tente de novo em alguns minutos.";
+}
+
 type QuickInsightRow = {
   id: string;
   body: string;
@@ -69,7 +76,7 @@ export async function fetchQuickInsightsForCurrentUser(): Promise<{
     .limit(100);
 
   if (error) {
-    return { items: [], error: error.message };
+    return { items: [], error: failure(error) };
   }
 
   const rows = (data ?? []) as QuickInsightRow[];
@@ -110,7 +117,7 @@ export async function insertQuickInsight(input: {
     .single();
 
   if (error || !data) {
-    return { item: null, error: error?.message ?? "Falha ao salvar." };
+    return { item: null, error: failure(error) ?? "Tente de novo." };
   }
 
   return { item: insightFromRow(data as QuickInsightRow), error: null };
@@ -136,7 +143,7 @@ export async function updateQuickInsightPinned(
     .eq("id", id)
     .eq("user_id", user.id);
 
-  return { error: error?.message ?? null };
+  return { error: failure(error) };
 }
 
 export async function updateQuickInsightBody(
@@ -168,7 +175,7 @@ export async function updateQuickInsightBody(
     .eq("user_id", user.id)
     .is("completed_at", null);
 
-  return { error: error?.message ?? null };
+  return { error: failure(error) };
 }
 
 export async function markQuickInsightCompleted(
@@ -191,7 +198,7 @@ export async function markQuickInsightCompleted(
     .eq("user_id", user.id)
     .is("completed_at", null);
 
-  return { error: error?.message ?? null };
+  return { error: failure(error) };
 }
 
 export async function deleteQuickInsight(id: string): Promise<{
@@ -210,5 +217,5 @@ export async function deleteQuickInsight(id: string): Promise<{
     .eq("id", id)
     .eq("user_id", user.id);
 
-  return { error: error?.message ?? null };
+  return { error: failure(error) };
 }

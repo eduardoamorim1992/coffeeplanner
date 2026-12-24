@@ -51,7 +51,7 @@ async function notifyByEmail(lead: LeadInput): Promise<void> {
   if (to.length === 0) to = await platformAdminEmails();
   if (to.length === 0) return;
 
-  const from = process.env.APP_FROM_EMAIL || "CoffePlanner <no-reply@coffeplanner.online>";
+  const from = process.env.APP_FROM_EMAIL || "Coffe Planner <no-reply@coffeplanner.online>";
   const r = await fetch(RESEND_API_URL, {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },

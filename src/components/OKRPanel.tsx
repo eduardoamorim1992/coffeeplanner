@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CalendarDays, CheckCircle2, Plus, RotateCcw, Target, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Field, inputClass } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { LoadError } from "@/components/ui/LoadError";
 import { confirmAction } from "@/lib/uiStore";
 import { supabase } from "@/lib/supabase";
+import { getMyProfile } from "@/lib/tasks";
 
 interface OKRItem {
   id: string;
@@ -69,53 +71,33 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toggleBusyId, setToggleBusyId] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
 
   const canEdit =
     Boolean(viewerProfileId) &&
     Boolean(okrOwnerProfileId) &&
     viewerProfileId === okrOwnerProfileId;
 
-  useEffect(() => {
-    loadOKRs();
-  }, [viewedUserId]);
-
-  async function loadOKRs() {
+  const loadOKRs = useCallback(async () => {
     setLoading(true);
-    setMessage("");
+    setFailed(false);
 
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user?.id) {
-      setMessage("Não foi possível identificar o usuário logado.");
+    const [me, session] = await Promise.all([getMyProfile().catch(() => null), supabase.auth.getSession()]);
+    const authId = session.data.session?.user.id;
+    const myProfileId = me?.id ?? authId;
+    if (!myProfileId) {
+      setFailed(true);
       setLoading(false);
       return;
-    }
-
-    let myProfileId = user.id;
-    if (user.email) {
-      const { data: myRow } = await supabase
-        .from("users")
-        .select("id")
-        .eq("email", user.email)
-        .maybeSingle();
-      if (myRow?.id) myProfileId = myRow.id;
     }
     setViewerProfileId(myProfileId);
 
     const ownerProfileId = viewedUserId?.trim() || myProfileId;
     setOkrOwnerProfileId(ownerProfileId);
 
-    const userIdCandidates = Array.from(
-      new Set(
-        ownerProfileId === myProfileId
-          ? [ownerProfileId, user.id]
-          : [ownerProfileId]
-      )
-    );
+    // Objetivos antigos podem estar gravados com o id do login.
+    const userIdCandidates =
+      ownerProfileId === myProfileId && authId ? [...new Set([ownerProfileId, authId])] : [ownerProfileId];
 
     const { data, error } = await supabase
       .from("okrs")
@@ -124,7 +106,8 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       .order("created_at", { ascending: false });
 
     if (error) {
-      setMessage("Erro ao carregar OKRs. Verifique se a tabela okrs existe no Supabase.");
+      console.error("okrs:", error.message);
+      setFailed(true);
       setLoading(false);
       return;
     }
@@ -143,7 +126,11 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
 
     setOkrs(mapped);
     setLoading(false);
-  }
+  }, [viewedUserId]);
+
+  useEffect(() => {
+    void loadOKRs();
+  }, [loadOKRs]);
 
   function updateKeyResult(index: number, value: string) {
     setKeyResults((prev) => prev.map((kr, i) => (i === index ? value : kr)));
@@ -158,8 +145,6 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
   }
 
   async function saveOKR() {
-    setMessage("");
-
     const cleanObjective = objective.trim();
     const cleanKeyResults = keyResults.map((k) => k.trim()).filter(Boolean);
 
@@ -168,10 +153,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       return;
     }
 
-    if (!okrOwnerProfileId || !canEdit) {
-      setMessage("Usuário não identificado para salvar OKR.");
-      return;
-    }
+    if (!okrOwnerProfileId || !canEdit) return;
 
     setSaving(true);
 
@@ -191,7 +173,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       .single();
 
     if (error || !data) {
-      setMessage("Erro ao salvar OKR no Supabase.");
+      toast.error("Não foi possível salvar o objetivo. Tente de novo.");
       setSaving(false);
       return;
     }
@@ -226,7 +208,6 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
   }
 
   async function removeOKR(id: string, objectiveText?: string) {
-    setMessage("");
     const ok = await confirmAction({
       title: "Excluir objetivo?",
       description: objectiveText
@@ -243,7 +224,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       .eq("id", id);
 
     if (error) {
-      setMessage("Erro ao excluir OKR.");
+      toast.error("Não foi possível excluir o objetivo. Tente de novo.");
       return;
     }
 
@@ -252,7 +233,6 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
   }
 
   async function setOKRCompleted(id: string, completed: boolean) {
-    setMessage("");
     setToggleBusyId(id);
 
     const { error } = await supabase
@@ -261,9 +241,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       .eq("id", id);
 
     if (error) {
-      setMessage(
-        "Erro ao atualizar status do OKR. Verifique se a coluna completed existe no Supabase."
-      );
+      toast.error("Não foi possível atualizar o objetivo. Tente de novo.");
       setToggleBusyId(null);
       return;
     }
@@ -277,25 +255,15 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
 
   return (
     <div className="space-y-3 md:space-y-4">
-      {message ? (
-        <div className="rounded border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs text-red-800 sm:px-3 sm:py-2 sm:text-sm dark:border-red-700 dark:bg-red-950/40 dark:text-red-300">
-          {message}
-        </div>
-      ) : null}
+      {failed ? <LoadError message="Não foi possível carregar os objetivos." onRetry={loadOKRs} /> : null}
 
       {!loading &&
       viewerProfileId &&
       okrOwnerProfileId &&
       viewerProfileId !== okrOwnerProfileId ? (
         <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground sm:text-sm">
-          Visualização dos OKRs
-          {viewedUserName ? (
-            <>
-              {" "}
-              de <span className="font-medium text-foreground">{viewedUserName}</span>
-            </>
-          ) : null}
-          . Apenas o próprio usuário pode criar ou alterar OKRs aqui.
+          Só {viewedUserName ? <span className="font-medium text-foreground">{viewedUserName}</span> : "a própria pessoa"} cria e
+          altera estes objetivos.
         </div>
       ) : null}
 
@@ -385,7 +353,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
           </>
         ) : null}
 
-        {!loading && okrs.length === 0 ? (
+        {!loading && !failed && okrs.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center lg:col-span-2">
             <Target className="mx-auto h-6 w-6 text-muted-foreground/60" aria-hidden />
             <p className="mt-2 text-sm font-medium">Nenhum objetivo cadastrado{viewedUserName && !canEdit ? ` para ${viewedUserName}` : ""}</p>

@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
   AlarmClock,
   ArrowRight,
+  CalendarArrowDown,
+  CalendarArrowUp,
   CalendarCheck2,
   CalendarClock,
   CalendarDays,
   CheckCircle2,
+  Copy,
   ListChecks,
   Pencil,
   Plus,
@@ -18,25 +21,33 @@ import { Card, EmptyState, StatTile } from "@/components/ui/Card";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { PriorityDot, TaskCheck } from "@/components/tasks/TaskBits";
+import { RoutineStarter } from "@/components/tasks/RoutineStarter";
 import { StreakCard } from "@/components/StreakCard";
 import { WeekBarsChart } from "@/components/WeekBarsChart";
 import { LinksCard } from "@/components/LinksCard";
+import { EnableNotificationsCard } from "@/components/notifications/EnableNotificationsCard";
+import { LoadError } from "@/components/ui/LoadError";
 import {
   addDaysIso,
   weekDayBars,
   cleanTitle,
   compareByDateTime,
+  deleteTasks,
   fetchTasks,
   getMyProfile,
   normalizeTime,
-  onTasksChanged,
   parseIso,
   relativeDayLabel,
   rescheduleTasks,
+  restoreDates,
   setTasksCompleted,
   startOfWeekIso,
-  todayIso,
 } from "@/lib/tasks";
+import { copyToDay, lastActiveDay } from "@/lib/routine";
+import { toastUndo } from "@/lib/undoToast";
+import { MANAGER_ROLES } from "@/lib/teamDirectory";
+import { useAutoReload } from "@/hooks/useAutoReload";
+import { useToday } from "@/hooks/useToday";
 import { openEditTask, openNewTask } from "@/lib/uiStore";
 import type { AtividadeRow, UserRow } from "@/types/db";
 import { capitalizeFirst } from "@/lib/utils";
@@ -52,15 +63,26 @@ function firstName(nome: string | undefined): string {
   return (nome || "").trim().split(/\s+/)[0] || "";
 }
 
+/** "ontem" ou "sexta-feira, 18/12". */
+function dayPhrase(iso: string, today: string): string {
+  if (iso === addDaysIso(today, -1)) return "ontem";
+  return parseIso(iso).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
+}
+
 export default function Inicio() {
   const [me, setMe] = useState<UserRow | null>(null);
   const [rows, setRows] = useState<AtividadeRow[]>([]);
   const [overdue, setOverdue] = useState<AtividadeRow[]>([]);
+  // Hoje vazio: as atividades do último dia com alguma, para copiar.
+  const [previous, setPrevious] = useState<AtividadeRow[]>([]);
+  const [copying, setCopying] = useState(false);
   const [loading, setLoading] = useState(true);
+  /** Já carregou uma vez? Sem isso, falha de conexão viraria "nada marcado para hoje". */
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Set<string>>(new Set());
 
-  const today = todayIso();
+  const today = useToday();
   const weekStart = startOfWeekIso(today);
   const horizon = addDaysIso(today, 7);
 
@@ -87,12 +109,15 @@ export default function Inicio() {
           onlyPending: true,
         }),
       ]);
+      const lastDay = windowRows.some((r) => r.data === today) ? [] : await lastActiveDay(profile.id, today);
       if (req !== reqRef.current) return;
       setRows(windowRows);
+      setPrevious(lastDay);
       setOverdue(lateRows.sort(compareByDateTime));
+      setLoaded(true);
       setError("");
     } catch {
-      if (req === reqRef.current) setError("Não foi possível carregar suas atividades. Tente novamente.");
+      if (req === reqRef.current) setError("Não foi possível carregar suas atividades.");
     } finally {
       if (req === reqRef.current) setLoading(false);
     }
@@ -100,16 +125,8 @@ export default function Inicio() {
 
   useEffect(() => {
     void load();
-    let t: number | undefined;
-    const off = onTasksChanged(() => {
-      window.clearTimeout(t);
-      t = window.setTimeout(() => void load(), 200);
-    });
-    return () => {
-      off();
-      window.clearTimeout(t);
-    };
   }, [load]);
+  useAutoReload(load);
 
   const todayRows = useMemo(
     () => rows.filter((r) => r.data === today).sort(compareByDateTime),
@@ -166,19 +183,52 @@ export default function Inicio() {
 
   function toggle(row: AtividadeRow) {
     const next = !row.completed;
+    const late = overdue.some((r) => r.id === row.id);
     // Atualiza na hora; o recarregamento confirma depois.
     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, completed: next } : r)));
     setOverdue((prev) => (next ? prev.filter((r) => r.id !== row.id) : prev));
-    void withBusy([row.id], () => setTasksCompleted([row.id], next));
-  }
-
-  function moveToToday(ids: string[]) {
-    setOverdue((prev) => prev.filter((r) => !ids.includes(r.id)));
-    void withBusy(ids, async () => {
-      await rescheduleTasks(ids, today);
-      toast.success(ids.length === 1 ? "Atividade movida para hoje" : `${ids.length} atividades movidas para hoje`);
+    void withBusy([row.id], async () => {
+      await setTasksCompleted([row.id], next);
+      // A atrasada some da lista ao ser concluída: dá para voltar atrás.
+      if (late) toastUndo("Atividade concluída", () => setTasksCompleted([row.id], false));
     });
   }
+
+  function moveTo(list: AtividadeRow[], day: "hoje" | "amanhã") {
+    const ids = list.map((r) => r.id);
+    const date = day === "hoje" ? today : addDaysIso(today, 1);
+    setOverdue((prev) => prev.filter((r) => !ids.includes(r.id)));
+    setRows((prev) => prev.map((r) => (ids.includes(r.id) ? { ...r, data: date } : r)));
+    void withBusy(ids, async () => {
+      await rescheduleTasks(ids, date);
+      toastUndo(
+        ids.length === 1 ? `Atividade movida para ${day}` : `${ids.length} atividades movidas para ${day}`,
+        () => restoreDates(list)
+      );
+    });
+  }
+
+  async function copyPrevious() {
+    if (copying) return;
+    setCopying(true);
+    try {
+      const created = await copyToDay(previous, today);
+      toastUndo(
+        created.length === 1 ? "Atividade copiada para hoje" : `${created.length} atividades copiadas para hoje`,
+        () => deleteTasks(created.map((r) => r.id))
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível copiar.");
+    } finally {
+      setCopying(false);
+    }
+  }
+
+  const role = String(me?.role || "").toLowerCase().trim();
+  const isLead = role === "admin" || MANAGER_ROLES.includes(role);
+  // Conta que ainda não tem nenhuma atividade: começa pela rotina, não por zeros.
+  const firstTime = loaded && rows.length === 0 && overdue.length === 0 && previous.length === 0;
+  const blank = !loading && !loaded;
 
   const dateLabel = parseIso(today).toLocaleDateString("pt-BR", {
     weekday: "long",
@@ -210,16 +260,22 @@ export default function Inicio() {
         }
       />
 
-      {error ? (
-        <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-          {error}{" "}
-          <button type="button" onClick={() => void load()} className="font-medium underline underline-offset-2">
-            Tentar de novo
-          </button>
+      {error ? <LoadError message={error} onRetry={load} /> : null}
+
+      {firstTime ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <RoutineStarter canInvite={isLead} />
+          </div>
+          <div>
+            <LinksCard />
+          </div>
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <EnableNotificationsCard />
+
+      <div className={`grid grid-cols-2 gap-3 lg:grid-cols-4 ${firstTime || blank ? "hidden" : ""}`}>
         {loading ? (
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[92px]" />)
         ) : (
@@ -236,6 +292,7 @@ export default function Inicio() {
               hint="Últimos 90 dias"
               icon={<AlarmClock />}
               tone={overdue.length > 0 ? "warning" : "default"}
+              to={overdue.length > 0 ? "/tarefas?periodo=atrasadas" : undefined}
             />
             <StatTile
               label="Próximos 7 dias"
@@ -254,6 +311,7 @@ export default function Inicio() {
         )}
       </div>
 
+      {firstTime || blank ? null : (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card
@@ -276,17 +334,56 @@ export default function Inicio() {
               <EmptyState
                 icon={<ListChecks />}
                 title="Nada marcado para hoje"
-                description="Crie uma atividade ou aproveite para adiantar a semana."
+                description={
+                  previous.length > 0
+                    ? "Repita um dia que já deu certo ou crie uma atividade nova."
+                    : "Crie uma atividade ou aproveite para adiantar a semana."
+                }
                 action={
-                  <ActionButton variant="primary" onClick={() => openNewTask(today)} icon={<Plus aria-hidden />}>
-                    Nova atividade
-                  </ActionButton>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {previous.length > 0 ? (
+                      <ActionButton
+                        variant="primary"
+                        onClick={() => void copyPrevious()}
+                        disabled={copying}
+                        icon={<Copy aria-hidden />}
+                        className="h-auto min-h-9 whitespace-normal py-1.5 sm:h-auto sm:min-h-8"
+                      >
+                        {previous.length === 1 ? "Copiar a atividade" : `Copiar as ${previous.length} atividades`} de{" "}
+                        {dayPhrase(previous[0].data, today)}
+                      </ActionButton>
+                    ) : null}
+                    <ActionButton
+                      variant={previous.length > 0 ? "secondary" : "primary"}
+                      onClick={() => openNewTask(today)}
+                      icon={<Plus aria-hidden />}
+                    >
+                      Nova atividade
+                    </ActionButton>
+                  </div>
                 }
               />
             ) : (
               <ul className="divide-y divide-border">
                 {todayRows.map((r) => (
-                  <TaskLine key={r.id} row={r} busy={busy.has(r.id)} onToggle={() => toggle(r)} />
+                  <TaskLine
+                    key={r.id}
+                    row={r}
+                    today={today}
+                    busy={busy.has(r.id)}
+                    onToggle={() => toggle(r)}
+                    extra={
+                      r.completed ? null : (
+                        <MoveButton
+                          label="Para amanhã"
+                          title={cleanTitle(r.titulo)}
+                          icon={<CalendarArrowDown aria-hidden />}
+                          disabled={busy.has(r.id)}
+                          onClick={() => moveTo([r], "amanhã")}
+                        />
+                      )
+                    }
+                  />
                 ))}
               </ul>
             )}
@@ -297,9 +394,7 @@ export default function Inicio() {
               title={`Atrasadas (${overdue.length})`}
               description="Pendentes de dias anteriores"
               actions={
-                <ActionButton onClick={() => moveToToday(overdue.map((r) => r.id))}>
-                  Mover todas para hoje
-                </ActionButton>
+                <ActionButton onClick={() => moveTo(overdue, "hoje")}>Mover todas para hoje</ActionButton>
               }
               bodyClassName="p-0"
             >
@@ -308,18 +403,18 @@ export default function Inicio() {
                   <TaskLine
                     key={r.id}
                     row={r}
+                    today={today}
                     busy={busy.has(r.id)}
                     onToggle={() => toggle(r)}
                     showDate
                     extra={
-                      <button
-                        type="button"
-                        onClick={() => moveToToday([r.id])}
+                      <MoveButton
+                        label="Para hoje"
+                        title={cleanTitle(r.titulo)}
+                        icon={<CalendarArrowUp aria-hidden />}
                         disabled={busy.has(r.id)}
-                        className="hidden h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 sm:inline-flex"
-                      >
-                        Para hoje
-                      </button>
+                        onClick={() => moveTo([r], "hoje")}
+                      />
                     }
                   />
                 ))}
@@ -390,22 +485,54 @@ export default function Inicio() {
           <LinksCard />
         </div>
       </div>
+      )}
     </AppShell>
+  );
+}
+
+/** Muda a atividade de dia. No celular, só o ícone. */
+function MoveButton({
+  label,
+  title,
+  icon,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  title: string;
+  icon: ReactNode;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={label}
+      aria-label={`${label}: ${title}`}
+      className="inline-flex h-8 shrink-0 items-center justify-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 sm:h-7 [&_svg]:h-4 [&_svg]:w-4 sm:[&_svg]:hidden"
+    >
+      {icon}
+      <span className="hidden sm:inline">{label}</span>
+    </button>
   );
 }
 
 function TaskLine({
   row,
+  today,
   busy,
   onToggle,
   showDate,
   extra,
 }: {
   row: AtividadeRow;
+  today: string;
   busy: boolean;
   onToggle: () => void;
   showDate?: boolean;
-  extra?: React.ReactNode;
+  extra?: ReactNode;
 }) {
   const time = normalizeTime(row.hora);
   return (
@@ -418,10 +545,13 @@ function TaskLine({
       />
       <PriorityDot value={row.prioridade} />
       <div className="min-w-0 flex-1">
-        <p className={`truncate text-sm ${row.completed ? "text-muted-foreground line-through" : ""}`}>{cleanTitle(row.titulo)}</p>
+        {/* No celular o nome pode usar duas linhas, em vez de ser cortado. */}
+        <p className={`line-clamp-2 break-words text-sm sm:line-clamp-1 ${row.completed ? "text-muted-foreground line-through" : ""}`}>
+          {cleanTitle(row.titulo)}
+        </p>
       </div>
       {showDate ? (
-        <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">{relativeDayLabel(row.data)}</span>
+        <span className="shrink-0 text-xs text-amber-700 dark:text-amber-400">{relativeDayLabel(row.data, today)}</span>
       ) : null}
       {time ? <span className="shrink-0 font-mono text-xs text-muted-foreground">{time}</span> : null}
       {extra}

@@ -29,12 +29,14 @@ type UiState = {
   task: TaskDialogState;
   confirm: ConfirmState;
   shortcuts: boolean;
+  help: boolean;
 };
 
 let state: UiState = {
   task: { open: false },
   confirm: { open: false },
   shortcuts: false,
+  help: false,
 };
 
 const listeners = new Set<() => void>();
@@ -77,6 +79,16 @@ export function confirmAction(req: ConfirmRequest): Promise<boolean> {
   });
 }
 
+/** Antes de fechar uma janela com algo digitado. */
+export function confirmDiscard(): Promise<boolean> {
+  return confirmAction({
+    title: "Descartar o que você escreveu?",
+    description: "Nada foi salvo ainda.",
+    confirmLabel: "Descartar",
+    tone: "danger",
+  });
+}
+
 export function settleConfirm(ok: boolean): void {
   if (state.confirm.open) {
     const { resolve } = state.confirm;
@@ -87,6 +99,10 @@ export function settleConfirm(ok: boolean): void {
 
 export function setShortcutsOpen(open: boolean): void {
   set({ shortcuts: open });
+}
+
+export function setHelpOpen(open: boolean): void {
+  set({ help: open });
 }
 
 /** Abre a captura de anotação rápida (o componente escuta este evento). */
@@ -100,4 +116,14 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   if (!el) return false;
   const tag = el.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+/** Abre o painel do sino (ele fica montado na barra do topo). */
+export function openNotifications(): void {
+  window.dispatchEvent(new Event("notifications:open"));
+}
+
+export function onOpenNotifications(cb: () => void): () => void {
+  window.addEventListener("notifications:open", cb);
+  return () => window.removeEventListener("notifications:open", cb);
 }

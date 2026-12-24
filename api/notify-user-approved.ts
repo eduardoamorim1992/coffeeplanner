@@ -22,7 +22,7 @@ function buildHtml(rawNome: string, rawLoginUrl: string) {
   <div style="font-family: Inter, Arial, sans-serif; color: #111827;">
     <h2 style="margin-bottom: 8px;">Cadastro aprovado</h2>
     <p>Olá, ${nome}.</p>
-    <p>Seu cadastro no <strong>CoffePlanner</strong> foi aprovado.</p>
+    <p>Seu cadastro no <strong>Coffe Planner</strong> foi aprovado.</p>
     <p>Você já pode acessar o sistema pelo link abaixo:</p>
     <p><a href="${loginUrl}" target="_blank" rel="noreferrer">${loginUrl}</a></p>
     <p style="margin-top: 24px; color: #6b7280; font-size: 12px;">
@@ -67,7 +67,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   const loginUrl = process.env.APP_LOGIN_URL || "https://coffeplanner.online/login";
-  const fromEmail = process.env.APP_FROM_EMAIL || "CoffePlanner <no-reply@coffeplanner.online>";
+  const fromEmail = process.env.APP_FROM_EMAIL || "Coffe Planner <no-reply@coffeplanner.online>";
 
   try {
     const upstream = await fetch(RESEND_API_URL, {
@@ -79,7 +79,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       body: JSON.stringify({
         from: fromEmail,
         to: [email],
-        subject: "Cadastro aprovado no CoffePlanner",
+        subject: "Cadastro aprovado no Coffe Planner",
         html: buildHtml(nome || "usuário", loginUrl),
       }),
     });

@@ -10,6 +10,7 @@ import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { confirmAction } from "@/lib/uiStore";
 import { LinkAvatar } from "@/components/LinkAvatar";
 import { LinkIconPicker } from "@/components/LinkIconPicker";
+import { LoadError } from "@/components/ui/LoadError";
 import { cleanLinkVisual, type LinkVisual } from "@/lib/linkIcons";
 import {
   addLink,
@@ -37,9 +38,12 @@ export default function Links() {
   const previewUrl = normalizeUrl(url) ?? "";
   const preview = { titulo: titulo.trim() || (previewUrl ? linkHost(previewUrl) : ""), url: previewUrl };
 
+  const [loaded, setLoaded] = useState(false);
+
   const load = useCallback(async () => {
     try {
       setLinks(await fetchLinks());
+      setLoaded(true);
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível carregar seus links.");
@@ -163,16 +167,10 @@ export default function Links() {
         </form>
       </Card>
 
-      {error ? (
-        <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-          {error}{" "}
-          <button type="button" onClick={() => void load()} className="font-medium underline underline-offset-2">
-            Tentar de novo
-          </button>
-        </div>
-      ) : null}
+      {error ? <LoadError message={error} onRetry={load} /> : null}
 
       <Card
+        className={!loading && !loaded ? "hidden" : ""}
         title={`Meus links${links.length ? ` (${links.length})` : ""}`}
         actions={
           links.length > 6 ? (

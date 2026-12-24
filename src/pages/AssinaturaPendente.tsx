@@ -10,6 +10,7 @@ import {
   type AuthFeature,
 } from "@/components/auth/AuthLayout";
 import { billingAccess, refreshOrgContext } from "@/lib/organization";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import {
   PRECOS,
   descreverMensalidade,
@@ -34,6 +35,7 @@ async function signOut() {
 
 /** Tela única quando o teste grátis acabou e a mensalidade não foi paga. */
 export default function AssinaturaPendente() {
+  usePageTitle("Assinatura");
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [message, setMessage] = useState<{ kind: "error" | "info" | "success"; text: string } | null>(null);
   const [nome, setNome] = useState("");

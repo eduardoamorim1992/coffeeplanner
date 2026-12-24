@@ -134,7 +134,7 @@ export function PwaInstallPrompt() {
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-foreground">
-              {showIos ? "Instalar como app" : "Instalar CoffePlanner"}
+              {showIos ? "Instalar como app" : "Instalar o Coffe Planner"}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {showIos ? (
