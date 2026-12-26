@@ -4,22 +4,28 @@
  *  - sistema na frente: aviso na tela;
  *  - sistema aberto em segundo plano: notificação do computador ou do celular;
  *  - silenciado: só no sino.
- * Todo aviso fica guardado no sino. Só funciona com o sistema aberto.
+ * Todo aviso fica guardado no sino.
+ *
+ * Com o sistema fechado, quem avisa é o servidor, para quem ativou os avisos no
+ * aparelho (notificationPush.ts). Para essas pessoas, em segundo plano a tela
+ * dá a vez a ele, porque ele alcança também o celular.
  */
 import type { User } from "@supabase/supabase-js";
+import { dailyDrafts, fetchShares, goalDrafts, shareDrafts, teamDrafts } from "../../api/_lib/notificationData";
 import { supabase } from "@/lib/supabase";
 import { playNotificationChime } from "@/lib/playNotificationChime";
 import { touchPresence } from "@/lib/presence";
 import {
-  billingAccess,
   isMissingFunction,
   listPlatformOrganizations,
   mapContext,
   type OrgContext,
 } from "@/lib/organization";
-import { addDaysIso, fetchTasks, getMyProfile, onTasksChanged, summarizeTasks, toIso, todayIso } from "@/lib/tasks";
+import { fetchTasks, getMyProfile, onTasksChanged, todayIso } from "@/lib/tasks";
 import {
   addNotification,
+  dropSnoozes,
+  dueSnoozes,
   getNotifications,
   getPrefs,
   markDelivered,
@@ -28,28 +34,35 @@ import {
   setNotificationUser,
   showSystemNotification,
   sinceMark,
-  takeDueSnoozes,
   wasDelivered,
   type AppNotification,
   type NotificationPrefs,
 } from "@/lib/notificationCenter";
 import {
+  beat,
+  claimNotices,
+  clearSnooze,
+  forgetThisDevice,
+  isPushActive,
+  isPushHere,
+  keepFromServer,
+  pushSince,
+  reportDelivered,
+  setPushUser,
+  syncPush,
+  wakePush,
+  watchPrefs,
+} from "@/lib/notificationPush";
+import {
   billingAlerts,
-  briefing,
+  canReceive,
   dueReminders,
-  goalAlerts,
-  isPast,
   isQuiet,
   justTypedKeys,
-  lastWorkday,
+  newsSince,
   salesAlerts,
-  shareAlerts,
   snoozedReminders,
-  teamAlerts,
-  wrapUp,
   type Draft,
-  type GoalLite,
-  type PersonLite,
   type ShareLite,
   type TaskLite,
 } from "@/lib/notificationRules";
@@ -67,8 +80,14 @@ const FRESH_MS = 30_000;
 const MAX_AT_ONCE = 3;
 /** No celular, três avisos tomam metade da tela. */
 const MAX_AT_ONCE_PHONE = 2;
+/** Sem mexer em nada por este tempo, a pessoa provavelmente não está olhando. */
+const IDLE_MS = 3 * 60_000;
+/** Em segundo plano, quanto esperar pelo servidor antes de a tela avisar por conta própria. */
+const SERVER_FIRST_MS = 150_000;
 
 const HOME = "/inicio";
+
+export { canReceive };
 
 /* ------------------------------------------------------------------ */
 /* Várias abas: quem avisa é a que está em uso                          */
@@ -196,15 +215,10 @@ async function fetchContext(): Promise<OrgContext | null> {
   return mapContext(data);
 }
 
-/** Pessoa sem acesso (aguardando aprovação, empresa suspensa ou sem pagamento) não recebe avisos. */
-export function canReceive(me: Pick<UserRow, "aprovado" | "role">, org: OrgContext | null): boolean {
-  if (me.aprovado === false && me.role !== "admin") return false;
-  if (!org || org.isPlatformAdmin) return true;
-  if (!org.organization || org.organization.status === "suspensa") return false;
-  return billingAccess(org.organization) === "ok";
-}
+/** Chamar para o motor parar. `wake` confere na hora, sem esperar o próximo ciclo. */
+export type Engine = (() => void) & { wake: () => void };
 
-export function startNotificationEngine(ui: EngineUi): () => void {
+export function startNotificationEngine(ui: EngineUi): Engine {
   let stopped = false;
   let user: User | null = null;
   let session: Session | null = null;
@@ -216,6 +230,9 @@ export function startNotificationEngine(ui: EngineUi): () => void {
   let changedHere = false;
   let running = false;
   let queued = false;
+  let lastInput = Date.now();
+  /** Avisos que estão esperando o servidor: chave → desde quando. */
+  const waiting = new Map<string, number>();
 
   /* ---------- dados ---------- */
 
@@ -232,97 +249,36 @@ export function startNotificationEngine(ui: EngineUi): () => void {
     syncTaskNotices(next, iso);
   }
 
-  async function briefingDraft(s: Session, now: Date): Promise<Draft | null> {
-    const iso = toIso(now);
-    const { iso: workday, label } = lastWorkday(iso);
-    const [late, managed] = await Promise.all([
-      supabase
-        .from("atividades")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", s.me.id)
-        .eq("completed", false)
-        .gte("data", addDaysIso(iso, -90))
-        .lt("data", iso),
-      supabase.from("user_managers").select("user_id").eq("manager_id", s.me.id),
-    ]);
-    if (late.error) throw late.error;
-    const ids = ((managed.data as { user_id: string }[] | null) ?? []).map((r) => r.user_id);
-    const team = summarizeTasks(await fetchTasks({ userIds: ids, from: workday, to: workday }));
-    return briefing({
-      tasks,
-      overdue: late.count ?? 0,
-      now,
-      team: { total: team.total, done: team.completed, label },
+  /** Desde quando algo deste assunto é novidade. Em aparelho novo, vale o dia em que a pessoa ativou os avisos. */
+  const since = (name: string) => newsSince(Math.min(sinceMark(name), pushSince() ?? Infinity));
+
+  async function shares(s: Session, prefs: NotificationPrefs): Promise<Draft[]> {
+    const from = since("shares");
+    const rows = await fetchShares(supabase, s.me.id);
+    syncShareNotices(rows, s.me.id);
+    if (!prefs.shareRequests) return [];
+    return shareDrafts(supabase, {
+      meId: s.me.id,
+      rows,
+      since: from,
+      isNew: (drafts) => drafts.filter((d) => !wasDelivered(d.keys[0])),
     });
   }
 
-  /** Resumo da manhã e fechamento: cada um é avaliado uma vez por dia. */
-  async function dailyDrafts(s: Session, prefs: NotificationPrefs, now: Date): Promise<Draft[]> {
-    const iso = toIso(now);
-    const out: (Draft | null)[] = [];
-    const closing = prefs.wrapUp && isPast(prefs.wrapUpTime, now);
-    if (prefs.briefing && isPast(prefs.briefingTime, now) && !wasDelivered(`briefing:${iso}`)) {
-      // Primeiro acesso só no fim do dia: o fechamento já diz tudo.
-      const d = closing ? null : await briefingDraft(s, now);
-      if (d) out.push(d);
-      else markDelivered(`briefing:${iso}`);
-    }
-    if (closing && !wasDelivered(`wrapup:${iso}`)) {
-      const d = wrapUp({ tasks, now });
-      if (d) out.push(d);
-      else markDelivered(`wrapup:${iso}`);
-    }
-    return out.filter((d): d is Draft => d !== null);
-  }
-
-  async function shareDrafts(s: Session, prefs: NotificationPrefs): Promise<Draft[]> {
-    const since = sinceMark("shares");
-    const { data, error } = await supabase
-      .from("activity_share_requests")
-      .select("id, requester_id, target_id, status, responded_at")
-      .or(`target_id.eq.${s.me.id},requester_id.eq.${s.me.id}`);
-    if (error) throw error;
-    const rows = (data as ShareLite[] | null) ?? [];
-    syncShareNotices(rows, s.me.id);
-    if (!prefs.shareRequests) return [];
-
-    const pick = (names: Map<string, string | null>) =>
-      shareAlerts({ rows, meId: s.me.id, names, since }).filter((d) => !wasDelivered(d.keys[0]));
-    if (pick(new Map()).length === 0) return [];
-    // Só busca os nomes quando há o que avisar.
-    const ids = [...new Set(rows.flatMap((r) => [r.requester_id, r.target_id]))].filter((id) => id !== s.me.id);
-    const { data: people } = await supabase.from("users").select("id, nome").in("id", ids);
-    return pick(new Map(((people as PersonLite[] | null) ?? []).map((p) => [p.id, p.nome])));
-  }
-
-  async function goalDrafts(s: Session): Promise<Draft[]> {
-    const iso = todayIso();
-    const { data, error } = await supabase
-      .from("okrs")
-      .select("id, objective, target_date, completed")
-      .in("user_id", [...new Set([s.me.id, s.authId])])
-      .gte("target_date", addDaysIso(iso, -7))
-      .lte("target_date", addDaysIso(iso, 7));
-    if (error) throw error;
-    const open = ((data as (GoalLite & { completed: boolean | null })[] | null) ?? []).filter((g) => !g.completed);
-    return goalAlerts(open, iso, `/user/${s.me.id}?ver=okrs`);
-  }
-
-  async function teamDrafts(s: Session): Promise<Draft[]> {
-    const since = sinceMark("team");
-    let q = supabase
-      .from("users")
-      .select("id, nome, aprovado, created_at")
-      .or(`aprovado.eq.false,created_at.gt."${new Date(since).toISOString()}"`);
-    // O dono da plataforma enxerga outras empresas; aqui só interessa a dele.
-    if (s.org?.organization) q = q.eq("organization_id", s.org.organization.id);
-    const { data, error } = await q;
-    if (error) throw error;
-    return teamAlerts((data as PersonLite[] | null) ?? [], s.me.id, since);
+  async function daily(s: Session, prefs: NotificationPrefs): Promise<Draft[]> {
+    const { drafts, nothing } = await dailyDrafts(supabase, {
+      meId: s.me.id,
+      prefs,
+      tasks,
+      now: new Date(),
+      done: wasDelivered,
+    });
+    if (nothing.length > 0) markDelivered(nothing);
+    return drafts;
   }
 
   async function salesDrafts(s: Session): Promise<Draft[]> {
-    const since = sinceMark("sales");
+    const from = since("sales");
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     const [leads, orgs] = await Promise.all([
@@ -332,14 +288,17 @@ export function startNotificationEngine(ui: EngineUi): () => void {
         .catch(() => []),
       listPlatformOrganizations().catch(() => []),
     ]);
-    return salesAlerts({ leads, orgs: orgs.filter((o) => o.id !== s.org?.organization?.id), since });
+    return salesAlerts({ leads, orgs: orgs.filter((o) => o.id !== s.org?.organization?.id), since: from });
   }
 
   async function slowDrafts(s: Session, prefs: NotificationPrefs): Promise<Draft[]> {
     const jobs: Promise<Draft[]>[] = [];
-    if (prefs.goals) jobs.push(goalDrafts(s));
+    if (prefs.goals) jobs.push(goalDrafts(supabase, { meId: s.me.id, authId: s.authId, today: todayIso() }));
     if (s.me.role === "admin") {
-      if (prefs.team) jobs.push(teamDrafts(s));
+      if (prefs.team) {
+        const organizationId = s.org?.organization?.id;
+        jobs.push(teamDrafts(supabase, { meId: s.me.id, organizationId, since: since("team") }));
+      }
       if (prefs.billing) jobs.push(Promise.resolve(billingAlerts(s.org?.organization ?? null)));
     }
     if (s.org?.isPlatformAdmin && prefs.sales) jobs.push(salesDrafts(s));
@@ -370,14 +329,23 @@ export function startNotificationEngine(ui: EngineUi): () => void {
 
     const s = await identify();
     if (!s || !canReceive(s.me, s.org)) return;
+    await syncPush(s.me.id);
+    const server = isPushActive();
+    const here = inUse() && (!server || Date.now() - lastInput < IDLE_MS);
+    // Aparelho que não foi ativado continua avisando pela aba, além dos ativados.
+    const alone = server && !here && !isPushHere();
+    if (here) {
+      beat(true);
+      waiting.clear();
+    }
     const prefs = getPrefs();
     const drafts: Draft[] = [];
 
     if (tasksDay !== todayIso() || Date.now() - tasksAt > TASKS_EVERY_MS) {
       await loadToday(s);
-      drafts.push(...(await shareDrafts(s, prefs).catch(() => [])));
+      drafts.push(...(await shares(s, prefs).catch(() => [])));
     }
-    drafts.push(...(await dailyDrafts(s, prefs, new Date()).catch(() => [])));
+    drafts.push(...(await daily(s, prefs).catch(() => [])));
     if (Date.now() - slowAt > SLOW_EVERY_MS) {
       slowAt = Date.now();
       drafts.push(...(await slowDrafts(s, prefs)));
@@ -390,9 +358,29 @@ export function startNotificationEngine(ui: EngineUi): () => void {
     // Vai avisar com uma lista de alguns minutos atrás? Confere antes.
     if (reminders().length > 0 && Date.now() - tasksAt > FRESH_MS) await loadToday(s);
 
+    if (server) await reportDelivered(s.me.id);
+
     if (stopped || session !== s) return;
-    drafts.unshift(...reminders(), ...snoozedReminders(takeDueSnoozes(), tasks, HOME));
-    missed += await deliver(drafts, ui, prefs);
+    const snoozed = dueSnoozes();
+    drafts.unshift(...reminders(), ...snoozedReminders(snoozed, tasks, HOME));
+    const fresh = drafts.filter((d) => !wasDelivered(d.keys[0]));
+    const ready = server && !here && !alone ? fresh.filter((d) => serverHadTime(d.keys[0])) : fresh;
+    const mine = server && !alone ? await claimNotices(s.me.id, ready, here) : ready;
+    if (stopped || session !== s) return;
+    missed += await deliver(mine, ui, prefs);
+    if (alone) keepFromServer(mine.flatMap((d) => d.keys));
+
+    const held = new Set(fresh.filter((d) => !ready.includes(d)).flatMap((d) => d.keys));
+    const settled = snoozed.filter((z) => !held.has(`snooze:${z.taskId}:${z.at}`));
+    dropSnoozes(settled);
+    if (!alone) settled.forEach((z) => clearSnooze(z.taskId, z.at));
+  }
+
+  /** O servidor avisa na hora; se em dois minutos e meio não avisou, algo falhou e a tela assume. */
+  function serverHadTime(key: string): boolean {
+    const from = waiting.get(key) ?? Date.now();
+    waiting.set(key, from);
+    return Date.now() - from >= SERVER_FIRST_MS;
   }
 
   async function run(): Promise<void> {
@@ -420,7 +408,9 @@ export function startNotificationEngine(ui: EngineUi): () => void {
     tasks = [];
     tasksDay = "";
     tasksAt = slowAt = missed = 0;
+    waiting.clear();
     setNotificationUser(next?.id ?? null);
+    setPushUser(null);
     void run();
   }
 
@@ -435,9 +425,31 @@ export function startNotificationEngine(ui: EngineUi): () => void {
     }
     if (Date.now() - tasksAt > 60_000) tasksAt = 0;
     if (Date.now() - slowAt > 5 * 60_000) slowAt = 0;
+    lastInput = Date.now();
+    wakePush(true);
     void run();
   }
-  const onLeave = () => markInUse(false);
+
+  /** Parou de usar: os avisos passam a ir para os aparelhos sem esperar o sinal vencer. */
+  let leaving: number | undefined;
+  function onLeave(): void {
+    if (inUse()) return;
+    markInUse(false);
+    window.clearTimeout(leaving);
+    const away = () => !inUse() && !anotherTabInUse();
+    // Trocar de janela rapidinho, ou passar para outra aba do sistema, não conta.
+    // Escondido, o celular congela a página logo: aí não dá para esperar tanto.
+    leaving = window.setTimeout(() => away() && beat(false), document.visibilityState === "hidden" ? 300 : 1500);
+  }
+  const onClose = () => !anotherTabInUse() && beat(false);
+  const onInput = () => (lastInput = Date.now());
+  const INPUTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const;
+
+  function onWorker(e: MessageEvent): void {
+    if (e.data?.type !== "push") return;
+    wakePush();
+    void run();
+  }
 
   let debounce: number | undefined;
   const offTasks = onTasksChanged(() => {
@@ -452,25 +464,43 @@ export function startNotificationEngine(ui: EngineUi): () => void {
   void supabase.auth.getSession().then(({ data }) => {
     if (!stopped && data.session) setUser(data.session.user);
   });
-  const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+  const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
     // Fora do callback: o Supabase trava se for chamado de dentro dele.
-    window.setTimeout(() => !stopped && setUser(s?.user ?? null), 0);
+    window.setTimeout(() => {
+      if (stopped) return;
+      setUser(s?.user ?? null);
+      // Saiu da conta, por qualquer caminho: este aparelho para de receber.
+      if (event === "SIGNED_OUT") void forgetThisDevice();
+    }, 0);
   });
+  const offPrefs = watchPrefs();
   const timer = window.setInterval(() => void run(), TICK_MS);
   window.addEventListener("focus", onReturn);
   window.addEventListener("blur", onLeave);
   window.addEventListener("online", onReturn);
   document.addEventListener("visibilitychange", onReturn);
+  document.addEventListener("visibilitychange", onLeave);
+  window.addEventListener("pagehide", onClose);
+  for (const name of INPUTS) window.addEventListener(name, onInput, { passive: true, capture: true });
+  const worker = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
+  worker?.addEventListener("message", onWorker);
 
-  return () => {
+  const stop = () => {
     stopped = true;
     window.clearInterval(timer);
     window.clearTimeout(debounce);
+    window.clearTimeout(leaving);
     offTasks();
+    offPrefs();
     sub.subscription.unsubscribe();
     window.removeEventListener("focus", onReturn);
     window.removeEventListener("blur", onLeave);
     window.removeEventListener("online", onReturn);
     document.removeEventListener("visibilitychange", onReturn);
+    document.removeEventListener("visibilitychange", onLeave);
+    window.removeEventListener("pagehide", onClose);
+    for (const name of INPUTS) window.removeEventListener(name, onInput, { capture: true });
+    worker?.removeEventListener("message", onWorker);
   };
+  return Object.assign(stop, { wake: () => void run() });
 }

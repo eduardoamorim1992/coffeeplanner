@@ -22,8 +22,8 @@ export const LEGAL: DadosLegais = {
   documento: "",
   endereco: "",
   email: "",
-  atualizadoEm: "22 de dezembro de 2026",
-  versao: "2026-12-22",
+  atualizadoEm: "26 de dezembro de 2026",
+  versao: "2026-12-26",
 };
 
 /** "Razão Social · CNPJ … · Endereço", ou null enquanto nada foi preenchido. */

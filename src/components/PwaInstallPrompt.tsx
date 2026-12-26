@@ -148,7 +148,7 @@ export function PwaInstallPrompt() {
                   <span className="font-medium text-foreground">
                     Adicionar à Tela de Início
                   </span>
-                  . Abre em tela cheia, como um app.
+                  . Abre em tela cheia, como um app, e pode mostrar os avisos.
                 </>
               ) : (
                 <>

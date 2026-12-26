@@ -176,3 +176,38 @@ export function resumirPagamentos(pagamentos: PagamentoResumo[]): ResumoPagament
     algumPago: Boolean(ultimoPago),
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Acesso                                                               */
+/* ------------------------------------------------------------------ */
+
+/** O que importa da empresa para saber se o acesso está liberado. */
+export type BillingInfo = {
+  plano: string;
+  trialEndsAt: string | null;
+  pagoAte?: string | null;
+  temAssinatura?: boolean;
+};
+
+/**
+ * Acesso liberado pela assinatura?
+ * - cliente sem assinatura no Asaas (cortesia ou cobrado por fora): sempre;
+ * - no teste grátis ou com a mensalidade paga: sim;
+ * - teste encerrado sem pagamento: bloqueado (os dados ficam guardados).
+ */
+export function billingAccess(
+  org: BillingInfo | null | undefined,
+  now: Date = new Date()
+): "ok" | "bloqueada" {
+  if (!org) return "ok";
+  if (org.plano === "cliente" && !org.temAssinatura) return "ok";
+  // Teste sem data de fim (definido à mão pelo dono da plataforma): não bloqueia.
+  if (org.plano === "teste" && !org.trialEndsAt && !org.temAssinatura) return "ok";
+  const t = now.getTime();
+  const ate = (iso: string | null | undefined) => {
+    if (!iso) return false;
+    const v = new Date(iso).getTime();
+    return !Number.isNaN(v) && v > t;
+  };
+  return ate(org.trialEndsAt) || ate(org.pagoAte) ? "ok" : "bloqueada";
+}

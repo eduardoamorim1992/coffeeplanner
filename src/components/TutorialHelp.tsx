@@ -105,8 +105,13 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
         colegas. Dá para concluir ou adiar pelo próprio aviso.
       </>,
       <>
-        Os avisos chegam enquanto o sistema está aberto numa aba ou instalado como aplicativo. Em{" "}
-        <B>Configurações → Notificações</B>, escolha o que avisar e o horário de silêncio.
+        Para ser avisado com o sistema fechado, toque em <B>Ativar</B> em <B>Configurações → Notificações</B>, uma vez em
+        cada aparelho. No computador, o navegador precisa estar aberto. No mesmo lugar, escolha o que avisar e o horário de
+        silêncio.
+      </>,
+      <>
+        No iPhone, adicione antes o Coffe Planner à tela de início. Lá o aviso não tem botões: toque nele para abrir o
+        sistema e concluir.
       </>,
     ],
   },

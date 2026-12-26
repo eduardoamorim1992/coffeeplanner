@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { systemNotificationsSupported } from "@/lib/notificationCenter";
+import { enablePush, isPhone, usePush } from "@/lib/notificationPush";
 
 export type NotificationAccess = NotificationPermission | "unsupported";
 
@@ -8,9 +9,11 @@ function read(): NotificationAccess {
   return systemNotificationsSupported() ? Notification.permission : "unsupported";
 }
 
-/** Permissão do navegador para notificar, sempre em dia com o que ele diz. */
+/** Ativação dos avisos neste aparelho: a permissão do navegador e a inscrição no servidor. */
 export function useNotificationPermission() {
   const [access, setAccess] = useState<NotificationAccess>(read);
+  const [busy, setBusy] = useState(false);
+  const { here } = usePush();
 
   useEffect(() => {
     // Mudou em outra parte da tela ou nas configurações do navegador.
@@ -32,22 +35,40 @@ export function useNotificationPermission() {
 
   const request = useCallback(async () => {
     if (!systemNotificationsSupported()) return;
+    setBusy(true);
     try {
       const result = await Notification.requestPermission();
       setAccess(result);
-      if (result === "granted") {
-        toast.success("Notificações ativadas", {
-          description: "Você será avisado mesmo com o sistema em segundo plano.",
-        });
-      } else if (result === "denied") {
+      if (result === "denied") {
         toast.error("O navegador bloqueou as notificações", {
           description: "Para liberar, clique no ícone ao lado do endereço do site.",
         });
       }
+      if (result !== "granted") return;
+      const whenClosed = await enablePush();
+      toast.success("Notificações ativadas", {
+        description: !whenClosed
+          ? "Você será avisado mesmo com o sistema em segundo plano."
+          : isPhone()
+            ? "Os avisos chegam neste aparelho mesmo com o Coffe Planner fechado."
+            : "Os avisos chegam neste computador mesmo com o Coffe Planner fechado. Só o navegador precisa estar aberto.",
+      });
     } catch {
-      toast.error("Não foi possível ativar as notificações.");
+      toast.error("Não foi possível ativar as notificações", {
+        description: "Confira a internet e toque em Ativar de novo.",
+      });
+    } finally {
+      setBusy(false);
     }
   }, []);
 
-  return { access, request };
+  return {
+    access,
+    request,
+    busy,
+    /** Convidar a ativar: ainda não decidiu neste aparelho. */
+    invite: access !== "denied" && (here === "invite" || (access === "default" && here !== "off")),
+    /** Ativando, os avisos chegam também com o sistema fechado. */
+    reachesClosed: here === "invite" || here === "off",
+  };
 }

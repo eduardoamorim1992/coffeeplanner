@@ -14,7 +14,8 @@ instalado como app (PWA) no computador e no celular.
 - **Dashboard executivo** da equipe: indicadores, evolução, ranking e alertas
 - **Insight rápido** (Alt + Shift + I): anotações com tags e modelos
 - **Notificações**: briefing do dia, lembretes antes dos compromissos e pedidos
-  de compartilhamento, com histórico e preferências
+  de compartilhamento, com histórico e preferências. Chegam no celular e no
+  computador mesmo com o sistema fechado, nos aparelhos que a pessoa ativar
 - **Compartilhamento** de agenda entre colegas, com aprovação
 - **Integração com o Outlook** (Microsoft Graph): compromissos viram atividades
 - **Sequência e conquistas** para incentivar a constância
@@ -67,13 +68,15 @@ Veja [`.env.example`](.env.example). Na Vercel, configure em
 | `RESEND_API_KEY`, `APP_FROM_EMAIL`, `APP_LOGIN_URL` | servidor | E-mail de aprovação e aviso de novos contatos comerciais |
 | `LEADS_NOTIFY_EMAIL` | servidor | Opcional. E-mails (separados por vírgula) que recebem os contatos do formulário `/contato`; sem ela, avisa todos os admins |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID`, `MS_REDIRECT_URI` | servidor | Outlook (ver [OUTLOOK_SETUP.md](OUTLOOK_SETUP.md)) |
+| `VAPID_PRIVATE_KEY` | servidor | Avisos com o sistema fechado. `node scripts/gerar-chave-avisos.mjs` cria e copia; sem ela, os avisos só saem com o sistema aberto |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | frontend | Opcional: outro projeto Supabase |
 
 ## Estrutura
 
 ```
 api/              funções serverless (Vercel)
-  _lib/           autenticação, cliente admin do Supabase, proteção SSRF
+  _lib/           autenticação, cliente admin do Supabase, proteção SSRF e as
+                  regras das notificações, que as telas também usam
 public/           manifest, service worker, ícones
 src/
   components/     componentes de tela
@@ -81,9 +84,17 @@ src/
   hooks/          hooks (sessão, lembretes, tema)
   lib/            regras e acesso a dados (Supabase, feriados, notificações)
   pages/          páginas (rotas)
+scripts/          comandos para rodar à mão
 supabase/
   migrations/     migrações SQL
 ```
+
+## Avisos com o sistema fechado
+
+O banco confere de minuto em minuto se há algo para avisar (`pg_cron`) e, se
+houver, chama `/api/touch?acao=enviar`, que envia por Web Push. Tudo começa em
+`supabase/migrations/20261225120000_avisos_no_aparelho.sql`, que também explica
+como ver as execuções e como desligar.
 
 ## Deploy
 

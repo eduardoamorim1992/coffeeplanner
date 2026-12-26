@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { KIND_STYLE, SUMMARY_NOTICE } from "@/components/notifications/kinds";
-import { completeTask, snoozeTask } from "@/lib/notificationActions";
+import { completeTask, followAnswer, snoozeTask } from "@/lib/notificationActions";
 import {
   SYSTEM_CLICK_EVENT,
   markRead,
@@ -10,7 +10,7 @@ import {
   type AppNotification,
   type SystemClick,
 } from "@/lib/notificationCenter";
-import { startNotificationEngine } from "@/lib/notificationEngine";
+import { startNotificationEngine, type Engine } from "@/lib/notificationEngine";
 import { openNotifications } from "@/lib/uiStore";
 
 /** Telas de fora do sistema: aqui não se avisa nada. */
@@ -54,10 +54,11 @@ export function NotificationEngine() {
   const { unseen } = useNotificationCenter();
   const ref = useRef({ navigate, pathname });
   ref.current = { navigate, pathname };
+  const engine = useRef<Engine | null>(null);
 
   useEffect(() => {
     const go = (to: string) => ref.current.navigate(to);
-    return startNotificationEngine({
+    engine.current = startNotificationEngine({
       active: () => !OUTSIDE.test(ref.current.pathname),
       show: (n) => showOnScreen(n, go),
       summary: (text) =>
@@ -68,7 +69,14 @@ export function NotificationEngine() {
           action: { label: "Ver", onClick: openNotifications },
         }),
     });
+    return engine.current;
   }, []);
+
+  // Acabou de entrar no sistema: confere já.
+  const inside = !OUTSIDE.test(pathname);
+  useEffect(() => {
+    if (inside) engine.current?.wake();
+  }, [inside]);
 
   // Clique (ou botão) numa notificação do sistema operacional.
   useEffect(() => {
@@ -79,6 +87,10 @@ export function NotificationEngine() {
     };
     const onWorker = (e: MessageEvent) => {
       if (e.data?.type === "notification-click") handle(e.data as SystemClick);
+      // O service worker já concluiu ou adiou no servidor.
+      else if (e.data?.type === "notice-answered" && e.data.task) {
+        followAnswer(e.data.task, e.data.action === "snooze" ? new Date(e.data.at).getTime() : undefined);
+      }
     };
     const onPage = (e: Event) => handle((e as CustomEvent<SystemClick>).detail);
     const worker = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;

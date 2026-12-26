@@ -54,6 +54,11 @@ export default function Privacidade() {
             de acesso e importamos os seus compromissos como atividades. Você pode desconectar quando quiser.
           </li>
           <li>
+            <strong>Avisos no aparelho (opcional):</strong> se você ativar as notificações, guardamos o endereço de envio que
+            o seu navegador cria, o nome do aparelho (como &quot;Chrome no Windows&quot;), o seu fuso horário e o registro dos
+            avisos. Você pode desativar em cada aparelho quando quiser.
+          </li>
+          <li>
             <strong>Contato comercial:</strong> nome, e-mail, telefone, empresa, cargo, tamanho da equipe e mensagem,
             quando você preenche o formulário de contato.
           </li>
@@ -90,6 +95,10 @@ export default function Privacidade() {
               <strong>Integração com o Outlook:</strong> só se você conectar a sua conta (consentimento, que você revoga
               desconectando).
             </li>
+            <li>
+              <strong>Avisos no aparelho:</strong> só se você ativar as notificações (consentimento, que você revoga
+              desativando).
+            </li>
           </ul>
           <p>Não vendemos dados pessoais e não usamos os dados das empresas para publicidade.</p>
         </>
@@ -116,6 +125,10 @@ export default function Privacidade() {
             </li>
             <li>
               <strong>Microsoft:</strong> somente se você conectar a agenda do Outlook.
+            </li>
+            <li>
+              <strong>Google, Apple, Mozilla ou Microsoft, conforme o seu navegador:</strong> entregam os avisos no aparelho,
+              somente se você ativar as notificações. O conteúdo vai criptografado e só o seu aparelho consegue ler.
             </li>
           </ul>
           <p>
@@ -160,6 +173,10 @@ export default function Privacidade() {
           <li>
             Quando o administrador exclui uma pessoa, apagamos o acesso dela e os dados ligados a ela, como atividades,
             metas e a conexão com o Outlook.
+          </li>
+          <li>
+            O registro dos avisos é apagado depois de 60 dias. O aparelho sai da lista quando você sai da conta nele ou
+            desativa as notificações.
           </li>
           <li>Registros de cobrança e de acesso são guardados pelo prazo que a lei exige, mesmo após a exclusão da conta.</li>
         </ul>

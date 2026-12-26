@@ -49,7 +49,7 @@ export function NotificationPanel({
   const navigate = useNavigate();
   const { items, prefs, unread, unseen } = useNotificationCenter();
   const [onlyUnread, setOnlyUnread] = useState(false);
-  const { access, request } = useNotificationPermission();
+  const { invite, reachesClosed, request, busy } = useNotificationPermission();
   const now = useNow(30_000);
   const panelRef = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<CSSProperties>(() => place(anchor.current));
@@ -169,15 +169,18 @@ export function NotificationPanel({
         </div>
       ) : null}
 
-      {access === "default" ? (
+      {invite ? (
         <div className="flex items-center justify-between gap-3 border-t border-border bg-primary/5 px-4 py-2.5 text-xs">
-          <span className="text-muted-foreground">Seja avisado mesmo com o sistema em segundo plano.</span>
+          <span className="text-muted-foreground">
+            Seja avisado mesmo com o {reachesClosed ? "Coffe Planner fechado." : "sistema em segundo plano."}
+          </span>
           <button
             type="button"
+            disabled={busy}
             onClick={() => void request()}
-            className="h-7 shrink-0 rounded-md bg-primary px-3 font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="h-7 shrink-0 rounded-md bg-primary px-3 font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
           >
-            Ativar
+            {busy ? "Ativando…" : "Ativar"}
           </button>
         </div>
       ) : null}

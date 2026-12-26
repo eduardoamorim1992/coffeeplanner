@@ -4,7 +4,9 @@
  * avisos na tela e pelos botões da notificação do sistema.
  */
 import { toast } from "sonner";
+import { SNOOZE_MIN } from "../../api/_lib/notificationRules";
 import { supabase } from "@/lib/supabase";
+import { emitTasksChanged } from "@/lib/taskEvents";
 import { getMyProfile, setTasksCompleted } from "@/lib/tasks";
 import {
   addSnooze,
@@ -12,10 +14,9 @@ import {
   resolveNotifications,
   type NotificationAction,
 } from "@/lib/notificationCenter";
+import { clearSnooze, saveSnooze } from "@/lib/notificationPush";
 
 export type TaskAction = Extract<NotificationAction, { type: "task" }>;
-
-export const SNOOZE_MIN = 10;
 
 function clock(ts: number): string {
   return new Date(ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -28,6 +29,7 @@ export async function completeTask(task: TaskAction): Promise<void> {
   try {
     await setTasksCompleted([task.id], true);
     removeSnooze(task.id);
+    clearSnooze(task.id);
     toast.success("Atividade concluída", {
       description: task.title,
       action: {
@@ -48,8 +50,22 @@ export async function completeTask(task: TaskAction): Promise<void> {
 export function snoozeTask(task: TaskAction, now = Date.now()): void {
   const at = now + SNOOZE_MIN * 60_000;
   addSnooze({ taskId: task.id, date: task.date, time: task.time, title: task.title, at });
+  saveSnooze({ taskId: task.id, at });
   resolveNotifications({ type: "task", id: task.id }, "snoozed", clock(at));
   toast(`Vou lembrar de novo às ${clock(at)}`, { description: task.title });
+}
+
+/** Já resolvida pelo botão do aviso, com o sistema em segundo plano: a tela só acompanha. `at`: adiada até. */
+export function followAnswer(task: TaskAction, at?: number): void {
+  const target = { type: "task" as const, id: task.id };
+  if (at) {
+    addSnooze({ taskId: task.id, date: task.date, time: task.time, title: task.title, at, saved: true });
+    resolveNotifications(target, "snoozed", clock(at));
+    return;
+  }
+  removeSnooze(task.id);
+  resolveNotifications(target, "done");
+  emitTasksChanged();
 }
 
 const SHARES_CHANGED = "shares:changed";

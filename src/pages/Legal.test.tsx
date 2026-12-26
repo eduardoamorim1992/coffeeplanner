@@ -44,7 +44,7 @@ describe("Política de privacidade", () => {
   it("lista os fornecedores que recebem dados", () => {
     renderPage(<Privacidade />);
     expect(screen.getByRole("heading", { level: 1, name: "Política de privacidade" })).toBeInTheDocument();
-    for (const nome of ["Supabase", "Vercel", "Asaas", "Resend", "Microsoft"]) {
+    for (const nome of ["Supabase", "Vercel", "Asaas", "Resend", "Microsoft", "Google", "Apple", "Mozilla"]) {
       expect(secao("compartilhamento")).toContain(nome);
     }
   });

@@ -17,7 +17,8 @@ import {
   setNotificationUser,
   setPrefs,
   sinceMark,
-  takeDueSnoozes,
+  dropSnoozes,
+  dueSnoozes,
   unreadCount,
   unseenCount,
   wasDelivered,
@@ -182,10 +183,14 @@ describe("adiados", () => {
     addSnooze({ ...s, taskId: "t1", at: 100 });
     addSnooze({ ...s, taskId: "t1", at: 200 });
     addSnooze({ ...s, taskId: "t2", at: 900 });
-    expect(takeDueSnoozes(150)).toEqual([]);
-    expect(takeDueSnoozes(300).map((x) => x.taskId)).toEqual(["t1"]);
-    expect(takeDueSnoozes(300)).toEqual([]);
-    expect(takeDueSnoozes(900).map((x) => x.taskId)).toEqual(["t2"]);
+    expect(dueSnoozes(150)).toEqual([]);
+    expect(dueSnoozes(300).map((x) => x.taskId)).toEqual(["t1"]);
+    dropSnoozes(dueSnoozes(300));
+    expect(dueSnoozes(300)).toEqual([]);
+    expect(dueSnoozes(900).map((x) => x.taskId)).toEqual(["t2"]);
+    // Adiou de novo enquanto o aviso saía: o novo horário continua valendo.
+    dropSnoozes([{ taskId: "t2", at: 100 }]);
+    expect(dueSnoozes(900).map((x) => x.taskId)).toEqual(["t2"]);
   });
 });
 

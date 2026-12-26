@@ -235,6 +235,11 @@ describe("motor", () => {
     const stop = await start();
     expect(db.calls).toEqual([]);
     expect(ui.show).not.toHaveBeenCalled();
+    // Entrou: confere na hora, sem esperar o próximo ciclo.
+    ui.active.mockReturnValue(true);
+    stop.wake();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(ui.show).toHaveBeenCalled();
     stop();
   });
 

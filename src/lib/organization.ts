@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { supabase } from "@/lib/supabase";
 
+export { billingAccess } from "../../api/_lib/pricing";
+
 /* ------------------------------------------------------------------ */
 /* Tipos                                                                */
 /* ------------------------------------------------------------------ */
@@ -160,34 +162,11 @@ export function planLabel(org: Pick<Organization, "plano" | "trialEndsAt"> | nul
 }
 
 /**
- * Acesso liberado pela assinatura?
- * - cliente sem assinatura no Asaas (cortesia ou cobrado por fora): sempre;
- * - no teste grátis ou com a mensalidade paga: sim;
- * - teste encerrado sem pagamento: bloqueado (os dados ficam guardados).
- */
-/**
  * Empresa isenta, sem assinatura no Asaas: a cobrança dela é feita à mão pelo
  * dono da plataforma. Empresa em teste ou pagando pelo Asaas não é manual.
  */
 export function temCobrancaManual(org: Pick<Organization, "plano" | "temAssinatura"> | null | undefined): boolean {
   return org?.plano === "cliente" && !org.temAssinatura;
-}
-
-export function billingAccess(
-  org: Pick<Organization, "plano" | "trialEndsAt" | "pagoAte" | "temAssinatura"> | null | undefined,
-  now: Date = new Date()
-): "ok" | "bloqueada" {
-  if (!org) return "ok";
-  if (org.plano === "cliente" && !org.temAssinatura) return "ok";
-  // Teste sem data de fim (definido à mão pelo dono da plataforma): não bloqueia.
-  if (org.plano === "teste" && !org.trialEndsAt && !org.temAssinatura) return "ok";
-  const t = now.getTime();
-  const ate = (iso: string | null | undefined) => {
-    if (!iso) return false;
-    const v = new Date(iso).getTime();
-    return !Number.isNaN(v) && v > t;
-  };
-  return ate(org.trialEndsAt) || ate(org.pagoAte) ? "ok" : "bloqueada";
 }
 
 /** Link que a pessoa convidada abre para criar o acesso. */

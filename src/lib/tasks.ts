@@ -1,12 +1,39 @@
 /**
  * Regras e operações de atividades usadas pelas telas novas (Início, Tarefas,
  * Equipe) e pela janela "Nova atividade". As funções puras ficam no topo e têm
- * testes em tasks.test.ts.
+ * testes em tasks.test.ts. O que o servidor também usa está em api/_lib/tasks.ts.
  */
+import {
+  addDaysIso,
+  cleanTitle,
+  fetchAllPages,
+  fetchTasksFrom,
+  isWorkday,
+  normalizePriority,
+  normalizeTime,
+  parseIso,
+  toIso,
+  todayIso,
+  type TaskQuery,
+} from "../../api/_lib/tasks";
 import { supabase } from "@/lib/supabase";
 import { emitTasksChanged } from "@/lib/taskEvents";
-import { getHolidayName } from "@/lib/holidays";
 import type { AtividadeRow, Prioridade, UserRow } from "@/types/db";
+
+export {
+  PAGE_SIZE,
+  addDaysIso,
+  cleanTitle,
+  fetchAllPages,
+  isWorkday,
+  normalizePriority,
+  normalizeTime,
+  parseIso,
+  summarizeTasks,
+  toIso,
+  todayIso,
+  type TaskSummary,
+} from "../../api/_lib/tasks";
 
 export type TaskRepeat = "none" | "weekdays" | "daily" | "weekly" | "monthly";
 
@@ -29,27 +56,6 @@ export const REPEAT_LABEL: Record<TaskRepeat, string> = {
 /* ------------------------------------------------------------------ */
 /* Datas (sempre no fuso local, formato YYYY-MM-DD)                    */
 /* ------------------------------------------------------------------ */
-
-export function toIso(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-}
-
-export function parseIso(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
-}
-
-export function todayIso(now: Date = new Date()): string {
-  return toIso(now);
-}
-
-export function addDaysIso(iso: string, days: number): string {
-  const d = parseIso(iso);
-  d.setDate(d.getDate() + days);
-  return toIso(d);
-}
 
 /** Segunda-feira da semana da data. */
 export function startOfWeekIso(iso: string): string {
@@ -97,29 +103,6 @@ export function isNamedDay(iso: string, today: string = todayIso()): boolean {
 /* Regras                                                              */
 /* ------------------------------------------------------------------ */
 
-export function normalizePriority(p: string | null | undefined): Prioridade {
-  const v = String(p || "").toLowerCase();
-  if (v.includes("alta")) return "alta";
-  if (v.includes("baixa")) return "baixa";
-  return "media";
-}
-
-/** "08:30:00" → "08:30"; vazio → null. */
-export function normalizeTime(t: string | null | undefined): string | null {
-  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || "").trim());
-  if (!m) return null;
-  const h = Number(m[1]);
-  const min = Number(m[2]);
-  if (h > 23 || min > 59) return null;
-  return `${String(h).padStart(2, "0")}:${m[2]}`;
-}
-
-/** Segunda a sexta, sem feriado nacional. */
-export function isWorkday(iso: string): boolean {
-  const day = parseIso(iso).getDay();
-  return day !== 0 && day !== 6 && getHolidayName(iso) === null;
-}
-
 /** Datas da atividade e das repetições (mesma regra da visão de semana). */
 export function buildRecurringDates(startIso: string, repeat: TaskRepeat): string[] {
   if (repeat === "weekdays") {
@@ -164,15 +147,6 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   atrasada: "Atrasada",
 };
 
-export type TaskSummary = {
-  total: number;
-  completed: number;
-  pending: number;
-  overdue: number;
-  /** 0–100; 0 quando não há atividades. */
-  rate: number;
-};
-
 export type DayBar = { iso: string; total: number; done: number; pct: number };
 
 /**
@@ -188,26 +162,6 @@ export function weekDayBars(rows: Pick<AtividadeRow, "data" | "completed">[], we
     const total = doDia.length;
     return { iso, total, done, pct: total ? Math.round((done / total) * 100) : 0 };
   });
-}
-
-export function summarizeTasks(
-  rows: Pick<AtividadeRow, "data" | "completed">[],
-  today: string = todayIso()
-): TaskSummary {
-  let completed = 0;
-  let overdue = 0;
-  for (const r of rows) {
-    if (r.completed) completed++;
-    else if (r.data < today) overdue++;
-  }
-  const total = rows.length;
-  return {
-    total,
-    completed,
-    pending: total - completed,
-    overdue,
-    rate: total ? Math.round((completed / total) * 100) : 0,
-  };
 }
 
 /** Ordena por data e hora (sem hora vai para o fim do dia). */
@@ -273,11 +227,6 @@ export function matchTasks(rows: AtividadeRow[], query: string, today: string = 
   return [...best.values()]
     .sort((a, b) => distance(a) - distance(b) || (a.data > b.data ? -1 : 1))
     .slice(0, MAX_MATCHES);
-}
-
-/** Texto do título sem o prefixo de importação ("[Outlook] Reunião" → "Reunião"). */
-export function cleanTitle(t: string | null | undefined): string {
-  return String(t || "").replace(/^\[(Outlook|ICS)\]\s*/, "");
 }
 
 /* ------------------------------------------------------------------ */
@@ -352,44 +301,9 @@ supabase.auth.onAuthStateChange((event) => {
   }
 });
 
-/** O banco devolve no máximo 1000 linhas por consulta. */
-export const PAGE_SIZE = 1000;
-
-/**
- * Junta todas as páginas de uma consulta. `page` recebe o intervalo de linhas
- * para o `.range()` e precisa ter uma ordem fixa, senão as páginas se misturam.
- */
-export async function fetchAllPages<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>
-): Promise<T[]> {
-  const out: T[] = [];
-  for (let start = 0; ; start += PAGE_SIZE) {
-    const { data, error } = await page(start, start + PAGE_SIZE - 1);
-    if (error) throw error;
-    const rows = data ?? [];
-    out.push(...rows);
-    if (rows.length < PAGE_SIZE) return out;
-  }
-}
-
 /** Atividades dos usuários no intervalo (inclusive), em páginas de 1000. */
-export async function fetchTasks(opts: {
-  userIds: string[];
-  from?: string;
-  to?: string;
-  onlyPending?: boolean;
-}): Promise<AtividadeRow[]> {
-  if (opts.userIds.length === 0) return [];
-  return fetchAllPages<AtividadeRow>((from, to) => {
-    let q = supabase
-      .from("atividades")
-      .select("id, user_id, data, hora, titulo, completed, prioridade")
-      .in("user_id", opts.userIds);
-    if (opts.from) q = q.gte("data", opts.from);
-    if (opts.to) q = q.lte("data", opts.to);
-    if (opts.onlyPending) q = q.eq("completed", false);
-    return q.order("data", { ascending: true }).order("id", { ascending: true }).range(from, to);
-  });
+export function fetchTasks(opts: TaskQuery): Promise<AtividadeRow[]> {
+  return fetchTasksFrom(supabase, opts);
 }
 
 export type NewTaskInput = {

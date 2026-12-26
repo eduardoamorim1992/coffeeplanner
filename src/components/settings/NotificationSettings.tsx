@@ -14,6 +14,7 @@ import {
   useNotificationCenter,
   type NotificationPrefs,
 } from "@/lib/notificationCenter";
+import { disablePush, isPhone, removeDevice, testPush, usePush, type PushDevice, type PushState } from "@/lib/notificationPush";
 import { useOrgContext } from "@/lib/organization";
 import { playNotificationChime } from "@/lib/playNotificationChime";
 import { useDirectory } from "@/lib/teamDirectory";
@@ -27,14 +28,27 @@ const ACCESS_LABEL = {
   unsupported: "Não disponíveis aqui",
 } as const;
 
-function accessHint(access: keyof typeof ACCESS_LABEL): string {
-  if (access === "granted") return "Os avisos aparecem no computador ou no celular mesmo com o sistema em segundo plano.";
+function accessHint(access: keyof typeof ACCESS_LABEL, here: PushState["here"]): string {
   if (access === "denied")
     return "Para liberar, clique no ícone ao lado do endereço do site, permita as notificações e recarregue a página.";
+  if (here === "on")
+    return isPhone()
+      ? "Os avisos chegam aqui mesmo com o Coffe Planner fechado."
+      : "Os avisos chegam aqui mesmo com o Coffe Planner fechado. Só o navegador precisa estar aberto.";
+  if (here === "invite" || here === "off") return "Ative para receber os avisos mesmo com o Coffe Planner fechado.";
+  if (access === "granted")
+    return `Os avisos aparecem no computador ou no celular mesmo com o sistema em segundo plano.${
+      here === "no" ? " Com ele fechado, não chegam aqui." : ""
+    }`;
   if (access === "default") return "Sem elas, os avisos só aparecem com o sistema aberto na sua frente.";
   if (/iPhone|iPad|iPod/i.test(navigator.userAgent))
     return "No iPhone e no iPad, toque em Compartilhar e em Adicionar à Tela de Início. Abra o sistema pelo ícone novo e ative os avisos aqui.";
   return "Este navegador não mostra notificações. Os avisos continuam aparecendo dentro do sistema.";
+}
+
+/** No iPhone, a notificação não tem botões: a pessoa toca nela e resolve no sistema. */
+function noticeHasButtons(): boolean {
+  return !("Notification" in window) || "actions" in Notification.prototype;
 }
 
 function TimeSelect({
@@ -64,15 +78,27 @@ function TimeSelect({
 /** Aba "Notificações" das Configurações. */
 export function NotificationSettings() {
   const { prefs } = useNotificationCenter();
-  const { access, request } = useNotificationPermission();
+  const { access, request, busy } = useNotificationPermission();
+  const { here, hereId, devices } = usePush();
   const { isAdmin } = useDirectory();
   const org = useOrgContext();
   const [testing, setTesting] = useState(false);
+  /** Recebe os avisos com o sistema fechado. */
+  const on = here === "on" && access === "granted";
+  /** Dá para ativar aqui, e ainda não está ativado. */
+  const inactive = access !== "denied" && (here === "invite" || here === "off" || (access === "default" && here !== "on"));
+  const others = devices.filter((d) => d.id !== hereId);
 
   const update = (patch: Partial<NotificationPrefs>) => setPrefs(patch);
 
   async function test() {
     setTesting(true);
+    if (on) {
+      toast("O teste chega em 5 segundos", { description: "Feche ou minimize o Coffe Planner para ver como fica." });
+      await testPush().catch((e: Error) => toast.error("O teste não saiu", { description: e.message }));
+      setTesting(false);
+      return;
+    }
     const sent = await showSystemNotification("Notificação de teste", {
       body: "É assim que os avisos do Coffe Planner chegam.",
       tag: "teste",
@@ -84,6 +110,13 @@ export function NotificationSettings() {
       toast("Notificação de teste", { description: "É assim que os avisos do Coffe Planner chegam." });
     }
     setTesting(false);
+  }
+
+  async function turnOff() {
+    await disablePush();
+    toast("Avisos desativados neste aparelho", {
+      description: "Eles continuam aparecendo enquanto o Coffe Planner está aberto.",
+    });
   }
 
   const kind = (key: keyof NotificationPrefs, label: string, hint: ReactNode, extra?: ReactNode) => (
@@ -99,26 +132,36 @@ export function NotificationSettings() {
     <>
       <Card title="Neste aparelho">
         <div className="divide-y divide-border">
-          <Row label="Notificações do navegador" hint={accessHint(access)}>
-            {access === "default" ? (
-              <ActionButton variant="primary" onClick={() => void request()} icon={<Bell aria-hidden />}>
-                Ativar
+          <Row label="Notificações" hint={accessHint(access, here)}>
+            {inactive ? (
+              <ActionButton variant="primary" disabled={busy} onClick={() => void request()} icon={<Bell aria-hidden />}>
+                {busy ? "Ativando…" : "Ativar"}
               </ActionButton>
             ) : (
-              <span
-                className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${
-                  access === "granted" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {access === "granted" ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
-                {ACCESS_LABEL[access]}
-              </span>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${
+                    access === "granted" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {access === "granted" ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
+                  {ACCESS_LABEL[access]}
+                </span>
+                {on ? <ActionButton onClick={() => void turnOff()}>Desativar</ActionButton> : null}
+              </div>
             )}
           </Row>
           <Row label="Som" hint="Toca junto com cada aviso.">
             <Toggle checked={prefs.sound} onChange={(v) => update({ sound: v })} label="Som nos avisos" />
           </Row>
-          <Row label="Testar" hint="Mostra um aviso agora, do jeito que ele chega neste aparelho.">
+          <Row
+            label="Testar"
+            hint={
+              on
+                ? "Manda um aviso para este aparelho em 5 segundos. Dá tempo de fechar o sistema."
+                : "Mostra um aviso agora, do jeito que ele chega neste aparelho."
+            }
+          >
             <ActionButton onClick={() => void test()} disabled={testing}>
               Enviar teste
             </ActionButton>
@@ -126,12 +169,16 @@ export function NotificationSettings() {
         </div>
       </Card>
 
+      {others.length > 0 ? <OtherDevices devices={others} /> : null}
+
       <Card title="O que avisar">
         <div className="divide-y divide-border">
           {kind(
             "reminders",
             "Lembrete das atividades",
-            "Antes de cada atividade com horário. Dá para concluir ou adiar pelo próprio aviso.",
+            noticeHasButtons()
+              ? "Antes de cada atividade com horário. Dá para concluir ou adiar pelo próprio aviso."
+              : "Antes de cada atividade com horário. Toque no aviso para abrir o sistema e concluir.",
             <select
               aria-label="Quanto tempo antes lembrar"
               value={prefs.leadMin}
@@ -149,7 +196,9 @@ export function NotificationSettings() {
           {kind(
             "briefing",
             "Resumo da manhã",
-            "O que tem para hoje e o que ficou atrasado, no primeiro acesso depois deste horário.",
+            devices.length > 0
+              ? "O que tem para hoje e o que ficou atrasado, neste horário."
+              : "O que tem para hoje e o que ficou atrasado, no primeiro acesso depois deste horário.",
             <TimeSelect
               label="Horário do resumo da manhã"
               value={prefs.briefingTime}
@@ -212,9 +261,35 @@ export function NotificationSettings() {
       </Card>
 
       <p className="text-xs text-muted-foreground">
-        Os avisos chegam enquanto o Coffe Planner está aberto numa aba ou instalado como aplicativo. Estas escolhas valem
-        para você neste navegador.
+        {devices.length > 0
+          ? "Com o Coffe Planner fechado, os avisos chegam nos aparelhos ativados. Estas escolhas valem para todos os seus aparelhos; só o som é separado."
+          : "Sem ativar, os avisos só chegam com o Coffe Planner aberto. Estas escolhas valem para você neste navegador."}
       </p>
     </>
+  );
+}
+
+/** Onde mais a pessoa recebe os avisos com o sistema fechado. */
+function OtherDevices({ devices }: { devices: PushDevice[] }) {
+  const remove = async (d: PushDevice) => {
+    try {
+      await removeDevice(d.id);
+      toast("Aparelho removido", { description: `${d.aparelho} não recebe mais avisos.` });
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  return (
+    <Card title="Outros aparelhos" description="Recebem os avisos com o Coffe Planner fechado.">
+      <div className="divide-y divide-border">
+        {devices.map((d) => (
+          <Row key={d.id} label={d.aparelho} hint={`Ativado em ${new Date(d.created_at).toLocaleDateString("pt-BR")}`}>
+            <ActionButton onClick={() => void remove(d)} aria-label={`Remover ${d.aparelho}`}>
+              Remover
+            </ActionButton>
+          </Row>
+        ))}
+      </div>
+    </Card>
   );
 }

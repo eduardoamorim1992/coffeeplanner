@@ -7,14 +7,14 @@ import { markDelivered, useNotificationCenter, wasDelivered } from "@/lib/notifi
 /** "Agora não" vale até o registro vencer (cerca de dois meses). */
 const DISMISSED = "ask-permission";
 
-/** Convite para ligar as notificações do navegador, enquanto a pessoa não decidiu. */
+/** Convite para ativar as notificações neste aparelho, enquanto a pessoa não decidiu. */
 export function EnableNotificationsCard() {
-  const { access, request } = useNotificationPermission();
+  const { invite, reachesClosed, request, busy } = useNotificationPermission();
   // Reage à troca de conta: a escolha de um não vale para o outro.
   useNotificationCenter();
   const [hidden, setHidden] = useState(false);
 
-  if (access !== "default" || hidden || wasDelivered(DISMISSED)) return null;
+  if (!invite || hidden || wasDelivered(DISMISSED)) return null;
 
   const dismiss = () => {
     markDelivered(DISMISSED);
@@ -32,12 +32,13 @@ export function EnableNotificationsCard() {
       <div className="min-w-0 flex-1">
         <h2 className="text-sm font-semibold">Seja lembrado na hora certa</h2>
         <p className="mt-0.5 text-[13px] text-muted-foreground">
-          Com as notificações ligadas, os lembretes chegam mesmo quando você está em outra janela.
+          Com as notificações ativadas, os lembretes chegam mesmo{" "}
+          {reachesClosed ? "com o Coffe Planner fechado." : "quando você está em outra janela."}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <ActionButton variant="primary" onClick={() => void request()}>
-          Ativar notificações
+        <ActionButton variant="primary" disabled={busy} onClick={() => void request()}>
+          {busy ? "Ativando…" : "Ativar notificações"}
         </ActionButton>
         <button
           type="button"

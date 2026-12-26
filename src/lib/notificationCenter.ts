@@ -5,24 +5,27 @@
  * Tudo fica no navegador (localStorage), separado por pessoa: num computador
  * compartilhado, quem entra não vê os avisos de quem usou antes. Enquanto não
  * se sabe quem está logado (setNotificationUser), nada é lido nem gravado.
+ * Quem ativou os avisos no aparelho tem uma cópia no banco, mantida em dia por
+ * notificationPush.ts.
  */
 import { useSyncExternalStore } from "react";
+import {
+  DEFAULT_PREFS,
+  parsePrefs,
+  type NotificationAction,
+  type NotificationKind,
+  type NotificationPrefs,
+} from "../../api/_lib/notificationRules";
 
-export type NotificationKind =
-  | "reminder" // atividade com horário chegando
-  | "briefing" // resumo da manhã
-  | "wrapup" // fechamento do dia
-  | "goal" // meta (OKR) perto do prazo
-  | "share" // compartilhamento: pedido recebido ou resposta
-  | "team" // gente nova na empresa
-  | "billing" // teste grátis e pagamento
-  | "sales" // contatos do site e empresas novas (dono da plataforma)
-  | "system";
-
-/** O que dá para resolver sem sair do aviso. */
-export type NotificationAction =
-  | { type: "task"; id: string; date: string; time: string | null; title: string }
-  | { type: "share"; id: string };
+export {
+  BRIEFING_TIMES,
+  DEFAULT_PREFS,
+  LEAD_OPTIONS,
+  WRAP_UP_TIMES,
+  type NotificationAction,
+  type NotificationKind,
+  type NotificationPrefs,
+} from "../../api/_lib/notificationRules";
 
 export type NotificationStatus = "done" | "snoozed" | "accepted" | "declined";
 
@@ -44,33 +47,6 @@ export type AppNotification = {
   statusNote?: string;
 };
 
-export type NotificationPrefs = {
-  /** Lembrete antes de cada atividade com horário. */
-  reminders: boolean;
-  /** Minutos de antecedência (0 = na hora). */
-  leadMin: number;
-  briefing: boolean;
-  /** "HH:MM": o resumo sai no primeiro acesso a partir deste horário. */
-  briefingTime: string;
-  wrapUp: boolean;
-  /** "HH:MM" */
-  wrapUpTime: string;
-  goals: boolean;
-  shareRequests: boolean;
-  team: boolean;
-  billing: boolean;
-  sales: boolean;
-  /** Tocar som nos avisos. */
-  sound: boolean;
-  /** Horário de silêncio: os avisos só ficam guardados no sino. */
-  quiet: boolean;
-  quietFrom: string;
-  quietTo: string;
-  quietWeekends: boolean;
-  /** Silenciado até este momento (ms), pelo botão do sino. */
-  mutedUntil: number | null;
-};
-
 export type Snooze = {
   taskId: string;
   date: string;
@@ -78,30 +54,8 @@ export type Snooze = {
   title: string;
   /** Quando avisar de novo (ms). */
   at: number;
-};
-
-export const LEAD_OPTIONS = [0, 5, 10, 15, 30, 60] as const;
-export const BRIEFING_TIMES = ["05:00", "06:00", "07:00", "08:00", "09:00"] as const;
-export const WRAP_UP_TIMES = ["16:00", "16:30", "17:00", "17:30", "18:00", "19:00", "20:00", "21:00"] as const;
-
-export const DEFAULT_PREFS: NotificationPrefs = {
-  reminders: true,
-  leadMin: 10,
-  briefing: true,
-  briefingTime: "07:00",
-  wrapUp: true,
-  wrapUpTime: "17:00",
-  goals: true,
-  shareRequests: true,
-  team: true,
-  billing: true,
-  sales: true,
-  sound: true,
-  quiet: false,
-  quietFrom: "19:00",
-  quietTo: "07:00",
-  quietWeekends: true,
-  mutedUntil: null,
+  /** O servidor já sabe (só para quem ativou os avisos em algum aparelho). */
+  saved?: boolean;
 };
 
 const PREFIX = "notif:v2:";
@@ -109,8 +63,9 @@ const MAX_ITEMS = 60;
 /** Depois disso, o registro de "já avisado" não serve mais. */
 const LOG_DAYS = 60;
 const CHANGE_EVENT = "app-notifications-changed";
+const PREFS_EDITED = "app-notification-prefs-edited";
 
-type Slot = "feed" | "prefs" | "log" | "snooze" | "seen";
+type Slot = "feed" | "prefs" | "log" | "snooze" | "seen" | "push";
 
 /* ------------------------------------------------------------------ */
 /* Pessoa logada                                                        */
@@ -216,10 +171,52 @@ export function addNotification(
     read: false,
   };
   // Um aviso por atividade, pedido ou assunto: o novo substitui o anterior.
-  const same = (o: AppNotification) =>
-    n.action ? o.action?.type === n.action.type && o.action.id === n.action.id : Boolean(n.key) && o.key === n.key;
-  saveNotifications([item, ...getNotifications().filter((o) => !same(o))]);
+  saveNotifications([item, ...getNotifications().filter((o) => !sameSubject(o, item))]);
   return item;
+}
+
+function sameSubject(a: AppNotification, b: AppNotification): boolean {
+  if (b.action) return a.action?.type === b.action.type && a.action.id === b.action.id;
+  return Boolean(b.key) && a.key === b.key;
+}
+
+/** Aviso que chegou por outro caminho: pelo aparelho ou por outra tela. */
+export type RemoteNotice = {
+  key: string;
+  kind: NotificationKind | null;
+  /** null = assunto resolvido sem aviso. */
+  title: string | null;
+  body: string | null;
+  href: string | null;
+  action: NotificationAction | null;
+  /** Já apareceu dentro do sistema, em outro lugar. */
+  na_tela: boolean;
+  created_at: string;
+};
+
+/** Traz para o sino o que ainda não está nele. `markedAt`: ver markDelivered. */
+export function importNotifications(rows: RemoteNotice[], markedAt = Date.now()): void {
+  const fresh = rows.filter((r) => !wasDelivered(r.key));
+  if (fresh.length === 0) return;
+  markDelivered(fresh.map((r) => r.key), markedAt);
+  let items = getNotifications();
+  for (const r of fresh) {
+    if (!r.title) continue;
+    const item: AppNotification = {
+      id: `r-${r.key}`,
+      kind: r.kind ?? "system",
+      title: r.title,
+      body: r.body ?? undefined,
+      href: r.href ?? undefined,
+      action: r.action ?? undefined,
+      key: r.key,
+      createdAt: new Date(r.created_at).getTime(),
+      read: r.na_tela,
+    };
+    if (items.some((o) => sameSubject(o, item) && o.createdAt >= item.createdAt)) continue;
+    items = [item, ...items.filter((o) => !sameSubject(o, item))];
+  }
+  saveNotifications(items.sort((a, b) => b.createdAt - a.createdAt));
 }
 
 export function markRead(id: string): void {
@@ -307,40 +304,28 @@ export function subscribeNotifications(cb: () => void): () => void {
 /* Preferências                                                         */
 /* ------------------------------------------------------------------ */
 
-function timeOr(v: unknown, fallback: string): string {
-  return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : fallback;
-}
-
 export function getPrefs(): NotificationPrefs {
-  const raw = readJson<Partial<NotificationPrefs> | null>("prefs", null);
-  if (!raw || typeof raw !== "object") return { ...DEFAULT_PREFS };
-  const flag = (k: keyof NotificationPrefs) =>
-    typeof raw[k] === "boolean" ? (raw[k] as boolean) : (DEFAULT_PREFS[k] as boolean);
-  return {
-    reminders: flag("reminders"),
-    leadMin: (LEAD_OPTIONS as readonly number[]).includes(raw.leadMin as number)
-      ? (raw.leadMin as number)
-      : DEFAULT_PREFS.leadMin,
-    briefing: flag("briefing"),
-    briefingTime: timeOr(raw.briefingTime, DEFAULT_PREFS.briefingTime),
-    wrapUp: flag("wrapUp"),
-    wrapUpTime: timeOr(raw.wrapUpTime, DEFAULT_PREFS.wrapUpTime),
-    goals: flag("goals"),
-    shareRequests: flag("shareRequests"),
-    team: flag("team"),
-    billing: flag("billing"),
-    sales: flag("sales"),
-    sound: flag("sound"),
-    quiet: flag("quiet"),
-    quietFrom: timeOr(raw.quietFrom, DEFAULT_PREFS.quietFrom),
-    quietTo: timeOr(raw.quietTo, DEFAULT_PREFS.quietTo),
-    quietWeekends: flag("quietWeekends"),
-    mutedUntil: typeof raw.mutedUntil === "number" ? raw.mutedUntil : null,
-  };
+  return parsePrefs(readJson<unknown>("prefs", null));
 }
 
 export function setPrefs(patch: Partial<NotificationPrefs>): void {
   writeJson("prefs", { ...getPrefs(), ...patch });
+  emitChange();
+  window.dispatchEvent(new Event(PREFS_EDITED));
+}
+
+/** A pessoa mudou uma escolha nesta aba. Retorna a função de cancelar. */
+export function onPrefsEdited(cb: () => void): () => void {
+  window.addEventListener(PREFS_EDITED, cb);
+  return () => window.removeEventListener(PREFS_EDITED, cb);
+}
+
+/** Escolhas feitas em outro aparelho. O som é deste aqui e não muda. */
+export function adoptPrefs(saved: unknown): void {
+  const mine = getPrefs();
+  const next = { ...parsePrefs(saved), sound: mine.sound };
+  if (JSON.stringify(next) === JSON.stringify(mine)) return;
+  writeJson("prefs", next);
   emitChange();
 }
 
@@ -365,6 +350,13 @@ export function markDelivered(keys: string | string[], now = Date.now()): void {
     if (log[k] < limit && !k.startsWith("since:")) delete log[k];
   }
   writeJson("log", log);
+}
+
+/** O que foi avisado aqui depois de `after`, para contar ao servidor. */
+export function deliveredAfter(after: number): string[] {
+  return Object.entries(readLog())
+    .filter(([k, at]) => at > after && /^(reminder|snooze|briefing|wrapup|goal|share|share-answer|approval|joined|billing|lead|org):/.test(k))
+    .map(([k]) => k);
 }
 
 /**
@@ -397,12 +389,60 @@ export function removeSnooze(taskId: string): void {
   writeJson("snooze", readSnoozes().filter((x) => x.taskId !== taskId));
 }
 
-/** Tira da lista e devolve os adiados que já venceram. */
-export function takeDueSnoozes(now = Date.now()): Snooze[] {
-  const all = readSnoozes();
-  const due = all.filter((s) => s.at <= now);
-  if (due.length > 0) writeJson("snooze", all.filter((s) => s.at > now));
-  return due;
+/** Adiados que já venceram. Continuam na lista até o aviso sair (dropSnoozes). */
+export function dueSnoozes(now = Date.now()): Snooze[] {
+  return readSnoozes().filter((s) => s.at <= now);
+}
+
+/** Tira da lista os que já foram tratados. Se a pessoa adiou de novo, o novo fica. */
+export function dropSnoozes(done: Pick<Snooze, "taskId" | "at">[]): void {
+  if (done.length === 0) return;
+  writeJson("snooze", readSnoozes().filter((s) => !done.some((d) => d.taskId === s.taskId && d.at === s.at)));
+}
+
+/** O servidor recebeu este adiamento. */
+export function snoozeSaved(done: Pick<Snooze, "taskId" | "at">): void {
+  writeJson("snooze", readSnoozes().map((s) => (s.taskId === done.taskId && s.at === done.at ? { ...s, saved: true } : s)));
+}
+
+/** Passa a valer a lista do servidor. Os que ele ainda não conhece continuam aqui e são devolvidos. */
+export function mergeSnoozes(rows: { taskId: string; at: number }[]): Snooze[] {
+  const mine = readSnoozes();
+  const unknown = mine.filter((s) => !s.saved && !rows.some((r) => r.taskId === s.taskId && r.at === s.at));
+  const skip = new Set(unknown.map((s) => s.taskId));
+  const known = rows.filter((r) => !skip.has(r.taskId)).map((r) => ({ ...r, date: "", time: null, title: "", saved: true }));
+  if (mine.length + known.length > 0) writeJson("snooze", [...unknown, ...known]);
+  return unknown;
+}
+
+/* ------------------------------------------------------------------ */
+/* Avisos no aparelho (notificationPush.ts)                             */
+/* ------------------------------------------------------------------ */
+
+/** O que este navegador lembra sobre os avisos no aparelho, por pessoa. */
+export type PushMemo = {
+  /** O que a pessoa escolheu neste navegador. Sem escolha, ele não é inscrito. */
+  choice?: "on" | "off";
+  /** Inscrição que este navegador fez por último. */
+  id?: string;
+  endpoint?: string;
+  /** O navegador está se inscrevendo, a pedido desta página ou de outra, desde este momento (ms). */
+  askedAt?: number;
+  /** Até quando o servidor já sabe o que foi avisado aqui (ms). */
+  sentAt?: number;
+  /** Até onde o registro do servidor já foi lido (ms). */
+  readAt?: number;
+  /** Escolhas mudadas aqui que ainda não chegaram ao servidor. */
+  unsaved?: boolean;
+};
+
+export function getPushMemo(): PushMemo {
+  const raw = readJson<PushMemo | null>("push", null);
+  return raw && typeof raw === "object" ? raw : {};
+}
+
+export function setPushMemo(patch: Partial<PushMemo>): void {
+  writeJson("push", { ...getPushMemo(), ...patch });
 }
 
 /* ------------------------------------------------------------------ */
@@ -459,8 +499,8 @@ export type SystemClick = {
 
 export const SYSTEM_CLICK_EVENT = "app-system-notification-click";
 
-/** `actions` existe nas notificações do service worker, mas não no tipo do DOM. */
-type SwNotificationOptions = NotificationOptions & { actions?: { action: string; title: string }[] };
+/** Existem nas notificações, mas não no tipo do DOM. */
+type SwNotificationOptions = NotificationOptions & { renotify?: boolean; actions?: { action: string; title: string }[] };
 
 /**
  * Mostra uma notificação do sistema operacional, se permitida.
@@ -485,6 +525,8 @@ export async function showSystemNotification(
   const opts: SwNotificationOptions = {
     body: options.body,
     tag: options.tag,
+    // O segundo teste aparece de novo, em vez de só trocar o primeiro na lista de avisos.
+    renotify: options.tag === "teste",
     icon: "/icon-192.png",
     badge: "/badge-96.png",
     lang: "pt-BR",
