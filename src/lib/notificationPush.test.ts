@@ -443,7 +443,9 @@ describe("cada aviso sai uma vez", () => {
   beforeEach(() => {
     db.tables.atividades = [task("a", "09:00")];
     db.tables.notification_devices = [phone()];
-    db.tables.notification_prefs = [{ user_id: "ana", prefs: getPrefs(), fuso: "America/Sao_Paulo", created_at: "2026-12-02T00:00:00Z", pausado_ate: null }];
+    // O mesmo fuso de quem roda o teste: no GitHub não é o de São Paulo.
+    const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    db.tables.notification_prefs = [{ user_id: "ana", prefs: getPrefs(), fuso, created_at: "2026-12-02T00:00:00Z", pausado_ate: null }];
   });
   const at = (h: number, m: number) => vi.setSystemTime(new Date(2026, 11, 23, h, m));
   /** A pessoa mexe no sistema até esta hora. */
