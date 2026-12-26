@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { systemNotificationsSupported } from "@/lib/notificationCenter";
-import { enablePush, isPhone, usePush } from "@/lib/notificationPush";
+import { enablePush, getPushState, isPhone, usePush } from "@/lib/notificationPush";
 
 export type NotificationAccess = NotificationPermission | "unsupported";
 
@@ -14,6 +15,7 @@ export function useNotificationPermission() {
   const [access, setAccess] = useState<NotificationAccess>(read);
   const [busy, setBusy] = useState(false);
   const { here } = usePush();
+  const navigate = useNavigate();
 
   useEffect(() => {
     // Mudou em outra parte da tela ou nas configurações do navegador.
@@ -45,13 +47,20 @@ export function useNotificationPermission() {
         });
       }
       if (result !== "granted") return;
-      const whenClosed = await enablePush();
+      if (!(await enablePush())) {
+        const canFix = getPushState().here === "failed";
+        toast("Por enquanto, os avisos só chegam com o sistema aberto", {
+          description: canFix ? "Falta um ajuste neste navegador." : "Este navegador não recebe avisos com o Coffe Planner fechado.",
+          ...(canFix
+            ? { duration: 12_000, action: { label: "Ver como", onClick: () => navigate("/configuracoes?aba=notificacoes") } }
+            : {}),
+        });
+        return;
+      }
       toast.success("Notificações ativadas", {
-        description: !whenClosed
-          ? "Você será avisado mesmo com o sistema em segundo plano."
-          : isPhone()
-            ? "Os avisos chegam neste aparelho mesmo com o Coffe Planner fechado."
-            : "Os avisos chegam neste computador mesmo com o Coffe Planner fechado. Só o navegador precisa estar aberto.",
+        description: isPhone()
+          ? "Os avisos chegam neste aparelho mesmo com o Coffe Planner fechado."
+          : "Os avisos chegam neste computador mesmo com o Coffe Planner fechado. Só o navegador precisa estar aberto.",
       });
     } catch {
       toast.error("Não foi possível ativar as notificações", {
@@ -60,7 +69,7 @@ export function useNotificationPermission() {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [navigate]);
 
   return {
     access,

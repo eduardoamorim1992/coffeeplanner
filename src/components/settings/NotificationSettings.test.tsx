@@ -5,12 +5,21 @@ import type { PushState } from "@/lib/notificationPush";
 const push = vi.hoisted(() => ({
   state: { here: null, hereId: null, devices: [] } as unknown as PushState,
   phone: false,
+  brave: false,
   enablePush: vi.fn(),
   disablePush: vi.fn(),
   removeDevice: vi.fn(),
   testPush: vi.fn(),
 }));
-vi.mock("@/lib/notificationPush", () => ({ ...push, usePush: () => push.state, isPhone: () => push.phone }));
+vi.mock("@/lib/notificationPush", () => ({
+  ...push,
+  usePush: () => push.state,
+  getPushState: () => push.state,
+  isPhone: () => push.phone,
+  isBrave: () => push.brave,
+}));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("react-router-dom", () => ({ useNavigate: () => navigate }));
 vi.mock("@/lib/teamDirectory", () => ({ useDirectory: () => ({ isAdmin: false }) }));
 vi.mock("@/lib/organization", () => ({ useOrgContext: () => ({ context: null }) }));
 vi.mock("@/lib/playNotificationChime", () => ({ playNotificationChime: vi.fn() }));
@@ -21,8 +30,11 @@ import { NotificationSettings } from "./NotificationSettings";
 import { EnableNotificationsCard } from "@/components/notifications/EnableNotificationsCard";
 import { setNotificationUser } from "@/lib/notificationCenter";
 
-const browser = { permission: "granted" as NotificationPermission, answer: "granted" as NotificationPermission };
+const browser = { permission: "granted" as NotificationPermission, answer: "granted" as NotificationPermission, shown: [] as unknown[] };
 class FakeNotification {
+  constructor(title: string, options?: NotificationOptions) {
+    browser.shown.push([title, options?.body]);
+  }
   static get permission() {
     return browser.permission;
   }
@@ -39,11 +51,11 @@ beforeEach(() => {
   localStorage.clear();
   setNotificationUser(null);
   setNotificationUser("ana");
-  Object.assign(browser, { permission: "granted", answer: "granted" });
+  Object.assign(browser, { permission: "granted", answer: "granted", shown: [] });
   vi.stubGlobal("Notification", FakeNotification);
-  push.phone = false;
+  push.phone = push.brave = false;
   see(null);
-  for (const f of [push.enablePush, push.disablePush, push.removeDevice, push.testPush, toast, toast.success, toast.error]) f.mockReset();
+  for (const f of [push.enablePush, push.disablePush, push.removeDevice, push.testPush, navigate, toast, toast.success, toast.error]) f.mockReset();
   push.enablePush.mockResolvedValue(true);
   push.testPush.mockResolvedValue(undefined);
   push.removeDevice.mockResolvedValue(undefined);
@@ -75,10 +87,69 @@ describe("configurações de notificações", () => {
     see("no");
     render(<NotificationSettings />);
     fireEvent.click(button("Ativar") as HTMLElement);
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    expect(toast.success.mock.calls[0][1].description).toBe("Você será avisado mesmo com o sistema em segundo plano.");
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(toast.mock.calls[0]).toEqual([
+      "Por enquanto, os avisos só chegam com o sistema aberto",
+      { description: "Este navegador não recebe avisos com o Coffe Planner fechado." },
+    ]);
+    expect(toast.success).not.toHaveBeenCalled();
     expect(await screen.findByText(/Com ele fechado, não chegam aqui/)).toBeInTheDocument();
+    expect(screen.getByText("Só com o sistema aberto")).toBeInTheDocument();
+    expect(screen.queryByText("Ativadas")).toBeNull();
     expect(button("Desativar")).toBeNull();
+    expect(button("Tentar de novo")).toBeNull();
+  });
+
+  it("no Brave do computador, ensina a ligar a opção que falta", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    push.brave = true;
+    push.enablePush.mockResolvedValue(false);
+    see("failed");
+    render(<NotificationSettings />);
+    expect(screen.queryByText("Ativadas")).toBeNull();
+    expect(screen.getByText("Só com o sistema aberto")).toBeInTheDocument();
+    expect(screen.getByText("Use os serviços do Google para receber mensagens push")).toBeInTheDocument();
+    fireEvent.click(button("Copiar brave://settings/privacy") as HTMLElement);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Endereço copiado. Cole na barra do navegador."));
+    expect(writeText).toHaveBeenCalledWith("brave://settings/privacy");
+
+    fireEvent.click(button("Tentar de novo") as HTMLElement);
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(push.enablePush).toHaveBeenCalled();
+    toast.mock.calls[0][1].action.onClick();
+    expect(navigate).toHaveBeenCalledWith("/configuracoes?aba=notificacoes");
+  });
+
+  it.each([
+    ["em outro navegador", false, false],
+    ["no Brave do celular, que não tem essa opção", true, true],
+  ])("recusado %s: sugere a internet, sem os passos do Brave", (_nome, brave, phone) => {
+    Object.assign(push, { brave, phone });
+    see("failed");
+    render(<NotificationSettings />);
+    expect(screen.getByText(/Confira a internet e tente de novo/)).toBeInTheDocument();
+    expect(screen.queryByText(/mensagens push/)).toBeNull();
+    expect(button("Tentar de novo")).toBeEnabled();
+  });
+
+  it("enquanto confere, não diz que ativou nem deixa testar", () => {
+    render(<NotificationSettings />);
+    expect(screen.getByText("Verificando…")).toBeInTheDocument();
+    expect(screen.queryByText("Ativadas")).toBeNull();
+    expect(button("Enviar teste")).toBeDisabled();
+  });
+
+  it("sem estar ativado, o teste avisa que fechado não chega", async () => {
+    see("no");
+    render(<NotificationSettings />);
+    fireEvent.click(button("Enviar teste") as HTMLElement);
+    await waitFor(() => expect(browser.shown).toHaveLength(1));
+    expect(browser.shown[0]).toEqual([
+      "Notificação de teste",
+      "Com o Coffe Planner aberto, os avisos chegam assim. Com ele fechado, ainda não chegam neste aparelho.",
+    ]);
+    expect(push.testPush).not.toHaveBeenCalled();
   });
 
   it("bloqueado pelo navegador ou sem internet: explica e não diz que ativou", async () => {

@@ -358,9 +358,9 @@ describe("ativar neste aparelho", () => {
 });
 
 describe("quando não dá para receber com o sistema fechado", () => {
-  const same = async () => {
+  const same = async (here = "no") => {
     expect(await enablePush()).toBe(false);
-    expect(getPushState()).toMatchObject({ here: "no", devices: [] });
+    expect(getPushState()).toMatchObject({ here, devices: [] });
     // Os avisos com o sistema aberto continuam.
     db.tables.atividades = [task("a", "08:45")];
     look(false);
@@ -381,10 +381,20 @@ describe("quando não dá para receber com o sistema fechado", () => {
   });
   it("navegador que recusa, sem insistir a cada ciclo", async () => {
     browser.fails = true;
-    await same();
+    await same("failed");
     browser.fails = false;
     await vi.advanceTimersByTimeAsync(20 * 60_000);
     expect(browser.created).toBe(0);
+    expect(getPushState().here).toBe("failed");
+  });
+  it("navegador que recusava e foi ajustado: ao reabrir, o aparelho entra sozinho", async () => {
+    browser.fails = true;
+    await enablePush();
+    browser.fails = false;
+    reload();
+    await sync();
+    expect(getPushState().here).toBe("on");
+    expect(table("notification_devices")).toHaveLength(1);
   });
   describe("navegador que passa do prazo para se inscrever", () => {
     /** Toca em "Ativar" num navegador que leva 50 segundos. Devolve depois de o prazo vencer. */
@@ -393,7 +403,7 @@ describe("quando não dá para receber com o sistema fechado", () => {
       const asking = enablePush();
       await vi.advanceTimersByTimeAsync(41_000);
       expect(await asking).toBe(false);
-      expect(getPushState().here).toBe("no");
+      expect(getPushState().here).toBe("failed");
     }
 
     it("o aparelho entra sozinho assim que ele termina", async () => {
@@ -720,4 +730,9 @@ it("nome do aparelho", () => {
   const mac = ua("Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15");
   expect([deviceName(mac, 0), isPhone(mac, 0)]).toEqual(["Safari no Mac", false]);
   expect([deviceName(mac, 5), isPhone(mac, 5)]).toEqual(["iPad", true]);
+
+  // O Brave se apresenta igual ao Chrome.
+  Object.defineProperty(navigator, "brave", { value: {}, configurable: true });
+  expect(deviceName(ua(`Windows NT 10.0; Win64; x64${chrome}Safari/537.36`), 0)).toBe("Brave no Windows");
+  Reflect.deleteProperty(navigator, "brave");
 });

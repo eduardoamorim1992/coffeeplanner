@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Row } from "@/components/settings/SettingsRow";
 import { inputClass } from "@/components/ui/Modal";
+import { copyText } from "@/lib/copyText";
 import { confirmAction } from "@/lib/uiStore";
 import { roleLabel, useDirectory } from "@/lib/teamDirectory";
 import {
@@ -28,15 +29,6 @@ function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("pt-BR");
-}
-
-async function copyText(text: string, okMessage: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(okMessage);
-  } catch {
-    toast.error("Não foi possível copiar. Selecione o link e copie manualmente.");
-  }
 }
 
 /** Configurações → Empresa: nome, plano e convites por link. */

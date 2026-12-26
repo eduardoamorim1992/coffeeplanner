@@ -42,10 +42,11 @@ export type PushState = {
    * - on: este aparelho recebe os avisos;
    * - invite: dá para ativar, e a pessoa ainda não decidiu;
    * - off: dá para ativar, mas a pessoa desligou aqui;
+   * - failed: a pessoa ativou, mas o navegador não conseguiu se inscrever;
    * - no: aqui não dá.
    * null: ainda não se sabe.
    */
-  here: "on" | "invite" | "off" | "no" | null;
+  here: "on" | "invite" | "off" | "failed" | "no" | null;
   hereId: string | null;
   /** Aparelhos ativados pela pessoa. Com algum, quem avisa fora da tela é o servidor. */
   devices: PushDevice[];
@@ -200,12 +201,18 @@ export function isPhone(ua = navigator.userAgent, touchPoints = navigator.maxTou
   return /Android|iPhone|iPod/.test(ua) || isIpad(ua, touchPoints);
 }
 
+/** O Brave se apresenta como Chrome. No computador, ele vem com o serviço de avisos desligado. */
+export function isBrave(): boolean {
+  return "brave" in navigator;
+}
+
 /** "Chrome no Windows", "Chrome no Android", "iPhone". */
 export function deviceName(ua = navigator.userAgent, touchPoints = navigator.maxTouchPoints): string {
   if (/iPhone|iPod/.test(ua)) return "iPhone";
   if (isIpad(ua, touchPoints)) return "iPad";
   const first = (list: [RegExp, string][]) => list.find(([test]) => test.test(ua))?.[1];
   const browser =
+    (isBrave() ? "Brave" : null) ??
     first([
       [/Edg/, "Edge"],
       [/OPR\//, "Opera"],
@@ -278,7 +285,7 @@ async function removedByHand(userId: string, id: string): Promise<boolean> {
 
 /** Deixa a inscrição deste aparelho como deve estar. `asked`: a pessoa acabou de tocar em "Ativar". */
 async function settleHere(userId: string, asked: boolean): Promise<void> {
-  const cannot = () => setState({ here: "no", hereId: null });
+  const cannot = (here: "no" | "failed" = "no") => setState({ here, hereId: null });
   if (!pushSupported()) return cannot();
   // O service worker é registrado depois que a página carrega (no servidor local, nunca).
   const reg = await within(navigator.serviceWorker.ready, 8000).catch(() => null);
@@ -316,7 +323,7 @@ async function settleHere(userId: string, asked: boolean): Promise<void> {
     if (row.som !== getPrefs().sound) await register(userId, sub);
     return setState({ here: "on", hereId: row.id });
   }
-  if (refused && !asked && (!sub || spent)) return cannot();
+  if (refused && !asked && (!sub || spent)) return cannot("failed");
   try {
     if (spent) {
       await forgetThisDevice();
@@ -332,10 +339,10 @@ async function settleHere(userId: string, asked: boolean): Promise<void> {
       });
     }
   } catch (e) {
-    // Janela anônima, serviço de avisos desligado no navegador ou bloqueado na rede.
+    // Janela anônima, serviço de avisos desligado no navegador (o Brave vem assim) ou bloqueado na rede.
     console.warn("Avisos com o sistema fechado: o navegador não se inscreveu.", e);
     refused = true;
-    return cannot();
+    return cannot("failed");
   }
   try {
     await register(userId, sub);

@@ -98,6 +98,9 @@ Não há chave para cadastrar: a do Web Push é calculada a partir da
 `SUPABASE_SERVICE_ROLE_KEY`. Se esse segredo for trocado, cada aparelho se
 inscreve de novo sozinho quando a pessoa abre o sistema; até lá, não recebe.
 
+O Brave do computador vem com o serviço de avisos desligado, e a inscrição falha.
+Nele, Configurações → Notificações mostra os passos para ligar.
+
 ## Deploy
 
 Cada push na branch `main` publica automaticamente na Vercel.

@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { Bell, Check } from "lucide-react";
+import { Bell, Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/Card";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Row, Toggle, selectClass } from "@/components/settings/SettingsRow";
-import { useNotificationPermission } from "@/hooks/useNotificationPermission";
+import { useNotificationPermission, type NotificationAccess } from "@/hooks/useNotificationPermission";
+import { copyText } from "@/lib/copyText";
 import {
   BRIEFING_TIMES,
   LEAD_OPTIONS,
@@ -14,21 +15,32 @@ import {
   useNotificationCenter,
   type NotificationPrefs,
 } from "@/lib/notificationCenter";
-import { disablePush, isPhone, removeDevice, testPush, usePush, type PushDevice, type PushState } from "@/lib/notificationPush";
+import {
+  disablePush,
+  isBrave,
+  isPhone,
+  removeDevice,
+  testPush,
+  usePush,
+  type PushDevice,
+  type PushState,
+} from "@/lib/notificationPush";
 import { useOrgContext } from "@/lib/organization";
 import { playNotificationChime } from "@/lib/playNotificationChime";
 import { useDirectory } from "@/lib/teamDirectory";
 
 const QUIET_TIMES = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
 
-const ACCESS_LABEL = {
-  granted: "Ativadas",
-  denied: "Bloqueadas pelo navegador",
-  default: "Desativadas",
-  unsupported: "Não disponíveis aqui",
-} as const;
+/** "Ativadas" só quando os avisos chegam com o sistema fechado. */
+function accessLabel(access: NotificationAccess, here: PushState["here"]): string {
+  if (access === "denied") return "Bloqueadas pelo navegador";
+  if (access === "default") return "Desativadas";
+  if (access === "unsupported") return "Não disponíveis aqui";
+  if (here === "on") return "Ativadas";
+  return here === null ? "Verificando…" : "Só com o sistema aberto";
+}
 
-function accessHint(access: keyof typeof ACCESS_LABEL, here: PushState["here"]): string {
+function accessHint(access: NotificationAccess, here: PushState["here"]): ReactNode {
   if (access === "denied")
     return "Para liberar, clique no ícone ao lado do endereço do site, permita as notificações e recarregue a página.";
   if (here === "on")
@@ -36,10 +48,14 @@ function accessHint(access: keyof typeof ACCESS_LABEL, here: PushState["here"]):
       ? "Os avisos chegam aqui mesmo com o Coffe Planner fechado."
       : "Os avisos chegam aqui mesmo com o Coffe Planner fechado. Só o navegador precisa estar aberto.";
   if (here === "invite" || here === "off") return "Ative para receber os avisos mesmo com o Coffe Planner fechado.";
-  if (access === "granted")
-    return `Os avisos aparecem no computador ou no celular mesmo com o sistema em segundo plano.${
-      here === "no" ? " Com ele fechado, não chegam aqui." : ""
-    }`;
+  if (access === "granted") {
+    if (here === null) return "Conferindo se os avisos chegam aqui com o Coffe Planner fechado. Pode levar até um minuto.";
+    // No celular, o Brave recebe como os outros.
+    if (here === "failed" && isBrave() && !isPhone()) return <BraveSteps />;
+    if (here === "failed")
+      return "O navegador não conseguiu ligar os avisos com o Coffe Planner fechado. Confira a internet e tente de novo. Em janela anônima, não funciona.";
+    return "Os avisos aparecem com o Coffe Planner aberto, mesmo em segundo plano. Com ele fechado, não chegam aqui.";
+  }
   if (access === "default") return "Sem elas, os avisos só aparecem com o sistema aberto na sua frente.";
   if (/iPhone|iPad|iPod/i.test(navigator.userAgent))
     return "No iPhone e no iPad, toque em Compartilhar e em Adicionar à Tela de Início. Abra o sistema pelo ícone novo e ative os avisos aqui.";
@@ -99,15 +115,16 @@ export function NotificationSettings() {
       setTesting(false);
       return;
     }
+    const body = "Com o Coffe Planner aberto, os avisos chegam assim. Com ele fechado, ainda não chegam neste aparelho.";
     const sent = await showSystemNotification("Notificação de teste", {
-      body: "É assim que os avisos do Coffe Planner chegam.",
+      body,
       tag: "teste",
       href: "/configuracoes?aba=notificacoes",
       silent: !prefs.sound,
     });
     if (!sent) {
       if (prefs.sound) playNotificationChime();
-      toast("Notificação de teste", { description: "É assim que os avisos do Coffe Planner chegam." });
+      toast("Notificação de teste", { description: body });
     }
     setTesting(false);
   }
@@ -141,13 +158,18 @@ export function NotificationSettings() {
               <div className="flex items-center gap-2">
                 <span
                   className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${
-                    access === "granted" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"
+                    on ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"
                   }`}
                 >
-                  {access === "granted" ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
-                  {ACCESS_LABEL[access]}
+                  {on ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
+                  {accessLabel(access, here)}
                 </span>
                 {on ? <ActionButton onClick={() => void turnOff()}>Desativar</ActionButton> : null}
+                {here === "failed" && access === "granted" ? (
+                  <ActionButton disabled={busy} onClick={() => void request()}>
+                    {busy ? "Tentando…" : "Tentar de novo"}
+                  </ActionButton>
+                ) : null}
               </div>
             )}
           </Row>
@@ -159,10 +181,10 @@ export function NotificationSettings() {
             hint={
               on
                 ? "Manda um aviso para este aparelho em 5 segundos. Dá tempo de fechar o sistema."
-                : "Mostra um aviso agora, do jeito que ele chega neste aparelho."
+                : "Mostra um aviso agora, com o Coffe Planner aberto."
             }
           >
-            <ActionButton onClick={() => void test()} disabled={testing}>
+            <ActionButton onClick={() => void test()} disabled={testing || (access === "granted" && here === null)}>
               Enviar teste
             </ActionButton>
           </Row>
@@ -265,6 +287,39 @@ export function NotificationSettings() {
           ? "Com o Coffe Planner fechado, os avisos chegam nos aparelhos ativados. Estas escolhas valem para todos os seus aparelhos; só o som é separado."
           : "Sem ativar, os avisos só chegam com o Coffe Planner aberto. Estas escolhas valem para você neste navegador."}
       </p>
+    </>
+  );
+}
+
+const BRAVE_PRIVACY = "brave://settings/privacy";
+
+/** Os nomes são os que o Brave mostra em português. Uma página não pode abrir as configurações dele. */
+function BraveSteps() {
+  return (
+    <>
+      O Brave vem com uma opção desligada, e sem ela os avisos não chegam com o Coffe Planner fechado. Para ligar:
+      <ol className="mt-2 list-decimal space-y-1.5 pl-4">
+        <li>
+          Copie{" "}
+          <button
+            type="button"
+            onClick={() => void copyText(BRAVE_PRIVACY, "Endereço copiado. Cole na barra do navegador.")}
+            aria-label={`Copiar ${BRAVE_PRIVACY}`}
+            className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            {BRAVE_PRIVACY}
+            <Copy className="h-3 w-3 text-muted-foreground" aria-hidden />
+          </button>{" "}
+          e cole na barra de endereço, numa aba nova.
+        </li>
+        <li>
+          Ligue <strong className="font-medium text-foreground">Use os serviços do Google para receber mensagens push</strong>.
+        </li>
+        <li>
+          Clique em <strong className="font-medium text-foreground">Reiniciar</strong>, ao lado da opção, e abra o Coffe Planner de novo.
+        </li>
+      </ol>
+      <p className="mt-2">Se ela já estiver ligada, confira a internet e tente de novo.</p>
     </>
   );
 }
