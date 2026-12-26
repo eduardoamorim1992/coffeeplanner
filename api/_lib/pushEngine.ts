@@ -33,7 +33,7 @@ import {
 } from "./notificationRules.js";
 import { getSupabaseAdmin } from "./supabaseAdmin.js";
 import { fetchTasksFrom, toIso } from "./tasks.js";
-import { parseDevice, pushPublicKey, sendPush, type PushDevice, type PushMessage } from "./webPush.js";
+import { parseDevice, sendPush, type PushDevice, type PushMessage } from "./webPush.js";
 
 const HOME = "/inicio";
 /** Mais avisos do que isto de uma vez viram um resumo. */
@@ -399,11 +399,6 @@ export async function runNotices(runId: unknown): Promise<Answer> {
       .from("notification_runs")
       .update({ finished_at: new Date().toISOString(), resultado: resultado.slice(0, 500) })
       .eq("id", runId);
-  if (!pushPublicKey()) {
-    // Nada é dado como avisado: a tela aberta continua avisando.
-    await finish("falta a chave VAPID_PRIVATE_KEY na Vercel");
-    return NOT_READY;
-  }
 
   const now = new Date();
   const total = { people: 0, notices: 0, ok: 0, failed: [] as string[] };

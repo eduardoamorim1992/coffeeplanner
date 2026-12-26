@@ -22,7 +22,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const acao = queryParam(req.query?.acao);
   if (acao === "chave" && req.method === "GET") {
     const chave = pushPublicKey();
-    // Trocar a chave exige publicar de novo, e publicar limpa este cache.
+    // A chave só muda com o segredo do Supabase; trocá-lo exige publicar de novo, o que limpa este cache.
     res.setHeader("Cache-Control", chave ? "public, max-age=300, s-maxage=86400" : "no-store");
     return res.status(200).json({ chave });
   }

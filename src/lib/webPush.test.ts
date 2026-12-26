@@ -101,7 +101,7 @@ describe("endereço do aparelho", () => {
 describe("envio", () => {
   const fetchMock = vi.fn();
   beforeEach(() => {
-    vi.stubEnv("VAPID_PRIVATE_KEY", RFC.privateKey);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "segredo-do-teste");
     vi.stubGlobal("fetch", fetchMock);
     // O jsdom não tem AbortSignal.timeout (o Node tem).
     vi.stubGlobal("AbortSignal", { timeout: () => undefined });
@@ -113,8 +113,18 @@ describe("envio", () => {
   });
   const send = (d = device()) => sendPush(d, { payload: "oi", ttl: 600, urgency: "high" });
 
-  it("sem a chave no servidor, fica desligado", async () => {
-    vi.stubEnv("VAPID_PRIVATE_KEY", "");
+  it("a chave sai do segredo do Supabase, sempre a mesma", () => {
+    // Se este valor mudar, os aparelhos inscritos param de receber até a pessoa abrir o sistema.
+    const key = "BFNyWMnH06SVqwcX7phl1hSTILPTVPVMqf8Q71aGvmslOIsWvvkftB96CRp11q_xQF_7oHu9Be3itJplqf-YmTk";
+    expect(pushPublicKey()).toBe(key);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "outro-segredo");
+    expect(pushPublicKey()).not.toBe(key);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", " segredo-do-teste\n");
+    expect(pushPublicKey()).toBe(key);
+  });
+
+  it("sem o segredo no servidor, fica desligado", async () => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     expect(pushPublicKey()).toBeNull();
     expect((await send()).status).toBe("refused");
     expect(fetchMock).not.toHaveBeenCalled();

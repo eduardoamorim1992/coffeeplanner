@@ -6,13 +6,11 @@ vi.mock("../../api/_lib/supabaseAdmin", async () => {
   return { getSupabaseAdmin: () => db };
 });
 const push = vi.hoisted(() => ({
-  key: "pública" as string | null,
   sent: [] as { to: string; payload: Record<string, unknown>; ttl: number; urgency?: string }[],
   answer: {} as Record<string, "ok" | "gone" | "retry" | "refused">,
 }));
 vi.mock("../../api/_lib/webPush", async (original) => ({
   ...(await original<typeof import("../../api/_lib/webPush")>()),
-  pushPublicKey: () => push.key,
   sendPush: async (d: { endpoint: string }, m: { payload: string; ttl: number; urgency?: string }) => {
     const status = push.answer[d.endpoint] ?? "ok";
     if (status === "ok") push.sent.push({ to: d.endpoint, payload: JSON.parse(m.payload), ttl: m.ttl, urgency: m.urgency });
@@ -56,7 +54,6 @@ beforeEach(() => {
   at("08:50");
   push.sent = [];
   push.answer = {};
-  push.key = "pública";
   db.reset();
   db.tables = {
     users: [
@@ -110,14 +107,6 @@ describe("envio com o sistema fechado", () => {
     db.tables.notification_runs = [run(RUN), run(other)];
     await Promise.all([runNotices(RUN), runNotices(other)]);
     expect(push.sent).toHaveLength(2);
-  });
-
-  it("sem a chave na Vercel, nada é dado como avisado, e o registro diz o motivo", async () => {
-    push.key = null;
-    expect((await tick()).status).toBe(503);
-    expect(push.sent).toEqual([]);
-    expect(table("notification_log")).toEqual([]);
-    expect(table("notification_runs")[0].resultado).toContain("VAPID_PRIVATE_KEY");
   });
 
   it("o que a tela já mostrou não sai de novo", async () => {

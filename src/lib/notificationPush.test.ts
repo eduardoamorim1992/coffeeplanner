@@ -39,12 +39,6 @@ import { emitTasksChanged } from "./taskEvents";
 
 const DAY = "2026-12-23";
 const PHONE = "https://web.push.apple.com/celular";
-const newKey = () => {
-  const pair = crypto.createECDH("prime256v1");
-  pair.generateKeys();
-  return Buffer.concat([Buffer.alloc(32), pair.getPrivateKey()]).subarray(-32).toString("base64url");
-};
-const KEY = newKey();
 const keys = {
   p256dh: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString("base64url"),
   auth: Buffer.alloc(16, 9).toString("base64url"),
@@ -199,7 +193,6 @@ beforeEach(() => {
   push.sent = [];
   ui.show.mockClear();
   ui.summary.mockClear();
-  vi.stubEnv("VAPID_PRIVATE_KEY", KEY);
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "segredo");
   vi.stubGlobal("PushManager", class {});
   vi.stubGlobal("Notification", { get permission() { return browser.permission; } });
@@ -379,7 +372,7 @@ describe("quando não dá para receber com o sistema fechado", () => {
     await same();
   });
   it("servidor sem a chave", async () => {
-    vi.stubEnv("VAPID_PRIVATE_KEY", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     await same();
   });
   it("navegador sem o recurso", async () => {

@@ -68,7 +68,6 @@ Veja [`.env.example`](.env.example). Na Vercel, configure em
 | `RESEND_API_KEY`, `APP_FROM_EMAIL`, `APP_LOGIN_URL` | servidor | E-mail de aprovação e aviso de novos contatos comerciais |
 | `LEADS_NOTIFY_EMAIL` | servidor | Opcional. E-mails (separados por vírgula) que recebem os contatos do formulário `/contato`; sem ela, avisa todos os admins |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID`, `MS_REDIRECT_URI` | servidor | Outlook (ver [OUTLOOK_SETUP.md](OUTLOOK_SETUP.md)) |
-| `VAPID_PRIVATE_KEY` | servidor | Avisos com o sistema fechado. `node scripts/gerar-chave-avisos.mjs` cria e copia; sem ela, os avisos só saem com o sistema aberto |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | frontend | Opcional: outro projeto Supabase |
 
 ## Estrutura
@@ -84,7 +83,6 @@ src/
   hooks/          hooks (sessão, lembretes, tema)
   lib/            regras e acesso a dados (Supabase, feriados, notificações)
   pages/          páginas (rotas)
-scripts/          comandos para rodar à mão
 supabase/
   migrations/     migrações SQL
 ```
@@ -95,6 +93,10 @@ O banco confere de minuto em minuto se há algo para avisar (`pg_cron`) e, se
 houver, chama `/api/touch?acao=enviar`, que envia por Web Push. Tudo começa em
 `supabase/migrations/20261225120000_avisos_no_aparelho.sql`, que também explica
 como ver as execuções e como desligar.
+
+Não há chave para cadastrar: a do Web Push é calculada a partir da
+`SUPABASE_SERVICE_ROLE_KEY`. Se esse segredo for trocado, cada aparelho se
+inscreve de novo sozinho quando a pessoa abre o sistema; até lá, não recebe.
 
 ## Deploy
 

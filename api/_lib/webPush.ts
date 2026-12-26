@@ -4,9 +4,10 @@ import crypto from "node:crypto";
  * Envio de avisos aos aparelhos (Web Push), sem pacote externo:
  * criptografia da RFC 8291 e identificação do servidor da RFC 8292 (VAPID).
  *
- * Uma chave só, em VAPID_PRIVATE_KEY (scripts/gerar-chave-avisos.mjs cria). A
- * pública sai dela. Trocar a chave obriga os aparelhos a se inscreverem de
- * novo, o que acontece sozinho quando a pessoa abre o sistema.
+ * A chave do servidor não é cadastrada em lugar nenhum: é calculada a partir da
+ * SUPABASE_SERVICE_ROLE_KEY, sempre igual, e dela não se chega ao segredo. Se o
+ * segredo do Supabase for trocado, ela muda junto, e cada aparelho se inscreve
+ * de novo sozinho quando a pessoa abre o sistema.
  */
 
 export type PushDevice = { endpoint: string; p256dh: string; auth: string };
@@ -120,27 +121,20 @@ export function encryptPayload(
 
 type Vapid = { publicKey: string; sign: crypto.KeyObject };
 
-let vapid: { from: string; value: Vapid | null } | null = null;
+let vapid: { from: string; value: Vapid } | null = null;
 
 function getVapid(): Vapid | null {
-  const from = (process.env.VAPID_PRIVATE_KEY || "").trim();
+  const from = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!from) return null;
   if (vapid?.from === from) return vapid.value;
-  let value: Vapid | null = null;
-  const d = bytes(from);
-  if (d.length === 32) {
-    try {
-      const pair = crypto.createECDH("prime256v1");
-      pair.setPrivateKey(d);
-      const pub = pair.getPublicKey();
-      const jwk = { kty: "EC", crv: "P-256", d: b64url(d), x: b64url(pub.subarray(1, 33)), y: b64url(pub.subarray(33)) };
-      value = { publicKey: b64url(pub), sign: crypto.createPrivateKey({ key: jwk, format: "jwk" }) };
-    } catch {
-      value = null;
-    }
-  }
-  if (from && !value) console.error("avisos: VAPID_PRIVATE_KEY inválida; crie outra com scripts/gerar-chave-avisos.mjs");
-  vapid = { from, value };
-  return value;
+  // Não mude este texto: ele faz parte da chave, e os aparelhos inscritos parariam de receber.
+  const d = hkdf(Buffer.from(from), Buffer.alloc(0), "coffe-planner avisos v1", 32);
+  const pair = crypto.createECDH("prime256v1");
+  pair.setPrivateKey(d);
+  const pub = pair.getPublicKey();
+  const jwk = { kty: "EC", crv: "P-256", d: b64url(d), x: b64url(pub.subarray(1, 33)), y: b64url(pub.subarray(33)) };
+  vapid = { from, value: { publicKey: b64url(pub), sign: crypto.createPrivateKey({ key: jwk, format: "jwk" }) } };
+  return vapid.value;
 }
 
 /** Chave que o navegador usa para se inscrever. null = avisos no aparelho desligados neste servidor. */
@@ -178,7 +172,7 @@ function errorName(e: unknown): string {
 
 export async function sendPush(device: PushDevice, message: PushMessage): Promise<PushResult> {
   const v = getVapid();
-  if (!v) return { status: "refused", detail: "sem VAPID_PRIVATE_KEY" };
+  if (!v) return { status: "refused", detail: "sem SUPABASE_SERVICE_ROLE_KEY" };
   // Confere de novo: o endereço veio do banco.
   if (!parseDevice(device)) return { status: "refused", detail: "endereço de aparelho inválido" };
 
