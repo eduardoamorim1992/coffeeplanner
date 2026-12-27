@@ -6,11 +6,12 @@ import { AuthField, AuthMessage, AuthSubmit, authFieldClass } from "@/components
 import { LoginMouseBackground } from "@/components/LoginMouseBackground";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { newPasswordErrorMessage } from "@/lib/authErrors";
+import { changePassword } from "@/lib/changePassword";
 import { supabase } from "@/lib/supabase";
 
 /**
  * Processa o retorno do e-mail de recuperação (código, token_hash na consulta
- * ou sessão no hash). Sem sessão válida, updateUser({ password }) falha.
+ * ou sessão no hash). Sem sessão válida, trocar a senha falha.
  */
 async function establishRecoverySession(): Promise<boolean> {
   const cleanUrl = () => window.history.replaceState({}, document.title, "/definir-senha");
@@ -94,7 +95,7 @@ export default function DefinirSenha() {
       setStatus("invalid");
       return;
     }
-    const { error } = await supabase.auth.updateUser({ password: senha, data: { senha_temporaria: false } });
+    const { error, others } = await changePassword(senha);
     if (error) {
       setLoading(false);
       setMessage(newPasswordErrorMessage(error));
@@ -107,7 +108,8 @@ export default function DefinirSenha() {
     }
     // Quem esqueceu a senha pode ter perdido um aparelho: aqui, todos saem da conta.
     await supabase.auth.signOut({ scope: "global" });
-    navigate("/login", { replace: true, state: { message: "Senha alterada. Entre com a nova senha." } });
+    const left = others === null ? " Não deu para tirar os outros aparelhos dos avisos: confira em Configurações → Notificações." : "";
+    navigate("/login", { replace: true, state: { message: `Senha alterada. Entre com a nova senha.${left}` } });
   }
 
   const field = (id: string, label: string, value: string, onChange: (v: string) => void, autoFocus = false) => (

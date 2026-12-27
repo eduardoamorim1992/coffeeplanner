@@ -17,6 +17,7 @@ const comparable = (v: unknown) => (typeof v === "string" && /^\d{4}-\d\d-\d\dT/
 
 const TESTS: Record<string, (a: unknown, b: unknown) => boolean> = {
   eq: (a, b) => a !== null && String(a) === String(b),
+  neq: (a, b) => a !== null && String(a) !== String(b),
   gt: (a, b) => a != null && comparable(a) > comparable(b),
   gte: (a, b) => a != null && comparable(a) >= comparable(b),
   lt: (a, b) => a != null && comparable(a) < comparable(b),
@@ -63,6 +64,7 @@ class Query implements PromiseLike<Result> {
     return this;
   }
   eq = (c: string, v: unknown) => this.where("eq", c, v);
+  neq = (c: string, v: unknown) => this.where("neq", c, v);
   gt = (c: string, v: unknown) => this.where("gt", c, v);
   gte = (c: string, v: unknown) => this.where("gte", c, v);
   lt = (c: string, v: unknown) => this.where("lt", c, v);

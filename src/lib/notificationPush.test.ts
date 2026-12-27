@@ -22,12 +22,21 @@ vi.mock("../../api/_lib/webPush", async (original) => ({
 import touch from "../../api/touch";
 import { runNotices } from "../../api/_lib/pushEngine";
 import { completeTask, followAnswer, snoozeTask } from "./notificationActions";
-import { getNotifications, getPrefs, setNotificationUser, setPrefs, wasDelivered } from "./notificationCenter";
+import {
+  getNotifications,
+  getPrefs,
+  getPushMemo,
+  setNotificationUser,
+  setPrefs,
+  setPushMemo,
+  wasDelivered,
+} from "./notificationCenter";
 import { startNotificationEngine } from "./notificationEngine";
 import {
   deviceName,
   disablePush,
   enablePush,
+  forgetOtherDevices,
   getPushState,
   isPhone,
   removeDevice,
@@ -354,6 +363,55 @@ describe("ativar neste aparelho", () => {
     await vi.advanceTimersByTimeAsync(1500);
     await sending;
     expect(push.sent).toEqual([[browser.sub?.endpoint, "Aviso de teste"]]);
+  });
+});
+
+describe("a senha mudou", () => {
+  const ids = () => table("notification_devices").map((d) => d.id);
+  beforeEach(() => {
+    db.tables.notification_devices = [phone(), phone({ id: "da-bia", user_id: "bia", endpoint: `${PHONE}-bia` })];
+  });
+
+  it("só o aparelho em uso continua na lista; o de outra pessoa não muda", async () => {
+    await enablePush();
+    const { hereId } = getPushState();
+    expect(await forgetOtherDevices()).toBe(1);
+    expect(ids()).toEqual(["da-bia", hereId]);
+    expect(getPushState()).toMatchObject({ here: "on", devices: [{ id: hereId }] });
+  });
+
+  it("trocada pelo link do e-mail, num navegador sem avisos: todos os da pessoa saem", async () => {
+    expect(await forgetOtherDevices()).toBe(1);
+    expect(ids()).toEqual(["da-bia"]);
+  });
+
+  it("quem entra com a senha nova no aparelho que saiu volta a receber, sem ativar de novo", async () => {
+    await enablePush();
+    await open();
+    const { id } = getPushMemo();
+    // A troca é feita em outro navegador da pessoa.
+    setPushMemo({ id: "outro" });
+    expect(await forgetOtherDevices()).toBe(2);
+    setPushMemo({ id });
+    db.signal("SIGNED_OUT", null);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(browser.sub).toBeNull();
+    signIn("ana");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(getPushState().here).toBe("on");
+    expect(table("notification_devices").filter((d) => d.user_id === "ana")).toHaveLength(1);
+  });
+
+  it("banco ainda sem a lista de aparelhos: não há o que tirar", async () => {
+    db.missing.add("notification_devices");
+    expect(await forgetOtherDevices()).toBe(0);
+  });
+
+  it("sem internet, não diz que tirou", async () => {
+    await enablePush();
+    db.offline = true;
+    await expect(forgetOtherDevices()).rejects.toBeTruthy();
+    expect(getPushState().devices).toHaveLength(2);
   });
 });
 

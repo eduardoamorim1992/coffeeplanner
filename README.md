@@ -94,6 +94,9 @@ houver, chama `/api/touch?acao=enviar`, que envia por Web Push. Tudo começa em
 `supabase/migrations/20261225120000_avisos_no_aparelho.sql`, que também explica
 como ver as execuções e como desligar.
 
+Um aparelho sai da lista quando a pessoa sai da conta nele, desliga os avisos, o
+remove em Configurações → Notificações ou troca a senha em outro aparelho.
+
 Não há chave para cadastrar: a do Web Push é calculada a partir da
 `SUPABASE_SERVICE_ROLE_KEY`. Se esse segredo for trocado, cada aparelho se
 inscreve de novo sozinho quando a pessoa abre o sistema; até lá, não recebe.

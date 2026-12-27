@@ -608,6 +608,22 @@ export async function removeDevice(id: string): Promise<void> {
   setState({ devices: state.devices.filter((d) => d.id !== id) });
 }
 
+/**
+ * A senha mudou, e os outros aparelhos perderam o acesso: param também de
+ * receber. Quem entrar de novo neles volta para a lista. Retorna quantos saíram.
+ */
+export async function forgetOtherDevices(): Promise<number> {
+  const userId = me ?? (await getMyProfile())?.id;
+  if (!userId) throw new Error("Perfil não encontrado.");
+  const { id } = getPushMemo();
+  let others = supabase.from("notification_devices").delete().eq("user_id", userId);
+  if (id) others = others.neq("id", id);
+  const { data, error } = await others.select("id");
+  if (error && !isMissingTable(error)) throw error;
+  setState({ devices: state.devices.filter((d) => d.id === id) });
+  return data?.length ?? 0;
+}
+
 /** Aviso de teste pelo mesmo caminho dos avisos de verdade. Chega em cinco segundos. */
 export async function testPush(): Promise<void> {
   const reg = await navigator.serviceWorker.getRegistration();

@@ -199,6 +199,7 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
         Para trocar a senha, abra <B>Configurações → Segurança</B>. Se esqueceu, toque em <B>Esqueceu a senha?</B> na tela
         de login e siga o link que chega no seu e-mail.
       </>,
+      <>Perdeu um aparelho? Troque a senha em outro: o perdido sai da conta e para de receber avisos.</>,
     ],
   },
   {

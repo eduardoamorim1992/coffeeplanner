@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Field, inputClass } from "@/components/ui/Modal";
 import { newPasswordErrorMessage } from "@/lib/authErrors";
+import { changePassword } from "@/lib/changePassword";
 import { signOutHere } from "@/lib/signOut";
 import { supabase } from "@/lib/supabase";
 import { getMyProfile } from "@/lib/tasks";
@@ -327,7 +328,7 @@ function SecurityTab() {
     if (password.length < 8) return setError("A senha precisa ter pelo menos 8 caracteres.");
     if (password !== confirm) return setError("As duas senhas não são iguais.");
     setBusy(true);
-    const { error: err } = await supabase.auth.updateUser({ password, data: { senha_temporaria: false } });
+    const { error: err, others } = await changePassword(password);
     if (err) {
       setBusy(false);
       setError(newPasswordErrorMessage(err));
@@ -336,7 +337,19 @@ function SecurityTab() {
     setBusy(false);
     setPassword("");
     setConfirm("");
-    toast.success("Senha alterada");
+    if (others === null) {
+      toast.warning("Senha alterada", {
+        description: "Não deu para tirar os outros aparelhos dos avisos. Confira na aba Notificações.",
+        duration: 10_000,
+      });
+    } else if (others) {
+      toast.success("Senha alterada", {
+        description: "Os outros aparelhos pararam de receber avisos. Para voltar, entre neles com a senha nova.",
+        duration: 10_000,
+      });
+    } else {
+      toast.success("Senha alterada");
+    }
   }
 
   async function signOut() {
