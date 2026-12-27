@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { signOutHere } from "@/lib/signOut";
 import { supabase } from "@/lib/supabase";
 import {
   CircleHelp,
@@ -296,8 +297,7 @@ export default function AppSidebar() {
   }, [location.pathname]);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    navigate("/login");
+    if (await signOutHere()) navigate("/login");
   };
 
   const authId = user?.id ?? null;

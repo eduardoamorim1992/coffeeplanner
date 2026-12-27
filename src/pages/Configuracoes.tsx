@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Field, inputClass } from "@/components/ui/Modal";
 import { newPasswordErrorMessage } from "@/lib/authErrors";
+import { signOutHere } from "@/lib/signOut";
 import { supabase } from "@/lib/supabase";
 import { getMyProfile } from "@/lib/tasks";
 import { initials, roleLabel } from "@/lib/teamDirectory";
@@ -341,8 +342,7 @@ function SecurityTab() {
   async function signOut() {
     const ok = await confirmAction({ title: "Sair do sistema?", description: "Você vai precisar entrar de novo neste dispositivo.", confirmLabel: "Sair" });
     if (!ok) return;
-    await supabase.auth.signOut();
-    navigate("/login");
+    if (await signOutHere()) navigate("/login");
   }
 
   return (
@@ -380,7 +380,7 @@ function SecurityTab() {
       </Card>
 
       <Card title="Sessão">
-        <Row label="Sair deste dispositivo" hint="Encerra o acesso neste navegador.">
+        <Row label="Sair deste dispositivo" hint="Encerra o acesso só neste navegador. Para desconectar os outros aparelhos, altere a senha.">
           <ActionButton onClick={() => void signOut()} icon={<LogOut aria-hidden />}>
             Sair
           </ActionButton>

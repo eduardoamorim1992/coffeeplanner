@@ -461,8 +461,11 @@ export function startNotificationEngine(ui: EngineUi): Engine {
     }, 400);
   });
 
-  void supabase.auth.getSession().then(({ data }) => {
-    if (!stopped && data.session) setUser(data.session.user);
+  void supabase.auth.getSession().then(({ data, error }) => {
+    if (stopped) return;
+    if (data.session) setUser(data.session.user);
+    // Saiu, e a página mudou antes de avisar o servidor. Com erro (sem internet), a conta continua aqui.
+    else if (!error) void forgetThisDevice();
   });
   const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
     // Fora do callback: o Supabase trava se for chamado de dentro dele.

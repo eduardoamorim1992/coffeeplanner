@@ -40,7 +40,7 @@ import {
 import { useDialogKeys } from "@/hooks/useDialogKeys";
 import type { AtividadeRow } from "@/types/db";
 import { toggleTheme } from "@/hooks/useTheme";
-import { supabase } from "@/lib/supabase";
+import { signOutHere } from "@/lib/signOut";
 
 type Item = {
   id: string;
@@ -111,7 +111,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         group: "Ações",
         icon: LogOut,
         run: () => {
-          void supabase.auth.signOut().then(() => navigate("/login"));
+          void signOutHere().then((out) => out && navigate("/login"));
         },
       },
     ];

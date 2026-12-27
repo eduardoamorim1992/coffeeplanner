@@ -105,7 +105,8 @@ export default function DefinirSenha() {
       navigate("/app", { replace: true });
       return;
     }
-    await supabase.auth.signOut();
+    // Quem esqueceu a senha pode ter perdido um aparelho: aqui, todos saem da conta.
+    await supabase.auth.signOut({ scope: "global" });
     navigate("/login", { replace: true, state: { message: "Senha alterada. Entre com a nova senha." } });
   }
 

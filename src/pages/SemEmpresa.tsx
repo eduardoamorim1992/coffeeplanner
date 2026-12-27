@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, Link2, LogOut, PauseCircle, ShieldCheck, Sparkles, UsersRound } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { signOutHere } from "@/lib/signOut";
 import {
   AuthField,
   AuthLayout,
@@ -20,8 +20,7 @@ const FEATURES: readonly AuthFeature[] = [
 ];
 
 async function signOut() {
-  await supabase.auth.signOut();
-  window.location.replace("/login");
+  if (await signOutHere()) window.location.replace("/login");
 }
 
 /** Conta sem empresa (criar ou entrar por convite) ou empresa suspensa. */

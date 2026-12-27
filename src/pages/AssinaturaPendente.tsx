@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BadgeCheck, Building2, CreditCard, ExternalLink, FileText, LogOut, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { signOutHere } from "@/lib/signOut";
 import {
   AuthField,
   AuthLayout,
@@ -29,8 +29,7 @@ const FEATURES: readonly AuthFeature[] = [
 ];
 
 async function signOut() {
-  await supabase.auth.signOut();
-  window.location.replace("/login");
+  if (await signOutHere()) window.location.replace("/login");
 }
 
 /** Tela única quando o teste grátis acabou e a mensalidade não foi paga. */

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { signOutHere } from "@/lib/signOut";
 import { supabase } from "@/lib/supabase";
 import { Clock } from "lucide-react";
 import { LoginMouseBackground } from "@/components/LoginMouseBackground";
@@ -49,8 +50,7 @@ export default function AguardandoAprovacao() {
   }, [navigate]);
 
   const sair = async () => {
-    await supabase.auth.signOut();
-    navigate("/login", { replace: true });
+    if (await signOutHere()) navigate("/login", { replace: true });
   };
 
   return (

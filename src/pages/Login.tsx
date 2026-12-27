@@ -129,7 +129,8 @@ export default function Login() {
         navigate("/app");
         return;
       }
-      await supabase.auth.signOut();
+      // Desfaz só esta entrada: a tela de espera aberta em outro aparelho continua valendo.
+      await supabase.auth.signOut({ scope: "local" });
       setMessageKind("error");
       setMessage(
         "Sua conta ainda aguarda aprovação do administrador. Você receberá acesso quando for liberada."

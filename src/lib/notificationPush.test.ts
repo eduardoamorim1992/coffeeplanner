@@ -706,6 +706,22 @@ describe("cada aviso sai uma vez", () => {
     expect(table("notification_devices")).toHaveLength(2);
   });
 
+  it("saiu, e a página recarregou antes de avisar o servidor: ao abrir sem conta, o aparelho sai da lista", async () => {
+    await enablePush();
+    db.signal("SIGNED_OUT", null);
+    await open();
+    expect(browser.sub).toBeNull();
+    expect(table("notification_devices").map((d) => d.id)).toEqual(["celular"]);
+  });
+
+  it("aberto sem internet, com o acesso vencido: a conta continua aqui, e o aparelho na lista", async () => {
+    await enablePush();
+    vi.spyOn(db.auth, "getSession").mockResolvedValue({ data: { session: null }, error: new Error("Failed to fetch") } as never);
+    await open();
+    expect(browser.sub).not.toBeNull();
+    expect(table("notification_devices")).toHaveLength(2);
+  });
+
   it("ao voltar, o que saiu nos aparelhos já está no sino", async () => {
     await enablePush();
     await open();
