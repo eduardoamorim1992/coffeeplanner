@@ -41,6 +41,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useTheme } from "@/hooks/useTheme";
 import { supabase } from "@/lib/supabase";
 import { getPreferences } from "@/lib/preferences";
+import { watchSession } from "@/lib/sessionWatch";
 import { getMyProfile } from "@/lib/tasks";
 import { billingAccess, loadOrgContext } from "@/lib/organization";
 
@@ -201,6 +202,7 @@ function ProtectedRoute({
 export default function App() {
   const { theme } = useTheme();
   const isMobile = useIsMobile();
+  useEffect(watchSession, []);
   return (
     // A tela atual continua visível enquanto a próxima carrega, sem piscar.
     <BrowserRouter future={{ v7_startTransition: true }}>
