@@ -2,12 +2,32 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { systemNotificationsSupported } from "@/lib/notificationCenter";
-import { enablePush, getPushState, isPhone, usePush } from "@/lib/notificationPush";
+import { enablePush, getPushState, isBrave, isPhone, usePush } from "@/lib/notificationPush";
 
 export type NotificationAccess = NotificationPermission | "unsupported";
 
 function read(): NotificationAccess {
   return systemNotificationsSupported() ? Notification.permission : "unsupported";
+}
+
+/** O que esperar de um aparelho ativado. O Brave só guarda a permissão de quem escolhe “para sempre”. */
+export function closedText(): string {
+  const choice = isBrave() ? ", se você escolheu “para sempre” na pergunta do Brave" : "";
+  return `Os avisos chegam aqui mesmo com o Coffe Planner fechado${choice}.${isPhone() ? "" : " Só o navegador precisa estar aberto."}`;
+}
+
+/** A pergunta do navegador. A do Brave vem marcada para esquecer a resposta quando a página fecha. */
+async function ask(): Promise<NotificationPermission> {
+  if (!isBrave() || Notification.permission !== "default") return Notification.requestPermission();
+  const tip = toast("Antes de permitir, escolha “para sempre”", {
+    duration: Infinity,
+    description: "O Brave vem marcado “até eu fechar este site”. Assim, os avisos param quando você fecha o Coffe Planner.",
+  });
+  try {
+    return await Notification.requestPermission();
+  } finally {
+    toast.dismiss(tip);
+  }
 }
 
 /** Ativação dos avisos neste aparelho: a permissão do navegador e a inscrição no servidor. */
@@ -39,7 +59,7 @@ export function useNotificationPermission() {
     if (!systemNotificationsSupported()) return;
     setBusy(true);
     try {
-      const result = await Notification.requestPermission();
+      const result = await ask();
       setAccess(result);
       if (result === "denied") {
         toast.error("O navegador bloqueou as notificações", {
@@ -57,11 +77,7 @@ export function useNotificationPermission() {
         });
         return;
       }
-      toast.success("Notificações ativadas", {
-        description: isPhone()
-          ? "Os avisos chegam neste aparelho mesmo com o Coffe Planner fechado."
-          : "Os avisos chegam neste computador mesmo com o Coffe Planner fechado. Só o navegador precisa estar aberto.",
-      });
+      toast.success("Notificações ativadas", { description: closedText() });
     } catch {
       toast.error("Não foi possível ativar as notificações", {
         description: "Confira a internet e toque em Ativar de novo.",

@@ -23,12 +23,12 @@ vi.mock("react-router-dom", () => ({ useNavigate: () => navigate }));
 vi.mock("@/lib/teamDirectory", () => ({ useDirectory: () => ({ isAdmin: false }) }));
 vi.mock("@/lib/organization", () => ({ useOrgContext: () => ({ context: null }) }));
 vi.mock("@/lib/playNotificationChime", () => ({ playNotificationChime: vi.fn() }));
-const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
 import { NotificationSettings } from "./NotificationSettings";
 import { EnableNotificationsCard } from "@/components/notifications/EnableNotificationsCard";
-import { setNotificationUser } from "@/lib/notificationCenter";
+import { setNotificationUser, setPushMemo } from "@/lib/notificationCenter";
 
 const browser = { permission: "granted" as NotificationPermission, answer: "granted" as NotificationPermission, shown: [] as unknown[] };
 class FakeNotification {
@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.stubGlobal("Notification", FakeNotification);
   push.phone = push.brave = false;
   see(null);
-  for (const f of [push.enablePush, push.disablePush, push.removeDevice, push.testPush, navigate, toast, toast.success, toast.error]) f.mockReset();
+  for (const f of [push.enablePush, push.disablePush, push.removeDevice, push.testPush, navigate, toast, toast.success, toast.error, toast.dismiss]) f.mockReset();
   push.enablePush.mockResolvedValue(true);
   push.testPush.mockResolvedValue(undefined);
   push.removeDevice.mockResolvedValue(undefined);
@@ -70,8 +70,9 @@ describe("configurações de notificações", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(push.enablePush).toHaveBeenCalled();
     expect(toast.success.mock.calls[0][1].description).toBe(
-      "Os avisos chegam neste computador mesmo com o Coffe Planner fechado. Só o navegador precisa estar aberto."
+      "Os avisos chegam aqui mesmo com o Coffe Planner fechado. Só o navegador precisa estar aberto."
     );
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("no celular, não fala em navegador aberto", async () => {
@@ -98,6 +99,47 @@ describe("configurações de notificações", () => {
     expect(screen.queryByText("Ativadas")).toBeNull();
     expect(button("Desativar")).toBeNull();
     expect(button("Tentar de novo")).toBeNull();
+  });
+
+  it("no Brave, avisa para escolher “para sempre” enquanto ele pergunta", async () => {
+    Object.assign(browser, { permission: "default" });
+    push.brave = true;
+    toast.mockReturnValue("dica");
+    let answer = () => {};
+    FakeNotification.requestPermission.mockImplementationOnce(
+      () => new Promise((ok) => (answer = () => ok((browser.permission = "granted"))))
+    );
+    see("invite");
+    render(<NotificationSettings />);
+    expect(screen.getByText(/Quando o Brave perguntar, escolha “para sempre” antes de permitir/)).toBeInTheDocument();
+
+    fireEvent.click(button("Ativar") as HTMLElement);
+    expect(toast).toHaveBeenCalledWith("Antes de permitir, escolha “para sempre”", expect.objectContaining({ duration: Infinity }));
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    await act(async () => answer());
+    expect(toast.dismiss).toHaveBeenCalledWith("dica");
+    expect(toast.success.mock.calls[0][1].description).toMatch(/fechado, se você escolheu “para sempre” na pergunta do Brave\./);
+
+    // Já permitido: o Brave não pergunta nada.
+    toast.mockClear();
+    fireEvent.click(button("Ativar") as HTMLElement);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("se o Brave esqueceu a permissão, explica por que é preciso ativar de novo", () => {
+    Object.assign(browser, { permission: "default" });
+    push.brave = true;
+    setPushMemo({ choice: "on" });
+    see("invite");
+    const { unmount } = render(<NotificationSettings />);
+    expect(screen.getByText(/^O Brave esqueceu a permissão deste aparelho/)).toBeInTheDocument();
+    expect(button("Ativar")).toBeEnabled();
+    unmount();
+
+    push.brave = false;
+    render(<NotificationSettings />);
+    expect(screen.getByText("Ative para receber os avisos mesmo com o Coffe Planner fechado.")).toBeInTheDocument();
   });
 
   it("no Brave do computador, ensina a ligar a opção que falta", async () => {

@@ -4,12 +4,13 @@ import { toast } from "sonner";
 import { Card } from "@/components/ui/Card";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Row, Toggle, selectClass } from "@/components/settings/SettingsRow";
-import { useNotificationPermission, type NotificationAccess } from "@/hooks/useNotificationPermission";
+import { closedText, useNotificationPermission, type NotificationAccess } from "@/hooks/useNotificationPermission";
 import { copyText } from "@/lib/copyText";
 import {
   BRIEFING_TIMES,
   LEAD_OPTIONS,
   WRAP_UP_TIMES,
+  getPushMemo,
   setPrefs,
   showSystemNotification,
   useNotificationCenter,
@@ -43,11 +44,14 @@ function accessLabel(access: NotificationAccess, here: PushState["here"]): strin
 function accessHint(access: NotificationAccess, here: PushState["here"]): ReactNode {
   if (access === "denied")
     return "Para liberar, clique no ícone ao lado do endereço do site, permita as notificações e recarregue a página.";
-  if (here === "on")
-    return isPhone()
-      ? "Os avisos chegam aqui mesmo com o Coffe Planner fechado."
-      : "Os avisos chegam aqui mesmo com o Coffe Planner fechado. Só o navegador precisa estar aberto.";
-  if (here === "invite" || here === "off") return "Ative para receber os avisos mesmo com o Coffe Planner fechado.";
+  if (here === "on") return closedText();
+  if (here === "invite" || here === "off") {
+    const why = "Ative para receber os avisos mesmo com o Coffe Planner fechado.";
+    if (access !== "default" || !isBrave()) return why;
+    return getPushMemo().choice === "on"
+      ? "O Brave esqueceu a permissão deste aparelho. Ative de novo e, antes de permitir, troque “até eu fechar este site” por “para sempre”."
+      : `${why} Quando o Brave perguntar, escolha “para sempre” antes de permitir.`;
+  }
   if (access === "granted") {
     if (here === null) return "Conferindo se os avisos chegam aqui com o Coffe Planner fechado. Pode levar até um minuto.";
     // No celular, o Brave recebe como os outros.

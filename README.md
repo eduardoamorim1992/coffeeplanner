@@ -99,7 +99,9 @@ Não há chave para cadastrar: a do Web Push é calculada a partir da
 inscreve de novo sozinho quando a pessoa abre o sistema; até lá, não recebe.
 
 O Brave do computador vem com o serviço de avisos desligado, e a inscrição falha.
-Nele, Configurações → Notificações mostra os passos para ligar.
+Nele, Configurações → Notificações mostra os passos para ligar. Na pergunta da
+permissão, o Brave também vem marcado "até eu fechar este site": sem trocar para
+"para sempre", ele esquece a permissão ao fechar a página. A tela avisa na hora.
 
 ## Deploy
 
