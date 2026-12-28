@@ -37,7 +37,7 @@ export default function Privacidade() {
             empresa e quem é o seu gestor.
           </li>
           <li>
-            <strong>Uso do sistema:</strong> atividades, horários, prioridades e status, metas (OKRs), links salvos,
+            <strong>Uso do sistema:</strong> atividades, horários, prioridades e status, metas, links salvos,
             notificações e as autorizações de acompanhamento que você concede.
           </li>
           <li>

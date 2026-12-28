@@ -293,7 +293,7 @@ export function startNotificationEngine(ui: EngineUi): Engine {
 
   async function slowDrafts(s: Session, prefs: NotificationPrefs): Promise<Draft[]> {
     const jobs: Promise<Draft[]>[] = [];
-    if (prefs.goals) jobs.push(goalDrafts(supabase, { meId: s.me.id, authId: s.authId, today: todayIso() }));
+    if (prefs.goals) jobs.push(goalDrafts(supabase, { meId: s.me.id, today: todayIso(), since: since("goals") }));
     if (s.me.role === "admin") {
       if (prefs.team) {
         const organizationId = s.org?.organization?.id;

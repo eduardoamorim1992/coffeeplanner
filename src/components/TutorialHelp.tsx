@@ -117,11 +117,15 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
   },
   {
     icon: Target,
-    title: "Metas (OKRs)",
+    title: "Metas",
     text: [
       <>
-        Na sua agenda, a aba <B>OKRs</B> guarda cada objetivo com os resultados-chave e o prazo. O sistema avisa quando o
-        prazo está perto.
+        Na sua agenda, a aba <B>Metas</B> mostra aonde você quer chegar e quanto falta. Crie com o valor de hoje, o alvo
+        e o prazo, e use <B>Atualizar andamento</B> sempre que o número mudar. Ao chegar ao alvo, ela é concluída.
+      </>,
+      <>
+        O gestor cria metas para a equipe em <B>Equipe</B> ou na agenda da pessoa. Quem recebe atualiza o andamento; o
+        alvo e o prazo só mudam com quem criou, com o gestor ou com o administrador.
       </>,
     ],
   },

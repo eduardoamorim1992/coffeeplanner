@@ -6,6 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   briefing,
+  newGoalAlerts,
   goalAlerts,
   isPast,
   lastWorkday,
@@ -130,17 +131,31 @@ export async function shareDrafts(
 
 export async function goalDrafts(
   db: SupabaseClient,
-  p: { meId: string; authId: string | null; today: string }
+  p: { meId: string; today: string; since: number }
 ): Promise<Draft[]> {
-  const { data, error } = await db
-    .from("okrs")
-    .select("id, objective, target_date, completed")
-    .in("user_id", [...new Set([p.meId, p.authId ?? p.meId])])
-    .gte("target_date", addDaysIso(p.today, -7))
-    .lte("target_date", addDaysIso(p.today, 7));
-  if (error) throw error;
-  const open = ((data as (GoalLite & { completed: boolean | null })[] | null) ?? []).filter((g) => !g.completed);
-  return goalAlerts(open, p.today, `/user/${p.meId}?ver=okrs`);
+  const href = `/user/${p.meId}?ver=metas`;
+  const [near, fresh] = await Promise.all([
+    db
+      .from("okrs")
+      .select("id, objective, target_date, completed")
+      .eq("user_id", p.meId)
+      .gte("target_date", addDaysIso(p.today, -7))
+      .lte("target_date", addDaysIso(p.today, 7)),
+    // Sem quem criou (metas antigas), a comparação não acha a linha: não é novidade.
+    db
+      .from("okrs")
+      .select("id, objective, created_by, completed")
+      .eq("user_id", p.meId)
+      .neq("created_by", p.meId)
+      .gt("created_at", new Date(p.since).toISOString()),
+  ]);
+  if (near.error) throw near.error;
+  if (fresh.error) throw fresh.error;
+  type Row = GoalLite & { completed: boolean | null; created_by: string | null };
+  const open = (rows: unknown) => ((rows as Row[] | null) ?? []).filter((g) => !g.completed);
+  const news = open(fresh.data);
+  const names = await peopleById(db, [...new Set(news.flatMap((g) => (g.created_by ? [g.created_by] : [])))]);
+  return [...newGoalAlerts({ goals: news, names, href }), ...goalAlerts(open(near.data), p.today, href)];
 }
 
 export async function teamDrafts(db: SupabaseClient, p: Mine & { since: number }): Promise<Draft[]> {

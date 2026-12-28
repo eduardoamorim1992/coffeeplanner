@@ -1,6 +1,6 @@
 # CoffePlanner
 
-Planejamento semanal, OKRs e acompanhamento de equipes em um só lugar.
+Planejamento semanal, metas e acompanhamento de equipes em um só lugar.
 
 Cada pessoa organiza a própria agenda de atividades; gestores acompanham a
 equipe com indicadores, ranking e alertas. Funciona no navegador e pode ser
@@ -10,7 +10,7 @@ instalado como app (PWA) no computador e no celular.
 
 - **Calendário** mensal e semanal, com feriados nacionais e semanas numeradas (ISO)
 - **Tarefas recorrentes** e replicação para a semana ou para o próximo mês
-- **OKRs** com prazo e resultados-chave
+- **Metas** com alvo, andamento e prazo; o gestor cria e acompanha as da equipe
 - **Dashboard executivo** da equipe: indicadores, evolução, ranking e alertas
 - **Insight rápido** (Alt + Shift + I): anotações com tags e modelos
 - **Notificações**: briefing do dia, lembretes antes dos compromissos e pedidos

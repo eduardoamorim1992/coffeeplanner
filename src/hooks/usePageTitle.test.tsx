@@ -12,7 +12,7 @@ describe("nome da aba do navegador", () => {
 
   it("usa os dois últimos níveis do caminho", () => {
     expect(titleFromCrumbs(["Principal", "Início"])).toBe("Início");
-    expect(titleFromCrumbs(["Principal", "Minha agenda", "OKRs"])).toBe("Minha agenda · OKRs");
+    expect(titleFromCrumbs(["Principal", "Minha agenda", "Metas"])).toBe("Minha agenda · Metas");
     expect(titleFromCrumbs(["Equipe", "Ana", "Calendário"])).toBe("Ana · Calendário");
   });
 

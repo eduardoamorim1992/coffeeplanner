@@ -399,8 +399,8 @@ const FEATURES = [
   },
   {
     icon: Target,
-    title: "Metas e OKRs",
-    text: "Objetivos e resultados-chave conectados à rotina de cada colaborador.",
+    title: "Metas com número",
+    text: "Alvo, prazo e progresso de cada pessoa, ao lado da rotina.",
   },
 ] as const;
 

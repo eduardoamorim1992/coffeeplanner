@@ -24,7 +24,7 @@ export type NotificationKind =
   | "reminder" // atividade com horário chegando
   | "briefing" // resumo da manhã
   | "wrapup" // fechamento do dia
-  | "goal" // meta (OKR) perto do prazo
+  | "goal" // meta nova ou perto do prazo
   | "share" // compartilhamento: pedido recebido ou resposta
   | "team" // gente nova na empresa
   | "billing" // teste grátis e pagamento
@@ -446,6 +446,21 @@ export function goalAlerts(goals: GoalLite[], todayIso: string, href: string): D
       },
     ];
   });
+}
+
+/** Meta criada por outra pessoa (o gestor ou o admin) para mim. */
+export function newGoalAlerts(opts: {
+  goals: { id: string; objective: string | null; created_by: string | null }[];
+  names: Map<string, string | null>;
+  href: string;
+}): Draft[] {
+  return opts.goals.map((g) => ({
+    keys: [`goal:${g.id}:nova`],
+    kind: "goal",
+    title: `${(opts.names.get(g.created_by ?? "") || "").trim() || "Seu gestor"} definiu uma meta para você`,
+    body: (g.objective || "").trim() || undefined,
+    href: opts.href,
+  }));
 }
 
 /* ------------------------------------------------------------------ */

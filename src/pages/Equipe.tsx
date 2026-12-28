@@ -15,6 +15,7 @@ import { useToday } from "@/hooks/useToday";
 import { initials, requestDirectoryRefresh, roleLabel, teamOf, useDirectory } from "@/lib/teamDirectory";
 import { supabase } from "@/lib/supabase";
 import { rpcErrorMessage, useOrgContext, whatsappShareUrl } from "@/lib/organization";
+import { TeamGoalsCard } from "@/components/goals/TeamGoalsCard";
 import { NovoColaboradorModal } from "@/components/team/NovoColaboradorModal";
 import { LoadError } from "@/components/ui/LoadError";
 import type { AtividadeRow } from "@/types/db";
@@ -447,6 +448,8 @@ export default function Equipe() {
           </>
         )}
       </div>
+
+      {allowed && people.length > 0 ? <TeamGoalsCard people={people} today={today} /> : null}
 
       <NovoColaboradorModal
         open={novoOpen}

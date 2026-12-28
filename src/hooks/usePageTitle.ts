@@ -8,7 +8,7 @@ export function pageTitle(title: string, unseen = 0): string {
   return unseen > 0 ? `(${unseen > 99 ? "99+" : unseen}) ${base}` : base;
 }
 
-/** Caminho da tela → nome da aba: ["Principal", "Minha agenda", "OKRs"] → "Minha agenda · OKRs". */
+/** Caminho da tela → nome da aba: ["Principal", "Minha agenda", "Metas"] → "Minha agenda · Metas". */
 export function titleFromCrumbs(labels: string[]): string {
   return labels.filter((l) => l && l !== "Principal").slice(-2).join(" · ");
 }

@@ -56,7 +56,7 @@ export function insightSmartHint(text: string): string | null {
     return "Parece uma conversa. A tag Follow-up ajuda a achar depois.";
   }
   if (/\b(meta|okr|kpi|indicador|performance|dashboard)\b/.test(t)) {
-    return "Fala de resultado. Vale rever seus OKRs na agenda.";
+    return "Fala de resultado. Vale rever suas metas na agenda.";
   }
   if (/\b(risco|problema|atraso|bloqueio|impedimento|bug)\b/.test(t)) {
     return "Pode ser um risco ou bloqueio. Marque com a tag Risco para priorizar.";

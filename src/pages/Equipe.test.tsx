@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/components/layout/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("@/components/team/NovoColaboradorModal", () => ({ NovoColaboradorModal: () => null }));
+// O cartão de metas busca e avisa por conta própria.
+vi.mock("@/components/goals/TeamGoalsCard", () => ({ TeamGoalsCard: () => null }));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { onAuthStateChange: vi.fn() } } }));
 vi.mock("@/lib/organization", async (original) => ({
   ...(await original<typeof import("@/lib/organization")>()),

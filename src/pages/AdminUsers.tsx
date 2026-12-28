@@ -115,7 +115,7 @@ function DeleteUserDialog({
         if (!busy) onCancel();
       }}
       title={`Excluir a conta de ${target.nome || "usuário"}?`}
-      description="Remove o login, o perfil e todos os dados dessa pessoa: atividades, OKRs, anotações, vínculos com gestores, compartilhamentos e conexão com o Outlook. Não dá para desfazer."
+      description="Remove o login, o perfil e todos os dados dessa pessoa: atividades, metas, anotações, vínculos com gestores, compartilhamentos e conexão com o Outlook. Não dá para desfazer."
       footer={
         <>
           <ActionButton onClick={onCancel} disabled={busy}>

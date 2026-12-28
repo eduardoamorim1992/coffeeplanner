@@ -11,7 +11,7 @@ import AppSidebar from "@/components/AppSidebar";
 import { CalendarView } from "@/components/CalendarView";
 import { OutlookSyncButton } from "@/components/OutlookSyncButton";
 import { DashboardChart } from "@/components/DashboardChart";
-import { OKRPanel } from "@/components/OKRPanel";
+import { GoalsPanel } from "@/components/goals/GoalsPanel";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { EmptyState } from "@/components/ui/Card";
 import { LoadError } from "@/components/ui/LoadError";
@@ -26,12 +26,13 @@ import { MANAGER_ROLES, useDirectory } from "@/lib/teamDirectory";
 import { confirmAction } from "@/lib/uiStore";
 import { toastUndo } from "@/lib/undoToast";
 
-type AgendaView = "calendar" | "chart" | "okr";
-const VIEW_BY_PARAM: Record<string, AgendaView> = { grafico: "chart", okrs: "okr" };
+type AgendaView = "calendar" | "chart" | "goals";
+// "okrs" é o endereço antigo: avisos já enviados ainda levam a ele.
+const VIEW_BY_PARAM: Record<string, AgendaView> = { grafico: "chart", metas: "goals", okrs: "goals" };
 const VIEW_TABS = [
   { value: "calendar" as const, label: "Calendário", icon: CalendarDays },
   { value: "chart" as const, label: "Gráfico", icon: BarChart3 },
-  { value: "okr" as const, label: "OKRs", icon: Target },
+  { value: "goals" as const, label: "Metas", icon: Target },
 ];
 
 /** De quem é a agenda aberta e o que dá para fazer nela. */
@@ -251,7 +252,7 @@ function Agenda({
 
                 <PageTabs<AgendaView> tabs={VIEW_TABS} value={view} onChange={setView} className="hidden md:flex" />
 
-                {failed && view !== "okr" ? <LoadError message="Não foi possível carregar a agenda." onRetry={load} /> : null}
+                {failed && (view !== "goals" || !who) ? <LoadError message="Não foi possível carregar a agenda." onRetry={load} /> : null}
 
                 <section className="w-full">
                   {view === "calendar" && !blank ? (
@@ -271,7 +272,9 @@ function Agenda({
 
                   {view === "chart" && !blank ? <DashboardChart calendarData={calendarData} loading={loading} /> : null}
 
-                  {view === "okr" ? <OKRPanel viewedUserId={userId} viewedUserName={name} /> : null}
+                  {view === "goals" && who ? (
+                    <GoalsPanel ownerId={who.ownerId} ownerName={who.name} own={who.own} readOnly={who.readOnly} today={today} />
+                  ) : null}
                 </section>
               </>
             )}

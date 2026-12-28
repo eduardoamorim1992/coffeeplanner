@@ -21,6 +21,7 @@ import { Card, EmptyState, StatTile } from "@/components/ui/Card";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { PriorityDot, TaskCheck } from "@/components/tasks/TaskBits";
+import { MyGoalsCard } from "@/components/goals/MyGoalsCard";
 import { InviteTeamCard } from "@/components/team/InviteTeamCard";
 import { RoutineStarter } from "@/components/tasks/RoutineStarter";
 import { StreakCard } from "@/components/StreakCard";
@@ -445,6 +446,8 @@ export default function Inicio() {
         </div>
 
         <div className="space-y-4">
+          {me ? <MyGoalsCard userId={me.id} today={today} /> : null}
+
           <Card title="Próximos dias" bodyClassName="p-0">
             {loading ? (
               <SkeletonRows rows={4} className="p-4" />

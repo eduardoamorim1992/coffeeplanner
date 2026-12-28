@@ -210,7 +210,7 @@ async function salesDrafts(db: SupabaseClient, p: Person): Promise<Draft[]> {
 /** O que não tem hora marcada: conferido a cada 15 minutos. */
 async function slowDrafts(db: SupabaseClient, p: Person, now: Date, today: string): Promise<Draft[]> {
   const jobs: Promise<Draft[]>[] = [];
-  if (p.prefs.goals) jobs.push(goalDrafts(db, { meId: p.id, authId: p.authId, today }));
+  if (p.prefs.goals) jobs.push(goalDrafts(db, { meId: p.id, today, since: p.since }));
   if (p.prefs.shareRequests && p.organizationId) {
     const mine = { meId: p.id, organizationId: p.organizationId, since: p.since };
     jobs.push(

@@ -245,7 +245,7 @@ export function NotificationSettings() {
               onChange={(v) => update({ wrapUpTime: v })}
             />
           )}
-          {kind("goals", "Metas perto do prazo", "Uma semana antes, na véspera, no dia e quando o prazo passa.")}
+          {kind("goals", "Metas", "Quando o gestor cria uma para você e quando o prazo está perto ou já passou.")}
           {kind("shareRequests", "Compartilhamentos", "Pedidos para ver sua agenda e respostas aos pedidos que você fez.")}
           {isAdmin ? kind("team", "Equipe", "Cadastros esperando aprovação e pessoas que entraram na empresa.") : null}
           {isAdmin ? kind("billing", "Plano e pagamento", "Fim do teste grátis e fatura em atraso.") : null}

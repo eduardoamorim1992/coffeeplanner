@@ -52,7 +52,7 @@ const VALUES: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: Target,
     title: "Metas conectadas ao dia a dia",
-    text: "Cada pessoa guarda os próprios objetivos ao lado das atividades e recebe um aviso quando o prazo chega perto.",
+    text: "Defina o alvo e o prazo de cada pessoa e acompanhe quanto falta, ao lado das atividades. O sistema avisa quando o prazo chega perto.",
   },
 ];
 
@@ -84,8 +84,8 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   },
   {
     icon: Target,
-    title: "OKRs",
-    text: "Cadastre objetivos, resultados-chave e prazos e acompanhe o que já foi concluído.",
+    title: "Metas com número",
+    text: "Alvo, valor atual, prazo e barra de progresso. O gestor cria e acompanha as metas da equipe.",
   },
   {
     icon: Network,
@@ -170,7 +170,7 @@ const PLANS: {
       "Tudo do Individual",
       "Hierarquia de gestores e equipes",
       "Dashboard da equipe e ranking",
-      "OKRs com prazos",
+      "Metas da equipe com prazo e progresso",
       "Integração com Outlook",
     ],
   },

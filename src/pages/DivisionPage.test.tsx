@@ -17,7 +17,7 @@ vi.mock("@/components/QuickInsightCapture", () => ({ QuickInsightCapture: () => 
 vi.mock("@/components/OutlookSyncButton", () => ({ OutlookSyncButton: () => null }));
 vi.mock("@/components/StreakCard", () => ({ StreakCard: () => null }));
 vi.mock("@/components/DashboardChart", () => ({ DashboardChart: () => null }));
-vi.mock("@/components/OKRPanel", () => ({ OKRPanel: () => null }));
+vi.mock("@/components/goals/GoalsPanel", () => ({ GoalsPanel: () => null }));
 vi.mock("@/lib/activityShares", () => ({ fetchApprovedShareTargetIds: async () => h.shared }));
 vi.mock("@/lib/supabase", () => ({
   supabase: {
