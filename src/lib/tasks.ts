@@ -74,6 +74,17 @@ export function endOfMonthIso(iso: string): string {
   return toIso(new Date(d.getFullYear(), d.getMonth() + 1, 0));
 }
 
+/** Último dia que os campos de data aceitam. */
+export const MAX_DATE = "2100-12-31";
+
+/** Data digitada: ano com dois dígitos vira 20xx; fora de 2000 a 2100 não vale (null). */
+export function fixDate(iso: string): string | null {
+  const m = /^(\d{4})-(\d{2}-\d{2})$/.exec(iso);
+  if (!m) return null;
+  const year = Number(m[1]) < 100 ? Number(m[1]) + 2000 : Number(m[1]);
+  return year >= 2000 && year <= 2100 ? `${year}-${m[2]}` : null;
+}
+
 export function formatDateBR(iso: string): string {
   const [y, m, d] = iso.split("-");
   return y && m && d ? `${d}/${m}/${y}` : iso;
@@ -184,7 +195,7 @@ export type TaskFilters = {
   q: string;
 };
 
-function normalizeText(s: string): string {
+export function normalizeText(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
@@ -344,10 +355,14 @@ export async function updateTask(
     clean.titulo = clean.titulo.trim();
     if (!clean.titulo) throw new Error("Dê um nome para a atividade.");
   }
-  const { error } = await supabase.from("atividades").update(clean).eq("id", id);
+  const { data, error } = await supabase.from("atividades").update(clean).eq("id", id).select("id");
   if (error) throw new Error("Não foi possível salvar as alterações.");
   emitTasksChanged();
+  if (!data?.length) throw new Error(GONE);
 }
+
+/** O banco não acusa erro quando nenhuma linha muda: sem conferir, a tela diria que salvou. */
+const GONE = "Nada mudou: a atividade foi excluída ou você não tem mais acesso a ela.";
 
 /** Os códigos vão no endereço da consulta, que tem limite de tamanho. */
 const IDS_PER_REQUEST = 100;
@@ -355,27 +370,31 @@ const IDS_PER_REQUEST = 100;
 async function forIds(
   ids: string[],
   message: string,
-  run: (part: string[]) => PromiseLike<{ error: unknown }>
+  run: (part: string[]) => PromiseLike<{ data: unknown[] | null; error: unknown }>
 ): Promise<void> {
   if (ids.length === 0) return;
   let failed = false;
+  let changed = 0;
   for (let i = 0; i < ids.length && !failed; i += IDS_PER_REQUEST) {
-    failed = Boolean((await run(ids.slice(i, i + IDS_PER_REQUEST))).error);
+    const { data, error } = await run(ids.slice(i, i + IDS_PER_REQUEST));
+    failed = Boolean(error);
+    changed += data?.length ?? 0;
   }
   // Mesmo com erro no meio, as telas precisam mostrar o que já mudou.
   emitTasksChanged();
   if (failed) throw new Error(message);
+  if (changed === 0) throw new Error(GONE);
 }
 
 export function setTasksCompleted(ids: string[], completed: boolean): Promise<void> {
   return forIds(ids, "Não foi possível atualizar as atividades.", (part) =>
-    supabase.from("atividades").update({ completed }).in("id", part)
+    supabase.from("atividades").update({ completed }).in("id", part).select("id")
   );
 }
 
 export function rescheduleTasks(ids: string[], date: string): Promise<void> {
   return forIds(ids, "Não foi possível reagendar as atividades.", (part) =>
-    supabase.from("atividades").update({ data: date }).in("id", part)
+    supabase.from("atividades").update({ data: date }).in("id", part).select("id")
   );
 }
 
@@ -386,9 +405,19 @@ export async function restoreDates(rows: Pick<AtividadeRow, "id" | "data">[]): P
   for (const [date, ids] of byDate) await rescheduleTasks(ids, date);
 }
 
+/** Muda todas de dia ou nenhuma: se falhar no meio, as que já mudaram voltam para a data delas. */
+export async function moveTasks(rows: Pick<AtividadeRow, "id" | "data">[], date: string): Promise<void> {
+  try {
+    await rescheduleTasks(rows.map((r) => r.id), date);
+  } catch (err) {
+    if (rows.length > IDS_PER_REQUEST) await restoreDates(rows).catch(() => undefined);
+    throw err;
+  }
+}
+
 export function deleteTasks(ids: string[]): Promise<void> {
   return forIds(ids, "Não foi possível excluir as atividades.", (part) =>
-    supabase.from("atividades").delete().in("id", part)
+    supabase.from("atividades").delete().in("id", part).select("id")
   );
 }
 
@@ -396,7 +425,7 @@ export function deleteTasks(ids: string[]): Promise<void> {
 export function updateTasks(ids: string[], patch: Pick<AtividadeRow, "titulo" | "hora" | "prioridade">): Promise<void> {
   const clean = { ...patch, titulo: patch.titulo.trim(), hora: normalizeTime(patch.hora) };
   return forIds(ids, "Não foi possível salvar as próximas atividades.", (part) =>
-    supabase.from("atividades").update(clean).in("id", part)
+    supabase.from("atividades").update(clean).in("id", part).select("id")
   );
 }
 
@@ -444,11 +473,11 @@ export const PERIOD_LABEL: Record<PeriodKey, string> = {
   mes: "Este mês",
   proximos30: "Próximos 30 dias",
   ultimos30: "Últimos 30 dias",
-  atrasadas: "Atrasadas",
+  atrasadas: "Atrasadas (90 dias)",
   personalizado: "Personalizado",
 };
 
-/** Intervalo de datas (inclusive) do período. Atrasadas = até ontem, no último ano. */
+/** Intervalo de datas (inclusive) do período. Atrasadas = até ontem, nos últimos 90 dias (como no Início, no menu e nos avisos). */
 export function periodRange(
   period: PeriodKey,
   today: string = todayIso(),
@@ -468,10 +497,11 @@ export function periodRange(
     case "ultimos30":
       return { from: addDaysIso(today, -30), to: today, onlyPending: false };
     case "atrasadas":
-      return { from: addDaysIso(today, -365), to: addDaysIso(today, -1), onlyPending: true };
+      return { from: addDaysIso(today, -90), to: addDaysIso(today, -1), onlyPending: true };
     case "personalizado": {
-      const from = custom?.from || today;
-      const to = custom?.to && custom.to >= from ? custom.to : from;
+      const from = fixDate(custom?.from || "") ?? today;
+      const end = fixDate(custom?.to || "");
+      const to = end && end >= from ? end : from;
       return { from, to, onlyPending: false };
     }
   }

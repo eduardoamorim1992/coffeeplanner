@@ -1,6 +1,6 @@
 import { isOrganizationActive, requireUser } from "./_lib/auth.js";
 import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
-import { sincronizarValorSemFalhar } from "./_lib/billing.js";
+import { assinaturaBloqueada, sincronizarValorSemFalhar } from "./_lib/billing.js";
 import { podeCadastrar, podeCriarPapel } from "./_lib/roles.js";
 import { gerarSenhaTemporaria } from "./_lib/senha.js";
 import type { ApiRequest, ApiResponse } from "./_lib/http.js";
@@ -35,6 +35,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
     if (!(await isOrganizationActive(caller.organizationId))) {
       return res.status(403).json({ error: "O acesso da sua empresa está suspenso." });
+    }
+    if (await assinaturaBloqueada(caller.organizationId)) {
+      return res.status(403).json({ error: "A assinatura da empresa está vencida. Regularize para cadastrar pessoas." });
     }
   }
 

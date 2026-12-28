@@ -278,7 +278,7 @@ export default function Cadastro() {
             </Link>
           </p>
           {!byInvite ? (
-            <p className="mt-2 text-center text-xs text-zinc-500">
+            <p className="mt-2 text-center text-xs text-zinc-400">
               Foi convidado por alguém? Abra o link que o administrador da sua empresa mandou.
             </p>
           ) : null}

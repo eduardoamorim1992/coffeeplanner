@@ -16,6 +16,7 @@ import {
   isOverdue,
   normalizePriority,
   normalizeTime,
+  fixDate,
   periodRange,
   relativeDayLabel,
   startOfWeekIso,
@@ -163,8 +164,16 @@ describe("períodos", () => {
 
   it("atrasadas termina ontem e só traz pendentes", () => {
     const r = periodRange("atrasadas", TODAY);
+    expect(r.from).toBe("2026-09-20");
     expect(r.to).toBe("2026-12-18");
     expect(r.onlyPending).toBe(true);
+  });
+
+  it("ano com dois dígitos vira 20xx; ano impossível não vale", () => {
+    expect(fixDate("0027-01-05")).toBe("2027-01-05");
+    expect(fixDate("2026-12-19")).toBe("2026-12-19");
+    expect(fixDate("0202-01-05")).toBeNull();
+    expect(fixDate("")).toBeNull();
   });
 
   it("personalizado corrige fim antes do início", () => {

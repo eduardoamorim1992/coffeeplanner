@@ -14,6 +14,7 @@ import {
   useUiState,
 } from "@/lib/uiStore";
 import {
+  MAX_DATE,
   PRIORITIES,
   PRIORITY_LABEL,
   REPEAT_LABEL,
@@ -21,6 +22,7 @@ import {
   createTasks,
   deleteTasks,
   fetchNextSame,
+  fixDate,
   normalizePriority,
   normalizeTime,
   todayIso,
@@ -135,13 +137,19 @@ function TaskDialog() {
       setError("Escolha a data.");
       return;
     }
+    const day = fixDate(date);
+    if (!day) {
+      setError("Confira o ano da data.");
+      return;
+    }
+    setDate(day);
     setBusy(true);
     setError("");
     try {
       if (editing) {
         await updateTask(editing.id, {
           titulo: title,
-          data: date,
+          data: day,
           hora: time || null,
           prioridade: priority,
           completed,
@@ -149,7 +157,7 @@ function TaskDialog() {
         await updateTasks(others, { titulo: title, hora: time || null, prioridade: priority });
         toast.success(others.length > 0 ? `Alterações salvas em ${others.length + 1} atividades` : "Alterações salvas");
       } else {
-        const rows = await createTasks({ title, date, time, priority, repeat });
+        const rows = await createTasks({ title, date: day, time, priority, repeat });
         toast.success(rows.length > 1 ? `${rows.length} atividades criadas` : "Atividade criada");
       }
       closeTaskDialog();
@@ -245,6 +253,7 @@ function TaskDialog() {
               id="task-date"
               type="date"
               value={date}
+              max={MAX_DATE}
               onChange={(e) => setDate(e.target.value)}
               className={inputClass}
             />

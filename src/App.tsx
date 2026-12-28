@@ -43,6 +43,7 @@ import { supabase } from "@/lib/supabase";
 import { getPreferences } from "@/lib/preferences";
 import { watchSession } from "@/lib/sessionWatch";
 import { getMyProfile } from "@/lib/tasks";
+import { LoadError } from "@/components/ui/LoadError";
 import { billingAccess, loadOrgContext } from "@/lib/organization";
 
 /** Logo abaixo da barra do topo (3.5rem, mais o recorte da tela do celular). */
@@ -62,7 +63,7 @@ function HomeRedirect() {
   return to ? <Navigate to={to} replace /> : <PageLoader label="Abrindo…" />;
 }
 
-type Gate = "idle" | "loading" | "ok" | "pending" | "no_profile" | "forbidden" | "no_org" | "suspended" | "billing";
+type Gate = "idle" | "loading" | "ok" | "failed" | "pending" | "no_profile" | "forbidden" | "no_org" | "suspended" | "billing";
 
 function ProtectedRoute({
   children,
@@ -74,6 +75,7 @@ function ProtectedRoute({
 }) {
   const { user, loading: authLoading } = useAuthUser();
   const [gate, setGate] = useState<Gate>("idle");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (authLoading) return;
@@ -96,6 +98,7 @@ function ProtectedRoute({
       if (cancelled) return;
 
       let row = byId;
+      let failed = Boolean(errId);
       if ((errId || !row) && user.email) {
         const email = user.email.trim().toLowerCase();
         const { data: byEmail, error: errEmail } = await supabase
@@ -103,13 +106,14 @@ function ProtectedRoute({
           .select("aprovado, role")
           .eq("email", email)
           .maybeSingle();
-        if (!cancelled && !errEmail && byEmail) {
-          row = byEmail;
-        }
+        if (cancelled) return;
+        if (!errEmail && byEmail) row = byEmail;
+        failed ||= Boolean(errEmail);
       }
 
       if (!row) {
-        setGate("no_profile");
+        // Falha de conexão não é conta sem perfil: a pessoa continua logada.
+        setGate(failed ? "failed" : "no_profile");
         return;
       }
 
@@ -152,7 +156,7 @@ function ProtectedRoute({
     return () => {
       cancelled = true;
     };
-  }, [user?.id, user?.email, authLoading, requireAdmin]);
+  }, [user?.id, user?.email, authLoading, requireAdmin, attempt]);
 
   if (authLoading || (user && gate === "loading")) {
     return <PageLoader label="Carregando sessão…" />;
@@ -173,6 +177,14 @@ function ProtectedRoute({
 
   if (gate === "no_profile") {
     return <Navigate to="/login" replace />;
+  }
+
+  if (gate === "failed") {
+    return (
+      <main className="mx-auto flex min-h-[100dvh] max-w-md items-center p-4">
+        <LoadError message="Não foi possível abrir a sua conta. Confira a conexão." onRetry={() => setAttempt((n) => n + 1)} />
+      </main>
+    );
   }
 
   if (gate === "forbidden") {

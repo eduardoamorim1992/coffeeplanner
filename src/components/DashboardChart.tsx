@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChartTable } from "@/components/ChartTable";
+import { todayIso } from "@/lib/tasks";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { chartMotion } from "@/lib/chartMotion";
 import { kpiCompletedColor, kpiPendingColor, kpiRateColor, rateBarColor } from "@/lib/utils";
@@ -29,6 +30,7 @@ const MONTH_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "S
 
 export function DashboardChart({ calendarData, loading = false }: DashboardChartProps) {
   const now = new Date();
+  const today = todayIso();
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
 
@@ -41,6 +43,8 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
       completed: 0,
       pending: 0,
     }));
+    // O que ainda vai acontecer aparece no gráfico, mas não conta como pendência.
+    let ahead = 0;
     const monthly = MONTH_LABELS.map((month) => ({ month, completed: 0, pending: 0 }));
 
     Object.entries(calendarData).forEach(([date, tasks]) => {
@@ -49,40 +53,42 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
       tasks.forEach((task) => {
         const key = task.completed ? "completed" : "pending";
         monthly[month - 1][key] += 1;
-        if (month === selectedMonth && daily[day - 1]) daily[day - 1][key] += 1;
+        if (month === selectedMonth && daily[day - 1]) {
+          daily[day - 1][key] += 1;
+          if (!task.completed && date > today) ahead += 1;
+        }
       });
     });
 
     const completedTotal = daily.reduce((acc, i) => acc + i.completed, 0);
-    const pendingTotal = daily.reduce((acc, i) => acc + i.pending, 0);
-    const total = completedTotal + pendingTotal;
+    const pendingTotal = daily.reduce((acc, i) => acc + i.pending, 0) - ahead;
+    const due = completedTotal + pendingTotal;
 
     return {
       dailySeries: daily,
       monthlySeries: monthly,
       totals: {
-        total,
+        total: due + ahead,
+        ahead,
+        due,
         completed: completedTotal,
         pending: pendingTotal,
-        rate: total > 0 ? Math.round((completedTotal / total) * 100) : 0,
+        rate: due > 0 ? Math.round((completedTotal / due) * 100) : 0,
       },
     };
-  }, [calendarData, selectedMonth, selectedYear]);
+  }, [calendarData, selectedMonth, selectedYear, today]);
 
   const years = useMemo(() => {
-    const yearSet = new Set<number>();
+    // O ano atual entra sempre: é o que abre escolhido.
+    const yearSet = new Set<number>([Number(today.slice(0, 4))]);
 
     Object.keys(calendarData).forEach((date) => {
       const [year] = date.split("-").map(Number);
       if (!Number.isNaN(year)) yearSet.add(year);
     });
 
-    if (yearSet.size === 0) {
-      yearSet.add(new Date().getFullYear());
-    }
-
     return Array.from(yearSet).sort((a, b) => b - a);
-  }, [calendarData]);
+  }, [calendarData, today]);
 
   const selectedPeriodLabel = `${MONTH_LABELS[selectedMonth - 1]}/${selectedYear}`;
 
@@ -141,6 +147,11 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
         <div className="rounded-lg border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">Total · {selectedPeriodLabel}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{totals.total}</p>
+          {totals.ahead > 0 ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {totals.ahead} ainda por vir
+            </p>
+          ) : null}
         </div>
         <div className="rounded-lg border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">Concluídas</p>
@@ -152,9 +163,9 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
         </div>
         <div className="rounded-lg border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">Conclusão</p>
-          <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiRateColor(totals.rate, totals.total)}`}>{totals.rate}%</p>
+          <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiRateColor(totals.rate, totals.due)}`}>{totals.due > 0 ? `${totals.rate}%` : "—"}</p>
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
-            <div className={`h-full rounded-full ${rateBarColor(totals.rate, totals.total)}`} style={{ width: `${totals.rate}%` }} />
+            <div className={`h-full rounded-full ${rateBarColor(totals.rate, totals.due)}`} style={{ width: `${totals.rate}%` }} />
           </div>
         </div>
       </div>

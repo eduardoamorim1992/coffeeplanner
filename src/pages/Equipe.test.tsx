@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
     ],
     isAdmin: false,
     isManager: true,
-    monitoredIds: [] as string[],
+    monitoredIds: ["ana", "bruno"] as string[],
   },
 }));
 

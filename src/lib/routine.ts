@@ -37,8 +37,10 @@ export function parseRoutine(text: string): RoutineItem[] {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/^[\s\-*•·]+/, "").trim();
     if (!line) continue;
-    const m = /^(\d{1,2})(?::(\d{2})|h(\d{2})?)\s*(?:[-–—:]\s*)?(.+)$/i.exec(line);
-    const time = m ? normalizeTime(`${m[1]}:${m[2] ?? m[3] ?? "00"}`) : null;
+    const m = /^(\d{1,2})(?::(\d{2})|h(\d{2})?(?![a-zà-ú]))\s*(?:[-–—:]\s*)?(.+)$/i.exec(line);
+    // "2h de estudo" é duração, não horário.
+    const duration = m && !m[2] && /^\s*de\s/i.test(m[4]);
+    const time = m && !duration ? normalizeTime(`${m[1]}:${m[2] ?? m[3] ?? "00"}`) : null;
     const title = (time && m ? m[4] : line).trim().slice(0, 300);
     const key = `${time ?? ""}|${title.toLowerCase()}`;
     if (!title || seen.has(key)) continue;
@@ -197,11 +199,15 @@ export async function lastActiveDay(userId: string, today: string = todayIso()):
     .select("data")
     .eq("user_id", userId)
     .lt("data", today)
+    // As do Outlook chegam sozinhas pela sincronização: copiar duplicaria.
+    .not("titulo", "like", "[Outlook]%")
     .order("data", { ascending: false })
     .limit(1);
   if (error) throw error;
   const day = (data as { data: string }[] | null)?.[0]?.data;
-  return day ? fetchTasks({ userIds: [userId], from: day, to: day }) : [];
+  if (!day) return [];
+  const rows = await fetchTasks({ userIds: [userId], from: day, to: day });
+  return rows.filter((r) => !r.titulo.startsWith("[Outlook]"));
 }
 
 /** Copia as atividades para outro dia, sem as que já existem nele. */

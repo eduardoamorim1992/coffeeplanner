@@ -229,6 +229,7 @@ export default function AppSidebar() {
   const [lateByPerson, setLateByPerson] = useCached("lateByPerson");
   const [me, setMe] = useCached("me");
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [peopleFailed, setPeopleFailed] = useState(false);
   const [pendingShareCount, setPendingShareCount] = useCached("shareRequests");
   const [overdueCount, setOverdueCount] = useCached("overdue");
   const [filter, setFilter] = useState("");
@@ -266,12 +267,19 @@ export default function AppSidebar() {
   useEffect(() => {
     setDirectory({
       me: me ? { id: me.id, nome: me.nome, role: me.role } : null,
-      people: users.map((u) => ({ id: u.id, nome: u.nome, role: u.role })),
+      people: users.map((u) => ({
+        id: u.id,
+        nome: u.nome,
+        role: u.role,
+        // O admin entra mesmo sem aprovação.
+        pending: u.aprovado === false && u.role !== "admin",
+      })),
       isAdmin,
       isManager,
       monitoredIds,
+      failed: peopleFailed,
     });
-  }, [users, me, isAdmin, isManager, monitoredIds]);
+  }, [users, me, isAdmin, isManager, monitoredIds, peopleFailed]);
 
   // Fecha o menu do perfil ao clicar fora.
   useEffect(() => {
@@ -304,12 +312,13 @@ export default function AppSidebar() {
   const authEmail = user?.email ?? null;
 
   // Pessoas que o usuário pode ver, conforme o cargo.
-  const loadUsers = useCallback(async () => {
+  const fetchPeople = useCallback(async () => {
     if (!authId || !authEmail) return;
     // Resposta que chega depois de sair da conta não vale.
     const stale = () => cacheOwner !== authId;
 
-    const { data: meData } = await supabase.from("users").select("*").eq("email", authEmail).single();
+    const { data: meData, error: meError } = await supabase.from("users").select("*").eq("email", authEmail).maybeSingle();
+    if (meError) throw meError;
     if (!meData || stale()) return;
     setMe(meData as UserRow);
 
@@ -324,8 +333,10 @@ export default function AppSidebar() {
         .eq("status", "pending"),
       isLead
         ? supabase.from("user_managers").select("user_id").eq("manager_id", meData.id)
-        : Promise.resolve({ data: [] as { user_id: string }[] }),
+        : Promise.resolve({ data: [] as { user_id: string }[], error: null }),
     ]);
+    // Sem esta lista, a equipe pareceria ter uma pessoa só.
+    if (relations.error) throw relations.error;
     if (stale()) return;
     setPendingShareCount(requests.error ? 0 : requests.count ?? 0);
     const team = [...new Set((relations.data ?? []).map((r) => r.user_id as string))];
@@ -334,15 +345,20 @@ export default function AppSidebar() {
     if (role === "admin") {
       // Admin → todos para a busca, a tela Equipe e as datas de cadastro;
       // na lista lateral, só quem ele acompanha + quem compartilhou com ele.
-      const { data } = await supabase.from("users").select("id, nome, role, created_at, ultimo_pagamento").order("nome");
+      const { data, error } = await supabase
+        .from("users")
+        .select("id, nome, role, aprovado, created_at, ultimo_pagamento")
+        .order("nome");
+      if (error) throw error;
       list = (data as UserRow[] | null) ?? [];
     } else {
       // Gestor → equipe + quem autorizou; demais → a própria conta + quem autorizou.
       const ids = [...new Set([meData.id as string, ...team, ...sharedIds])];
-      const { data } =
+      const { data, error } =
         ids.length > 1
-          ? await supabase.from("users").select("id, nome, role").in("id", ids).order("nome")
-          : { data: null };
+          ? await supabase.from("users").select("id, nome, role, aprovado").in("id", ids).order("nome")
+          : { data: null, error: null };
+      if (error) throw error;
       list = (data as UserRow[] | null) ?? [meData as UserRow];
     }
     if (stale()) return;
@@ -351,6 +367,17 @@ export default function AppSidebar() {
     setUsers(list);
     cache.peopleAt = Date.now();
   }, [authId, authEmail, setMe, setMonitoredIds, setPendingShareCount, setSidebarScope, setUsers]);
+
+  const loadUsers = useCallback(async () => {
+    try {
+      await fetchPeople();
+      setPeopleFailed(false);
+    } catch (err) {
+      // A lista que já estava na tela continua valendo.
+      console.error("menu: pessoas", err);
+      setPeopleFailed(true);
+    }
+  }, [fetchPeople]);
 
   // Atrasadas por pessoa (número ao lado do nome), numa consulta só.
   const loadLate = useCallback(async () => {
@@ -598,7 +625,7 @@ export default function AppSidebar() {
                               ? "absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500"
                               : "ml-auto text-[11px] tabular-nums text-amber-700 dark:text-amber-400"
                           }
-                          title={lateText}
+                          title={`${lateText} nos últimos 90 dias`}
                         >
                           {collapsed ? null : <span aria-hidden>{late > 99 ? "99+" : late}</span>}
                           <span className="sr-only">{lateText}</span>

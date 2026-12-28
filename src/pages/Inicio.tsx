@@ -21,6 +21,7 @@ import { Card, EmptyState, StatTile } from "@/components/ui/Card";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { PriorityDot, TaskCheck } from "@/components/tasks/TaskBits";
+import { InviteTeamCard } from "@/components/team/InviteTeamCard";
 import { RoutineStarter } from "@/components/tasks/RoutineStarter";
 import { StreakCard } from "@/components/StreakCard";
 import { WeekBarsChart } from "@/components/WeekBarsChart";
@@ -35,10 +36,10 @@ import {
   deleteTasks,
   fetchTasks,
   getMyProfile,
+  moveTasks,
   normalizeTime,
   parseIso,
   relativeDayLabel,
-  rescheduleTasks,
   restoreDates,
   setTasksCompleted,
   startOfWeekIso,
@@ -165,11 +166,13 @@ export default function Inicio() {
     [weekRows, weekStart]
   );
 
-  async function withBusy(ids: string[], fn: () => Promise<void>) {
+  /** Se não salvar, `undo` devolve a tela ao que era: sem internet, recarregar não resolve. */
+  async function withBusy(ids: string[], fn: () => Promise<void>, undo: () => void) {
     setBusy((prev) => new Set([...prev, ...ids]));
     try {
       await fn();
     } catch (err) {
+      undo();
       toast.error(err instanceof Error ? err.message : "Não foi possível concluir a ação.");
       void load();
     } finally {
@@ -179,6 +182,13 @@ export default function Inicio() {
         return next;
       });
     }
+  }
+
+  /** Volta as linhas ao que eram antes da mudança que não salvou. */
+  function putBack(list: AtividadeRow[], late: AtividadeRow[]) {
+    const old = new Map(list.map((r) => [r.id, r]));
+    setRows((prev) => prev.map((r) => old.get(r.id) ?? r));
+    setOverdue((prev) => [...prev.filter((r) => !old.has(r.id)), ...late].sort(compareByDateTime));
   }
 
   function toggle(row: AtividadeRow) {
@@ -191,21 +201,22 @@ export default function Inicio() {
       await setTasksCompleted([row.id], next);
       // A atrasada some da lista ao ser concluída: dá para voltar atrás.
       if (late) toastUndo("Atividade concluída", () => setTasksCompleted([row.id], false));
-    });
+    }, () => putBack([row], late ? [row] : []));
   }
 
   function moveTo(list: AtividadeRow[], day: "hoje" | "amanhã") {
     const ids = list.map((r) => r.id);
     const date = day === "hoje" ? today : addDaysIso(today, 1);
+    const late = overdue.filter((r) => ids.includes(r.id));
     setOverdue((prev) => prev.filter((r) => !ids.includes(r.id)));
     setRows((prev) => prev.map((r) => (ids.includes(r.id) ? { ...r, data: date } : r)));
     void withBusy(ids, async () => {
-      await rescheduleTasks(ids, date);
+      await moveTasks(list, date);
       toastUndo(
         ids.length === 1 ? `Atividade movida para ${day}` : `${ids.length} atividades movidas para ${day}`,
         () => restoreDates(list)
       );
-    });
+    }, () => putBack(list, late));
   }
 
   async function copyPrevious() {
@@ -272,6 +283,8 @@ export default function Inicio() {
           </div>
         </div>
       ) : null}
+
+      {firstTime || !loaded ? null : <InviteTeamCard />}
 
       <EnableNotificationsCard />
 
@@ -549,11 +562,19 @@ function TaskLine({
         <p className={`line-clamp-2 break-words text-sm sm:line-clamp-1 ${row.completed ? "text-muted-foreground line-through" : ""}`}>
           {cleanTitle(row.titulo)}
         </p>
+        {/* No celular, dia e horário ficam embaixo: ao lado, espremem o nome. */}
+        {showDate || time ? (
+          <p className="mt-0.5 text-xs text-muted-foreground sm:hidden">
+            {showDate ? <span className="text-amber-700 dark:text-amber-400">{relativeDayLabel(row.data, today)}</span> : null}
+            {showDate && time ? " · " : null}
+            {time}
+          </p>
+        ) : null}
       </div>
       {showDate ? (
-        <span className="shrink-0 text-xs text-amber-700 dark:text-amber-400">{relativeDayLabel(row.data, today)}</span>
+        <span className="hidden shrink-0 text-xs text-amber-700 dark:text-amber-400 sm:inline">{relativeDayLabel(row.data, today)}</span>
       ) : null}
-      {time ? <span className="shrink-0 font-mono text-xs text-muted-foreground">{time}</span> : null}
+      {time ? <span className="hidden shrink-0 sm:inline font-mono text-xs text-muted-foreground">{time}</span> : null}
       {extra}
       <button
         type="button"

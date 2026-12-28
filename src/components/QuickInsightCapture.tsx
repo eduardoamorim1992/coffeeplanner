@@ -63,7 +63,6 @@ type SpeechRec = {
 
 type QuickInsightCaptureProps = {
   contextLabel: string;
-  reserveMobileNav?: boolean;
 };
 
 function isTypingTarget(el: EventTarget | null): boolean {
@@ -368,6 +367,8 @@ function InsightListCard({
   const { notify } = useDesktopNotify();
   const [body, setBody] = useState(it.text);
   const [savingBody, setSavingBody] = useState(false);
+  /** Primeiro toque na lixeira pergunta; o segundo exclui. */
+  const [asking, setAsking] = useState(false);
   const completed = Boolean(it.completedAt);
 
   useEffect(() => {
@@ -387,12 +388,25 @@ function InsightListCard({
     const { error } = await updateQuickInsightBody(it.id, t);
     setSavingBody(false);
     if (error) {
+      // O texto continua na tela: sair do campo de novo tenta outra vez.
       toast.error(error);
-      setBody(it.text);
       return;
     }
     await onRefresh();
   };
+
+  // Fechar o painel com Esc não tira o foco do campo: salva o que ficou por salvar.
+  const pending = useRef("");
+  pending.current = !completed && !savingBody && body.trim() !== it.text ? body.trim() : "";
+  useEffect(
+    () => () => {
+      if (!pending.current) return;
+      void updateQuickInsightBody(it.id, pending.current).then(({ error }) => {
+        if (error) toast.error("A alteração da anotação não foi salva", { description: error });
+      });
+    },
+    [it.id]
+  );
 
   const complete = async () => {
     const { error } = await markQuickInsightCompleted(it.id);
@@ -439,6 +453,7 @@ function InsightListCard({
             minute: "2-digit",
           })}
         </time>
+        {savingBody ? <span className="ms-auto">Salvando…</span> : null}
         {completed && it.completedAt ? (
           <>
             <span>·</span>
@@ -461,9 +476,6 @@ function InsightListCard({
         )}
         aria-label="Texto da anotação"
       />
-      {savingBody ? (
-        <p className="mb-1 text-[10px] text-muted-foreground">Salvando…</p>
-      ) : null}
 
       <div className="mt-1 flex flex-wrap gap-1">
         {it.tags.map((slug, ti) => {
@@ -519,12 +531,20 @@ function InsightListCard({
           </button>
           <button
             type="button"
-            onClick={() => onRemove(it.id)}
-            className="rounded-lg p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            onClick={() => {
+              if (!asking) return setAsking(true);
+              pending.current = "";
+              onRemove(it.id);
+            }}
+            onBlur={() => setAsking(false)}
+            className={cn(
+              "rounded-lg p-1.5 hover:bg-destructive/10 hover:text-destructive",
+              asking ? "px-2 text-xs font-semibold text-destructive" : "text-muted-foreground"
+            )}
             title="Excluir"
-            aria-label="Excluir anotação"
+            aria-label={asking ? "Confirmar exclusão da anotação" : "Excluir anotação"}
           >
-            <Trash2 className="h-4 w-4" />
+            {asking ? "Excluir mesmo?" : <Trash2 className="h-4 w-4" />}
           </button>
         </div>
       </div>
@@ -534,7 +554,6 @@ function InsightListCard({
 
 export function QuickInsightCapture({
   contextLabel,
-  reserveMobileNav = false,
 }: QuickInsightCaptureProps) {
   const { notify } = useDesktopNotify();
   const location = useLocation();
@@ -645,6 +664,7 @@ export function QuickInsightCapture({
   };
 
   const handleSave = async () => {
+    if (saving) return;
     const text = draft.trim();
     if (!text) {
       toast.message("Escreva algo antes de salvar", {
@@ -695,6 +715,16 @@ export function QuickInsightCapture({
       });
     }
     textareaRef.current?.focus();
+  };
+
+  /** Fechar com texto escrito salva a anotação; se falhar, o texto continua no campo. */
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    if (next) return;
+    stopListening();
+    const text = draft.trim();
+    const onlyShortcut = textTemplates.some((t) => t.prefix.trim() === text);
+    if (text && !onlyShortcut) void handleSave();
   };
 
   const removeOne = async (id: string) => {
@@ -838,27 +868,9 @@ export function QuickInsightCapture({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="Anotação rápida"
-        aria-label="Anotação rápida"
-        className={cn(
-          // No computador o acesso fica na barra do topo (ícone de lâmpada).
-          "fixed z-30 flex h-12 w-12 items-center justify-center rounded-full md:hidden",
-          "bg-primary text-primary-foreground shadow-lg shadow-black/25 transition",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-          reserveMobileNav
-            ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-4"
-            : "bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-4"
-        )}
-      >
-        <Lightbulb className="h-5 w-5" strokeWidth={2} />
-      </button>
-
       <Drawer.Root
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={changeOpen}
         direction={drawerDir}
         shouldScaleBackground={isMobile}
       >
@@ -1074,13 +1086,6 @@ export function QuickInsightCapture({
                   ) : null}
                 </div>
 
-                {hint ? (
-                  <p className="flex gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-950 dark:text-amber-100">
-                    <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                    {hint}
-                  </p>
-                ) : null}
-
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -1095,12 +1100,20 @@ export function QuickInsightCapture({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setOpen(false)}
+                    onClick={() => changeOpen(false)}
                     className="rounded-lg border border-border bg-muted/50 px-4 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted"
                   >
                     Fechar
                   </button>
                 </div>
+
+                {/* Embaixo dos botões: aparecer aqui não tira o botão do lugar. */}
+                {hint ? (
+                  <p className="flex gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-950 dark:text-amber-100">
+                    <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    {hint}
+                  </p>
+                ) : null}
 
                 <div className="border-t border-border pt-3">
                   <div className="mb-2 flex flex-wrap items-center gap-2">

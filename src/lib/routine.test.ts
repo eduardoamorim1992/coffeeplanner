@@ -23,10 +23,12 @@ vi.mock("@/lib/supabase", () => ({
           };
         },
         delete: () => ({
-          in: async (_c: string, ids: string[]) => {
-            db.deleted.push(...ids);
-            return { error: null };
-          },
+          in: (_c: string, ids: string[]) => ({
+            select: async () => {
+              db.deleted.push(...ids);
+              return { data: ids.map((id) => ({ id })), error: null };
+            },
+          }),
         }),
       };
       return q;
@@ -138,5 +140,16 @@ describe("repetir uma atividade em dias da semana", () => {
     const out = repeatDates("2026-12-28", new Set([1, 5]), TODAY);
     expect(out).toEqual(["2027-01-04", "2027-01-08", "2027-01-11", "2027-01-15", "2027-01-18", "2027-01-22"]);
     expect(repeatDates("2026-12-21", new Set([1]), TODAY)).toEqual(["2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18"]);
+  });
+});
+
+describe("parseRoutine com duração", () => {
+  it("não confunde duração com horário", () => {
+    expect(parseRoutine("2h de estudo\n1hora de leitura\n9h Reunião\n8h30 Abrir o caixa")).toEqual([
+      { title: "2h de estudo", time: null },
+      { title: "1hora de leitura", time: null },
+      { title: "Reunião", time: "09:00" },
+      { title: "Abrir o caixa", time: "08:30" },
+    ]);
   });
 });

@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BadgeCheck, Building2, CreditCard, ExternalLink, FileText, LogOut, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { signOutHere } from "@/lib/signOut";
@@ -120,8 +121,8 @@ export default function AssinaturaPendente() {
             <span>{status.empresa}</span>
             <span className="text-lg font-semibold text-white">{m ? formatarReais(m.valor) : ""}/mês</span>
           </div>
-          {m ? <p className="mt-1 text-xs text-zinc-500">{descreverMensalidade(m)}</p> : null}
-          <p className="mt-2 text-xs text-zinc-500">
+          {m ? <p className="mt-1 text-xs text-zinc-400">{descreverMensalidade(m)}</p> : null}
+          <p className="mt-2 text-xs text-zinc-400">
             Individual {formatarReais(PRECOS.individual)} · Equipe {formatarReais(PRECOS.equipe)} (gestor + {PRECOS.incluidasNaEquipe - 1}) · colaborador a
             mais {formatarReais(PRECOS.porPessoaExtra)}
           </p>
@@ -191,6 +192,12 @@ export default function AssinaturaPendente() {
         >
           <LogOut size={16} aria-hidden /> Sair da conta
         </button>
+        <p className="text-center text-xs text-zinc-400">
+          Dúvida com o pagamento?{" "}
+          <Link to="/contato" className="font-medium text-white hover:text-primary">
+            Fale com a gente
+          </Link>
+        </p>
       </div>
     </AuthLayout>
   );

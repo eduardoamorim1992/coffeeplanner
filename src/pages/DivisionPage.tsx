@@ -304,7 +304,7 @@ function Agenda({
         )}
       </div>
 
-      <QuickInsightCapture contextLabel={name} reserveMobileNav={!denied} />
+      <QuickInsightCapture contextLabel={name} />
     </div>
   );
 }

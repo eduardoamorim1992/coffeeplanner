@@ -8,11 +8,11 @@ import { EmptyState, StatTile } from "@/components/ui/Card";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { inputClass } from "@/components/ui/Modal";
-import { addDaysIso, downloadCsv, fetchTasks, formatDateBR, summarizeTasks, toCsv, type TaskSummary } from "@/lib/tasks";
+import { addDaysIso, downloadCsv, fetchTasks, formatDateBR, normalizeText, summarizeTasks, toCsv, type TaskSummary } from "@/lib/tasks";
 import { kpiRateColor, rateBarColor, rateLevel } from "@/lib/utils";
 import { useAutoReload } from "@/hooks/useAutoReload";
 import { useToday } from "@/hooks/useToday";
-import { initials, requestDirectoryRefresh, roleLabel, useDirectory } from "@/lib/teamDirectory";
+import { initials, requestDirectoryRefresh, roleLabel, teamOf, useDirectory } from "@/lib/teamDirectory";
 import { supabase } from "@/lib/supabase";
 import { rpcErrorMessage, useOrgContext, whatsappShareUrl } from "@/lib/organization";
 import { NovoColaboradorModal } from "@/components/team/NovoColaboradorModal";
@@ -46,7 +46,11 @@ function nudgeUrl(nome: string): string {
 
 export default function Equipe() {
   const navigate = useNavigate();
-  const { me, people, isAdmin, isManager, monitoredIds } = useDirectory();
+  const dir = useDirectory();
+  const { me, isAdmin, isManager, monitoredIds, failed } = dir;
+  const people = useMemo(() => teamOf(dir), [dir]);
+  // Não deu para saber quem é da equipe: melhor dizer isso do que mostrar "1 pessoa".
+  const noPeople = Boolean(failed) && people.length === 0;
   const org = useOrgContext();
   const company = org.context?.organization ?? null;
   // Empresa que paga mensalidade (não é cortesia): mostra o custo ao cadastrar.
@@ -80,7 +84,7 @@ export default function Equipe() {
 
   const key = [peopleKey, from, today].join("|");
   // Sem os dados deste período, todo mundo pareceria "sem atividades".
-  const blank = !loading && loadedKey !== key;
+  const blank = noPeople || (!loading && loadedKey !== key);
 
   // Só a resposta da busca mais recente vale.
   const reqRef = useRef(0);
@@ -125,17 +129,16 @@ export default function Equipe() {
   }, [people, tasks, me?.id, today]);
 
   const visible = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    const list = term ? rows.filter((r) => r.nome.toLowerCase().includes(term)) : rows;
+    const term = normalizeText(q.trim());
+    const list = term ? rows.filter((r) => normalizeText(r.nome).includes(term)) : rows;
     const dir = sortDir === "asc" ? 1 : -1;
     return [...list].sort((a, b) => {
+      // Quem não tem atividades não tem conclusão: fica no fim nos dois sentidos.
+      if (sortKey === "rate" && !a.total !== !b.total) return a.total ? -1 : 1;
       const c =
         sortKey === "nome"
           ? a.nome.localeCompare(b.nome, "pt-BR")
-          : sortKey === "rate"
-            ? // Quem não tem atividades vai para o fim.
-              (a.total ? a.rate : 101) - (b.total ? b.rate : 101)
-            : a[sortKey] - b[sortKey];
+          : a[sortKey] - b[sortKey];
       return (c || a.nome.localeCompare(b.nome, "pt-BR")) * dir;
     });
   }, [rows, q, sortKey, sortDir]);
@@ -249,7 +252,7 @@ export default function Equipe() {
             <StatTile
               label="Atrasadas"
               value={totals.overdue}
-              hint="Pendentes de dias anteriores"
+              hint={`Pendentes dos últimos ${days} dias`}
               icon={<AlarmClock />}
               tone={totals.overdue ? "warning" : "default"}
               to={totals.overdue ? lateUrl("equipe") : undefined}
@@ -259,7 +262,11 @@ export default function Equipe() {
         )}
       </div>
 
-      {error ? <LoadError message={error} onRetry={load} /> : null}
+      {noPeople ? (
+        <LoadError message="Não foi possível carregar a sua equipe." onRetry={requestDirectoryRefresh} />
+      ) : error ? (
+        <LoadError message={error} onRetry={load} />
+      ) : null}
 
       <div className={`overflow-hidden rounded-lg border border-border bg-card ${blank ? "hidden" : ""}`}>
         <div className="flex items-center gap-2 border-b border-border p-3">

@@ -11,7 +11,7 @@ import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/Card";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { MANAGER_ROLES, initials, roleLabel } from "@/lib/teamDirectory";
-import { confirmDiscard } from "@/lib/uiStore";
+import { confirmAction, confirmDiscard } from "@/lib/uiStore";
 import type { UserManagerRow, UserRow } from "@/types/db";
 import { LeadsPanel } from "@/components/LeadsPanel";
 import { OrganizationsPanel } from "@/components/admin/OrganizationsPanel";
@@ -550,7 +550,23 @@ export default function AdminUsers() {
   }
 
   // O banco recusa com uma mensagem legível (ex.: tirar o último admin da empresa).
-  async function updateRole(id: string, newRole: string) {
+  async function updateRole(u: UserRow, newRole: string) {
+    const id = u.id;
+    // Virar ou deixar de ser admin muda tudo o que a pessoa vê: um toque errado na lista não basta.
+    if (newRole === "admin" || u.role === "admin") {
+      const gives = newRole === "admin";
+      const ok = await confirmAction({
+        title: gives ? `Tornar ${u.nome} administrador?` : isMe(u) ? "Deixar de ser administrador?" : `Tirar ${u.nome} da administração?`,
+        description: gives
+          ? "Administradores veem e alteram as atividades de todos, mudam cargos, excluem contas e cuidam do pagamento."
+          : isMe(u)
+            ? "Você perde o acesso a esta tela. Só outro administrador pode devolver."
+            : "A pessoa deixa de ver a empresa toda, e os convites que ela criou param de valer.",
+        confirmLabel: gives ? "Tornar administrador" : "Confirmar",
+        tone: gives ? undefined : "danger",
+      });
+      if (!ok) return;
+    }
     setErrorMessage("");
     const { error } = await supabase
       .from("users")
@@ -659,7 +675,7 @@ export default function AdminUsers() {
   );
 
   const roleSelect = (u: UserRow) => (
-    <select value={u.role} onChange={(e) => void updateRole(u.id, e.target.value)} aria-label={`Papel de ${u.nome}`} className={selectCls}>
+    <select value={u.role} onChange={(e) => void updateRole(u, e.target.value)} aria-label={`Papel de ${u.nome}`} className={selectCls}>
       {ROLES.map((r) => (
         <option key={r} value={r}>
           {roleLabel(r)}
@@ -938,7 +954,7 @@ export default function AdminUsers() {
                         Papel
                         <select
                           value={u.role || "assistente"}
-                          onChange={(e) => updateRole(u.id, e.target.value)}
+                          onChange={(e) => void updateRole(u, e.target.value)}
                           title="Papel informado no cadastro — confira antes de aprovar"
                           className={`${selectCls} ${["diretor", "gerente", "admin"].includes(u.role) ? "border-amber-500/70" : ""}`}
                         >

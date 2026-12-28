@@ -4,7 +4,7 @@ import { onTasksChanged } from "@/lib/taskEvents";
 /** Voltar para a aba depois desse tempo busca os dados de novo. */
 const STALE_MS = 60_000;
 
-/** Recarrega a tela quando uma atividade muda em outro lugar e ao voltar para a aba. */
+/** Recarrega a tela quando uma atividade muda em outro lugar ao voltar para a aba e quando a internet volta. */
 export function useAutoReload(load: () => void, enabled = true): void {
   useEffect(() => {
     if (!enabled) return;
@@ -21,10 +21,12 @@ export function useAutoReload(load: () => void, enabled = true): void {
     const onVisible = () => {
       if (!document.hidden && Date.now() - last > STALE_MS) run();
     };
+    window.addEventListener("online", run);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       off();
       window.clearTimeout(timer);
+      window.removeEventListener("online", run);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [load, enabled]);

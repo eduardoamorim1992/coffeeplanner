@@ -59,6 +59,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   const appId: string = target.id;
 
+  // Os convites que a pessoa criou param de valer: com um deles ela voltaria à empresa.
+  if (caller.multiOrg) {
+    const { error } = await admin
+      .from("organization_invites")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("created_by", appId)
+      .is("revoked_at", null);
+    if (error) {
+      console.error("delete-user: convites", error);
+      return res.status(500).json({ error: "Falha ao cancelar os convites dessa pessoa. Nada foi excluído." });
+    }
+  }
+
   // Dados ligados ao id de public.users.
   const cleanup: Array<{ table: string; column: string }> = [
     { table: "atividades", column: "user_id" },

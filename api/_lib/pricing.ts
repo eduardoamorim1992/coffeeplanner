@@ -209,5 +209,8 @@ export function billingAccess(
     const v = new Date(iso).getTime();
     return !Number.isNaN(v) && v > t;
   };
-  return ate(org.trialEndsAt) || ate(org.pagoAte) ? "ok" : "bloqueada";
+  // O teste vale o último dia inteiro, que é também o vencimento da primeira fatura.
+  const ultimoDia = diaDe(org.trialEndsAt);
+  const emTeste = ultimoDia !== null && ultimoDia >= diaEmSaoPaulo(now);
+  return emTeste || ate(org.pagoAte) ? "ok" : "bloqueada";
 }

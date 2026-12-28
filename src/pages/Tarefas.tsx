@@ -29,6 +29,7 @@ import {
   PERIOD_LABEL,
   PRIORITY_LABEL,
   STATUS_LABEL,
+  addDaysIso,
   cleanTitle,
   compareByDateTime,
   deleteTasks,
@@ -42,7 +43,7 @@ import {
   normalizeTime,
   periodRange,
   relativeDayLabel,
-  rescheduleTasks,
+  moveTasks,
   restoreDates,
   setTasksCompleted,
   taskStatus,
@@ -51,7 +52,7 @@ import {
   type TaskFilters,
 } from "@/lib/tasks";
 import { confirmAction, openEditTask, openNewTask } from "@/lib/uiStore";
-import { useDirectory } from "@/lib/teamDirectory";
+import { teamOf, useDirectory } from "@/lib/teamDirectory";
 import { toastUndo } from "@/lib/undoToast";
 import { useAutoReload } from "@/hooks/useAutoReload";
 import { useToday } from "@/hooks/useToday";
@@ -69,7 +70,8 @@ const selectClass =
 
 export default function Tarefas() {
   const [params, setParams] = useSearchParams();
-  const { people, isAdmin, isManager } = useDirectory();
+  const dir = useDirectory();
+  const { people, isAdmin, isManager, monitoredIds } = dir;
 
   const period = (PERIODS.includes(params.get("periodo") as PeriodKey) ? params.get("periodo") : "semana") as PeriodKey;
   const status = (params.get("status") || "todas") as TaskFilters["status"];
@@ -89,6 +91,8 @@ export default function Tarefas() {
   // No celular, as caixas de seleção só aparecem quando a pessoa pede.
   const [selecting, setSelecting] = useState(false);
   const [busy, setBusy] = useState<Set<string>>(new Set());
+  /** Ação em massa em andamento: um toque repetido não pode acionar outra. */
+  const [bulkBusy, setBulkBusy] = useState(false);
   // Atrasadas primeiro, depois pendentes e concluídas.
   const [sortKey, setSortKey] = useState<SortKey>("status");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -120,7 +124,7 @@ export default function Tarefas() {
   );
 
   // Só recarrega por mudança na equipe quando a lista mostra a equipe.
-  const teamKey = resp === "equipe" ? people.map((p) => p.id).join(",") : "";
+  const teamKey = resp === "equipe" ? teamOf(dir).map((p) => p.id).join(",") : "";
 
   const key = [resp, teamKey, range.from, range.to, range.onlyPending].join("|");
   // A busca falhou e o que há em mãos é de outro período ou pessoa: não mostrar como se fosse deste.
@@ -187,7 +191,9 @@ export default function Tarefas() {
   const showOwner = resp !== "eu";
 
   const isMine = (r: AtividadeRow) => Boolean(me && r.user_id === me.id);
-  const selectableOnPage = pageRows.filter(isMine);
+  // Mesma regra do banco: as próprias, as da equipe de quem é gestor e, para o admin, todas.
+  const canEdit = (r: AtividadeRow) => isMine(r) || isAdmin || (isManager && monitoredIds.includes(r.user_id || ""));
+  const selectableOnPage = pageRows.filter(canEdit);
   const allOnPageSelected = selectableOnPage.length > 0 && selectableOnPage.every((r) => selected.has(r.id));
   const selectedIds = [...selected];
 
@@ -219,6 +225,8 @@ export default function Tarefas() {
       // Concluída, ela muda de lugar na lista: dá para voltar atrás.
       if (next) toastUndo("Atividade concluída", () => setTasksCompleted([r.id], false));
     } catch (err) {
+      // Sem internet, recarregar não resolve: a linha volta ao que era.
+      setRows((prev) => prev.map((x) => (x.id === r.id ? { ...x, completed: r.completed } : x)));
       toast.error(err instanceof Error ? err.message : "Não foi possível concluir a ação.");
       void load();
     } finally {
@@ -241,7 +249,8 @@ export default function Tarefas() {
 
   async function bulk(action: "concluir" | "reabrir" | "hoje" | "excluir") {
     const ids = selectedIds;
-    if (ids.length === 0) return;
+    if (ids.length === 0 || bulkBusy) return;
+    setBulkBusy(true);
     const n = ids.length;
     const plural = n === 1 ? "" : "s";
     const chosen = rows.filter((r) => selected.has(r.id));
@@ -257,7 +266,7 @@ export default function Tarefas() {
         await deleteTasks(ids);
         toast.success(`${n} atividade${plural} excluída${plural}`);
       } else if (action === "hoje") {
-        await rescheduleTasks(ids, today);
+        await moveTasks(chosen, today);
         toastUndo(`${n} atividade${plural} movida${plural} para hoje`, () => restoreDates(chosen));
       } else {
         const done = action === "concluir";
@@ -269,6 +278,8 @@ export default function Tarefas() {
       setSelecting(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível concluir a ação.");
+    } finally {
+      setBulkBusy(false);
     }
   }
 
@@ -298,6 +309,18 @@ export default function Tarefas() {
     }
     return { pend, late, done };
   }, [filtered, today]);
+
+  // A busca só olha o período escolhido: sem resultado, dá para procurar de um ano atrás a um ano à frente.
+  const wide = { from: addDaysIso(today, -365), to: addDaysIso(today, 365) };
+  const wideSearch = range.from <= wide.from && range.to >= wide.to;
+  function searchWide() {
+    const next = new URLSearchParams(params);
+    next.set("periodo", "personalizado");
+    next.set("de", wide.from);
+    next.set("ate", wide.to);
+    next.set("q", q.trim());
+    setParams(next, { replace: true });
+  }
 
   const hasFilters = status !== "todas" || prioridade !== "todas" || q.trim() !== "";
 
@@ -403,16 +426,16 @@ export default function Tarefas() {
             {selectedIds.length} selecionada{selectedIds.length === 1 ? "" : "s"}
           </span>
           <div className="flex flex-wrap items-center gap-1.5 sm:ml-2">
-            <ActionButton onClick={() => void bulk("concluir")} icon={<CheckCheck aria-hidden />}>
+            <ActionButton disabled={bulkBusy} onClick={() => void bulk("concluir")} icon={<CheckCheck aria-hidden />}>
               Concluir
             </ActionButton>
-            <ActionButton onClick={() => void bulk("reabrir")} icon={<RotateCcw aria-hidden />}>
+            <ActionButton disabled={bulkBusy} onClick={() => void bulk("reabrir")} icon={<RotateCcw aria-hidden />}>
               Reabrir
             </ActionButton>
-            <ActionButton onClick={() => void bulk("hoje")} icon={<CalendarArrowUp aria-hidden />}>
+            <ActionButton disabled={bulkBusy} onClick={() => void bulk("hoje")} icon={<CalendarArrowUp aria-hidden />}>
               Mover para hoje
             </ActionButton>
-            <ActionButton onClick={() => void bulk("excluir")} icon={<Trash2 aria-hidden />} className="text-red-600 hover:text-red-600 dark:text-red-400 [&_svg]:!text-current">
+            <ActionButton disabled={bulkBusy} onClick={() => void bulk("excluir")} icon={<Trash2 aria-hidden />} className="text-red-600 hover:text-red-600 dark:text-red-400 [&_svg]:!text-current">
               Excluir
             </ActionButton>
           </div>
@@ -434,9 +457,16 @@ export default function Tarefas() {
             title={hasFilters ? "Nenhuma atividade com esses filtros" : "Nenhuma atividade neste período"}
             description={hasFilters ? "Ajuste a busca ou limpe os filtros." : `Período: ${formatDateBR(range.from)} a ${formatDateBR(range.to)}.`}
             action={
-              <ActionButton variant="primary" onClick={() => openNewTask()} icon={<Plus aria-hidden />}>
-                Nova atividade
-              </ActionButton>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {q.trim() && !wideSearch ? (
+                  <ActionButton variant="primary" onClick={searchWide} icon={<Search aria-hidden />}>
+                    Buscar em outras datas
+                  </ActionButton>
+                ) : null}
+                <ActionButton variant={q.trim() && !wideSearch ? "secondary" : "primary"} onClick={() => openNewTask()} icon={<Plus aria-hidden />}>
+                  Nova atividade
+                </ActionButton>
+              </div>
             }
             className="py-14"
           />
@@ -454,7 +484,7 @@ export default function Tarefas() {
                       onChange={toggleAllOnPage}
                       className="h-4 w-4 rounded border-input accent-[hsl(var(--primary))]"
                     />
-                    Selecionar as minhas desta página
+                    Selecionar as desta página
                   </label>
                 ) : (
                   <span>Toque no círculo para concluir</span>
@@ -474,6 +504,7 @@ export default function Tarefas() {
             <ul className="divide-y divide-border">
               {pageRows.map((r) => {
                 const mine = isMine(r);
+                const editable = canEdit(r);
                 const time = normalizeTime(r.hora);
                 return (
                   <li key={r.id} className={`flex items-start gap-3 px-3 py-3 ${selected.has(r.id) ? "bg-primary/5" : ""}`}>
@@ -483,12 +514,12 @@ export default function Tarefas() {
                           type="checkbox"
                           aria-label={`Selecionar "${cleanTitle(r.titulo)}"`}
                           checked={selected.has(r.id)}
-                          disabled={!mine}
+                          disabled={!editable}
                           onChange={() => toggleRow(r.id)}
                           className="h-4 w-4 rounded border-input accent-[hsl(var(--primary))] disabled:opacity-30"
                         />
                       </label>
-                    ) : mine ? (
+                    ) : editable ? (
                       <span className="mt-0.5">
                         <TaskCheck
                           checked={r.completed}
@@ -499,7 +530,7 @@ export default function Tarefas() {
                       </span>
                     ) : null}
                     <div className="min-w-0 flex-1">
-                      <p className={`text-sm leading-snug ${r.completed ? "text-muted-foreground line-through" : ""}`}>{cleanTitle(r.titulo)}</p>
+                      <p className={`break-words text-sm leading-snug ${r.completed ? "text-muted-foreground line-through" : ""}`}>{cleanTitle(r.titulo)}</p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {relativeDayLabel(r.data, today)}
                         {isNamedDay(r.data, today) ? ` · ${formatDateBR(r.data)}` : ""}
@@ -511,7 +542,7 @@ export default function Tarefas() {
                         <StatusBadge status={taskStatus(r, today)} />
                       </div>
                     </div>
-                    {mine ? (
+                    {editable ? (
                       <button
                         type="button"
                         onClick={() => openEditTask(r)}
@@ -555,6 +586,7 @@ export default function Tarefas() {
               <tbody className="divide-y divide-border">
                 {pageRows.map((r) => {
                   const mine = isMine(r);
+                  const editable = canEdit(r);
                   const st = taskStatus(r, today);
                   const time = normalizeTime(r.hora);
                   return (
@@ -564,8 +596,8 @@ export default function Tarefas() {
                           type="checkbox"
                           aria-label={`Selecionar "${cleanTitle(r.titulo)}"`}
                           checked={selected.has(r.id)}
-                          disabled={!mine}
-                          title={mine ? undefined : "Só é possível alterar as suas atividades"}
+                          disabled={!editable}
+                          title={editable ? undefined : "Compartilhada com você só para ver"}
                           onChange={() => toggleRow(r.id)}
                           className="h-4 w-4 rounded border-input align-middle accent-[hsl(var(--primary))] disabled:opacity-30"
                         />
@@ -578,7 +610,7 @@ export default function Tarefas() {
                       </td>
                       <td className="max-w-0 px-3 py-2">
                         <div className="flex items-center gap-2.5">
-                          {mine ? (
+                          {editable ? (
                             <TaskCheck
                               checked={r.completed}
                               disabled={busy.has(r.id)}
@@ -605,7 +637,7 @@ export default function Tarefas() {
                         <StatusBadge status={st} />
                       </td>
                       <td className="px-3 py-2 text-right">
-                        {mine ? (
+                        {editable ? (
                           <button
                             type="button"
                             onClick={() => openEditTask(r)}

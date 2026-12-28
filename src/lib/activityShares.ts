@@ -10,9 +10,7 @@ export async function fetchApprovedShareTargetIds(
     .eq("requester_id", requesterId)
     .eq("status", "approved");
 
-  if (error) {
-    console.warn("activity_share_requests (approved):", error.message);
-    return [];
-  }
+  // Falha não é "ninguém compartilhou": quem chama mostra o erro.
+  if (error) throw error;
   return (data || []).map((r) => r.target_id).filter(Boolean) as string[];
 }

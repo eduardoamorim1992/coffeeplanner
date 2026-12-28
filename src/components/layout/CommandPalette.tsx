@@ -69,23 +69,28 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const [tasks, setTasks] = useState<AtividadeRow[]>([]);
   useDialogKeys(open, panelRef, onClose, "input");
 
-  // Minhas atividades de um mês para trás e um para a frente.
+  // Ao abrir, um mês para cada lado; quando a pessoa digita, um ano.
+  const days = open ? (query.trim().length >= 2 ? 365 : 30) : 0;
+  const loadedDays = useRef(0);
   useEffect(() => {
-    if (!open) return;
+    if (!days) loadedDays.current = 0;
+    if (days <= loadedDays.current) return;
     let alive = true;
     (async () => {
       const profile = await getMyProfile();
       if (!profile) return;
       const today = todayIso();
-      const rows = await fetchTasks({ userIds: [profile.id], from: addDaysIso(today, -30), to: addDaysIso(today, 30) });
-      if (alive) setTasks(rows);
+      const rows = await fetchTasks({ userIds: [profile.id], from: addDaysIso(today, -days), to: addDaysIso(today, days) });
+      if (!alive) return;
+      loadedDays.current = days;
+      setTasks(rows);
     })().catch(() => {
       /* sem as atividades, a busca ainda acha páginas e pessoas */
     });
     return () => {
       alive = false;
     };
-  }, [open]);
+  }, [days]);
 
   const items = useMemo<Item[]>(() => {
     const actions: Item[] = [

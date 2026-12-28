@@ -21,14 +21,17 @@ interface OutlookSyncButtonProps {
  */
 export function OutlookSyncButton({ onSynced }: OutlookSyncButtonProps) {
   const [connected, setConnected] = useState<boolean | null>(null);
+  /** Não deu para saber se está conectado: não oferece conectar de novo. */
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const refreshStatus = useCallback(async () => {
     try {
       const status = await getOutlookStatus();
       setConnected(status.connected);
+      setFailed(false);
     } catch {
-      setConnected(false);
+      setFailed(true);
     }
   }, []);
 
@@ -111,6 +114,14 @@ export function OutlookSyncButton({ onSynced }: OutlookSyncButtonProps) {
       setBusy(false);
     }
   };
+
+  if (connected === null && failed) {
+    return (
+      <ActionButton onClick={() => void refreshStatus()} variant="secondary" className="w-full sm:w-auto" icon={<RefreshCw className="h-4 w-4" aria-hidden />}>
+        Outlook não respondeu: tentar de novo
+      </ActionButton>
+    );
+  }
 
   // Ainda verificando o status — não renderiza nada para evitar "piscar".
   if (connected === null) return null;

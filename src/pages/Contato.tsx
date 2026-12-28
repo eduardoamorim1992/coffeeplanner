@@ -258,7 +258,11 @@ export default function Contato() {
                 />
                 <span>
                   Autorizo o Coffe Planner a entrar em contato comigo sobre este pedido, usando os dados
-                  informados acima.
+                  informados acima, como explica a{" "}
+                  <Link to="/privacidade" className="font-medium text-zinc-200 underline underline-offset-2 hover:text-white">
+                    Política de Privacidade
+                  </Link>
+                  .
                 </span>
               </label>
 

@@ -125,9 +125,15 @@ async function assinar(req: ApiRequest, res: ApiResponse) {
       email: user.email ?? undefined,
       externalReference: empresa.id,
     });
-    clienteId = cliente.id;
-    const { error } = await admin.from("organizations").update({ asaas_customer_id: clienteId }).eq("id", empresa.id);
+    // Dois pedidos ao mesmo tempo (duas abas, dois admins): vale o cliente que gravou primeiro.
+    const { data, error } = await admin
+      .from("organizations")
+      .update({ asaas_customer_id: cliente.id })
+      .eq("id", empresa.id)
+      .is("asaas_customer_id", null)
+      .select("id");
     if (error) throw error;
+    clienteId = data?.length ? cliente.id : ((await carregarEmpresa(empresa.id))?.asaas_customer_id ?? cliente.id);
   }
 
   const assinatura = await asaas<AsaasAssinatura>("POST", "/subscriptions", {
@@ -141,7 +147,9 @@ async function assinar(req: ApiRequest, res: ApiResponse) {
     externalReference: empresa.id,
   });
 
-  const { error } = await admin
+  // Só grava se ninguém assinou enquanto isso: a empresa nunca fica com duas assinaturas cobrando.
+  const anterior = empresa.asaas_subscription_id;
+  const gravar = admin
     .from("organizations")
     .update({
       asaas_subscription_id: assinatura.id,
@@ -151,7 +159,18 @@ async function assinar(req: ApiRequest, res: ApiResponse) {
       cobranca_atualizada_em: new Date().toISOString(),
     })
     .eq("id", empresa.id);
-  if (error) throw error;
+  const { data: gravadas, error } = await (
+    anterior ? gravar.eq("asaas_subscription_id", anterior) : gravar.is("asaas_subscription_id", null)
+  ).select("id");
+  if (error || !gravadas?.length) {
+    await asaas("DELETE", `/subscriptions/${encodeURIComponent(assinatura.id)}`).catch((e: unknown) => {
+      console.error("cobrança: assinatura repetida ficou no Asaas, apague à mão", assinatura.id, e);
+    });
+    if (error) throw error;
+    const atual = await carregarEmpresa(empresa.id);
+    if (!atual) return res.status(404).json({ error: "Empresa não encontrada." });
+    return res.status(200).json(resposta(await reconciliar(atual), pessoas, true, null));
+  }
 
   empresa = await reconciliar({
     ...empresa,

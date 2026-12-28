@@ -93,13 +93,24 @@ export type AsaasAssinatura = {
 
 type AsaasLista<T> = { data?: T[]; hasMore?: boolean };
 
-/** Todas as cobranças geradas por uma assinatura (até 500, mais que suficiente para mensal). */
-export async function listarPagamentosDaAssinatura(assinaturaId: string): Promise<AsaasPagamento[]> {
+/** Todas as cobranças geradas por uma assinatura. */
+export function listarPagamentosDaAssinatura(assinaturaId: string): Promise<AsaasPagamento[]> {
+  return listarPagamentos(`subscription=${encodeURIComponent(assinaturaId)}`);
+}
+
+/** Mensalidades de todas as assinaturas que o cliente já teve (cobranças avulsas ficam de fora). */
+export async function listarMensalidadesDoCliente(clienteId: string): Promise<AsaasPagamento[]> {
+  const todas = await listarPagamentos(`customer=${encodeURIComponent(clienteId)}`);
+  return todas.filter((p) => p.subscription);
+}
+
+/** Até 500 cobranças, mais que suficiente para mensal. */
+async function listarPagamentos(filtro: string): Promise<AsaasPagamento[]> {
   const todos: AsaasPagamento[] = [];
   for (let pagina = 0; pagina < 5; pagina++) {
     const lista = await asaas<AsaasLista<AsaasPagamento>>(
       "GET",
-      `/payments?subscription=${encodeURIComponent(assinaturaId)}&limit=100&offset=${pagina * 100}`
+      `/payments?${filtro}&limit=100&offset=${pagina * 100}`
     );
     todos.push(...(lista?.data ?? []));
     if (!lista?.hasMore) break;

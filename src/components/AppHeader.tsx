@@ -164,7 +164,7 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
           onClick={openQuickInsight}
           title="Anotação rápida (Alt+Shift+I)"
           aria-label="Anotação rápida"
-          className="hidden rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
+          className="touch-target inline-flex rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <Lightbulb className="h-[18px] w-[18px]" aria-hidden />
         </button>

@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import { requireUser, signState } from "../_lib/auth.js";
+import { connectCookie } from "../_lib/connectCookie.js";
 import { buildAuthorizeUrl } from "../_lib/msGraph.js";
 import type { ApiRequest, ApiResponse } from "../_lib/http.js";
 
@@ -21,6 +23,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       .json({ error: "Integração com o Outlook não está configurada." });
   }
 
-  const state = signState({ uid: user.appId });
+  // O mesmo código vai no link e num cookie deste navegador: o link não serve em outro aparelho.
+  const nonce = crypto.randomBytes(16).toString("base64url");
+  const state = signState({ uid: user.appId, nonce });
+  res.setHeader("Set-Cookie", connectCookie(nonce, req));
+  res.setHeader("Cache-Control", "no-store");
   return res.status(200).json({ url: buildAuthorizeUrl(state) });
 }

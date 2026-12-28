@@ -10,18 +10,23 @@ const m = vi.hoisted(() => ({
   asaas: vi.fn(),
   asaasAtualizar: vi.fn(),
   update: vi.fn(),
+  gravou: vi.fn(),
 }));
 
 vi.mock("../../api/_lib/auth", () => ({ requireAdmin: m.requireAdmin, requireUser: vi.fn() }));
 vi.mock("../../api/_lib/supabaseAdmin", () => ({
   getSupabaseAdmin: () => ({
     from: () => ({
-      update: (valores: unknown) => ({
-        eq: async () => {
-          m.update(valores);
-          return { error: null };
-        },
-      }),
+      update: (valores: unknown) => {
+        m.update(valores);
+        const consulta = {
+          eq: () => consulta,
+          is: () => consulta,
+          select: async () => ({ data: m.gravou() ? [{ id: "org-1" }] : [], error: null }),
+          then: (ok: (r: { error: null }) => unknown) => Promise.resolve({ error: null }).then(ok),
+        };
+        return consulta;
+      },
     }),
   }),
 }));
@@ -83,6 +88,7 @@ beforeEach(() => {
   m.requireAdmin.mockResolvedValue({ organizationId: "org-1", role: "admin", email: "admin@acme.com" });
   m.carregarEmpresa.mockResolvedValue({ ...empresa });
   m.contarPessoas.mockResolvedValue(5);
+  m.gravou.mockReturnValue(true);
   m.reconciliar.mockImplementation(async (e: typeof empresa) => ({ ...e, assinatura_status: "cancelada", cobranca_link: null }));
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -158,5 +164,21 @@ describe("assinar de novo depois de cancelar", () => {
 
     expect(r.statusCode).toBe(200);
     expect(m.asaas).toHaveBeenCalledWith("POST", "/subscriptions", expect.objectContaining({ nextDueDate: "2027-01-20" }));
+  });
+
+  it("se outra aba assinou antes, apaga a assinatura repetida e devolve a que valeu", async () => {
+    m.carregarEmpresa
+      .mockResolvedValueOnce({ ...empresa, assinatura_status: "cancelada" })
+      .mockResolvedValue({ ...empresa, asaas_subscription_id: "sub_outra", assinatura_status: "pendente" });
+    m.asaasAtualizar.mockResolvedValue({});
+    m.asaas.mockResolvedValue({ id: "sub_2" });
+    m.gravou.mockReturnValue(false);
+    m.reconciliar.mockImplementation(async (e: typeof empresa) => ({ ...e }));
+
+    const r = await chamar("assinar", { cpfCnpj: "111.444.777-35", nome: "Acme" });
+
+    expect(m.asaas).toHaveBeenCalledWith("DELETE", "/subscriptions/sub_2");
+    expect(m.reconciliar).toHaveBeenCalledWith(expect.objectContaining({ asaas_subscription_id: "sub_outra" }));
+    expect(r.statusCode).toBe(200);
   });
 });

@@ -121,7 +121,7 @@ export function AuthField({
         <label htmlFor={id} className="text-sm font-medium text-zinc-200">
           {label}
         </label>
-        {hint ? <span className="text-[11px] text-zinc-500">{hint}</span> : null}
+        {hint ? <span className="text-[11px] text-zinc-400">{hint}</span> : null}
       </div>
       <div className="relative">
         <Icon size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />

@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/LoadError";
 import { confirmAction } from "@/lib/uiStore";
 import { supabase } from "@/lib/supabase";
-import { getMyProfile } from "@/lib/tasks";
+import { MAX_DATE, fixDate, getMyProfile } from "@/lib/tasks";
 
 interface OKRItem {
   id: string;
@@ -153,12 +153,15 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       return;
     }
 
+    const targetDate = targetDateInput ? fixDate(targetDateInput) : null;
+    if (targetDateInput && !targetDate) {
+      toast.error("Confira o ano do prazo.");
+      return;
+    }
+
     if (!okrOwnerProfileId || !canEdit) return;
 
     setSaving(true);
-
-    const targetDate =
-      targetDateInput.trim() !== "" ? targetDateInput.trim() : null;
 
     const { data, error } = await supabase
       .from("okrs")
@@ -218,12 +221,13 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
     });
     if (!ok) return;
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("okrs")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .select("id");
 
-    if (error) {
+    if (error || !data?.length) {
       toast.error("Não foi possível excluir o objetivo. Tente de novo.");
       return;
     }
@@ -235,12 +239,13 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
   async function setOKRCompleted(id: string, completed: boolean) {
     setToggleBusyId(id);
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("okrs")
       .update({ completed })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id");
 
-    if (error) {
+    if (error || !data?.length) {
       toast.error("Não foi possível atualizar o objetivo. Tente de novo.");
       setToggleBusyId(null);
       return;
@@ -258,6 +263,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
       {failed ? <LoadError message="Não foi possível carregar os objetivos." onRetry={loadOKRs} /> : null}
 
       {!loading &&
+      okrs.length > 0 &&
       viewerProfileId &&
       okrOwnerProfileId &&
       viewerProfileId !== okrOwnerProfileId ? (
@@ -292,6 +298,7 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
                   id="okr-target"
                   type="date"
                   value={targetDateInput}
+                  max={MAX_DATE}
                   onChange={(e) => setTargetDateInput(e.target.value)}
                   className={`${inputClass} [color-scheme:light] dark:[color-scheme:dark]`}
                 />
@@ -356,7 +363,10 @@ export function OKRPanel({ viewedUserId, viewedUserName }: OKRPanelProps = {}) {
         {!loading && !failed && okrs.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center lg:col-span-2">
             <Target className="mx-auto h-6 w-6 text-muted-foreground/60" aria-hidden />
-            <p className="mt-2 text-sm font-medium">Nenhum objetivo cadastrado{viewedUserName && !canEdit ? ` para ${viewedUserName}` : ""}</p>
+            <p className="mt-2 text-sm font-medium">
+              {/* O banco só mostra os objetivos ao dono: vazio aqui não quer dizer que não existem. */}
+              {canEdit ? "Nenhum objetivo cadastrado" : `Só ${viewedUserName || "a própria pessoa"} vê os próprios objetivos`}
+            </p>
             {canEdit ? (
               <p className="mt-1 text-xs text-muted-foreground">Defina um objetivo e de 2 a 5 resultados-chave para acompanhar.</p>
             ) : null}

@@ -1,4 +1,5 @@
 import { verifyState } from "../_lib/auth.js";
+import { connectCookie, readConnectCookie } from "../_lib/connectCookie.js";
 import { exchangeCodeForTokens } from "../_lib/msGraph.js";
 import { getSupabaseAdmin } from "../_lib/supabaseAdmin.js";
 import { queryParam, type ApiRequest, type ApiResponse } from "../_lib/http.js";
@@ -7,7 +8,9 @@ import { queryParam, type ApiRequest, type ApiResponse } from "../_lib/http.js";
  * GET /api/outlook/callback
  * Endpoint para onde a Microsoft redireciona após o login.
  * Troca o "code" por tokens, salva a conexão e devolve o usuário ao app.
- * A autenticação aqui é feita pelo "state" assinado (HMAC), pois quem chama é o navegador.
+ * A autenticação aqui é feita pelo "state" assinado (HMAC), que precisa bater com
+ * o cookie do navegador que pediu a conexão: sem isso, alguém poderia mandar o
+ * próprio link a outra pessoa e receber a agenda dela.
  */
 function appBase(): string {
   return process.env.APP_BASE_URL || "https://coffeplanner.online";
@@ -26,7 +29,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const code = queryParam(req.query?.code);
   const state = queryParam(req.query?.state);
 
-  const payload = verifyState<{ uid: string }>(
+  const payload = verifyState<{ uid: string; nonce?: string }>(
     typeof state === "string" ? state : ""
   );
 
@@ -40,6 +43,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (!payload?.uid) {
     return redirect(res, failTarget("Sessão de conexão inválida ou expirada."));
   }
+  if (!payload.nonce || payload.nonce !== readConnectCookie(req)) {
+    return redirect(res, failTarget("Não deu para confirmar que o pedido saiu deste navegador. Tente conectar de novo."));
+  }
+  res.setHeader("Set-Cookie", connectCookie(null, req));
 
   try {
     const tokens = await exchangeCodeForTokens(code);

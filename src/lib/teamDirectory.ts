@@ -1,7 +1,13 @@
 import { useSyncExternalStore } from "react";
 
 /** Pessoas que o usuário logado pode ver (carregadas pelo menu lateral). Usado pela busca. */
-export type DirectoryPerson = { id: string; nome: string; role: string };
+export type DirectoryPerson = {
+  id: string;
+  nome: string;
+  role: string;
+  /** Aguarda aprovação: ainda não consegue entrar e não conta na mensalidade. */
+  pending?: boolean;
+};
 export type DirectoryState = {
   me: DirectoryPerson | null;
   people: DirectoryPerson[];
@@ -9,7 +15,19 @@ export type DirectoryState = {
   isManager: boolean;
   /** Pessoas que o usuário acompanha (user_managers com ele como gestor). */
   monitoredIds: string[];
+  /** A última busca falhou: a lista pode estar vazia ou desatualizada. */
+  failed?: boolean;
 };
+
+/**
+ * De quem são os números da equipe: o admin vê a empresa; o gestor, ele e quem
+ * responde a ele. Quem só compartilhou a agenda não é da equipe.
+ */
+export function teamOf({ me, people, isAdmin, isManager, monitoredIds }: DirectoryState): DirectoryPerson[] {
+  return people.filter(
+    (p) => !p.pending && (isAdmin || !isManager || p.id === me?.id || monitoredIds.includes(p.id))
+  );
+}
 
 let state: DirectoryState = { me: null, people: [], isAdmin: false, isManager: false, monitoredIds: [] };
 const listeners = new Set<() => void>();

@@ -52,7 +52,7 @@ const VALUES: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: Target,
     title: "Metas conectadas ao dia a dia",
-    text: "Objetivos e resultados-chave ficam ao lado das atividades, para que a estratégia vire execução e seja acompanhada de perto.",
+    text: "Cada pessoa guarda os próprios objetivos ao lado das atividades e recebe um aviso quando o prazo chega perto.",
   },
 ];
 
@@ -95,7 +95,7 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: CalendarSync,
     title: "Integração com Outlook",
-    text: "Importe os compromissos da agenda do Outlook ou de qualquer calendário .ics.",
+    text: "Importe os compromissos da agenda do Outlook direto para o seu planejamento.",
   },
   {
     icon: Smartphone,
@@ -115,7 +115,7 @@ const STEPS = [
   },
   {
     title: "Acompanhe os resultados",
-    text: "Gestores veem indicadores, pendências e metas da equipe em tempo real e agem antes do atraso.",
+    text: "Gestores veem indicadores e pendências da equipe em tempo real e agem antes do atraso.",
   },
 ];
 
@@ -133,7 +133,7 @@ const AUDIENCE: { icon: LucideIcon; role: string; text: string }[] = [
   {
     icon: Briefcase,
     role: "Gerentes e diretoria",
-    text: "Indicadores consolidados por área para decidir com base em dados, não em impressões.",
+    text: "Indicadores por pessoa e da equipe inteira para decidir com base em dados, não em impressões.",
   },
 ];
 
@@ -171,7 +171,7 @@ const PLANS: {
       "Hierarquia de gestores e equipes",
       "Dashboard da equipe e ranking",
       "OKRs com prazos",
-      "Integração com Outlook e calendários .ics",
+      "Integração com Outlook",
     ],
   },
 ];
@@ -202,11 +202,11 @@ const FAQ = [
   },
   {
     q: "Cada gestor vê os dados de todo mundo?",
-    a: "Não. Cada gestor vê apenas as pessoas vinculadas à sua equipe. A diretoria e os administradores têm a visão consolidada, e o próprio colaborador pode autorizar outras pessoas a acompanhar suas atividades.",
+    a: "Não. Cada gestor vê apenas as pessoas vinculadas à sua equipe. Os administradores têm a visão da empresa toda, e o próprio colaborador pode autorizar outras pessoas a acompanhar suas atividades.",
   },
   {
     q: "Funciona com a agenda do Outlook?",
-    a: "Sim. É possível conectar a conta do Outlook para importar os compromissos, ou usar o link de qualquer calendário no formato .ics.",
+    a: "Sim. É possível conectar a conta do Outlook para importar os compromissos dos próximos 90 dias.",
   },
   {
     q: "Quanto tempo leva para começar a usar?",
@@ -417,9 +417,9 @@ function PriceSimulator() {
         {formatarReais(m.valor)}
         <span className="text-base font-normal text-zinc-400">/mês</span>
       </p>
-      <p className="mt-1.5 text-xs text-zinc-500">{descreverMensalidade(m)}</p>
+      <p className="mt-1.5 text-xs text-zinc-400">{descreverMensalidade(m)}</p>
       {m.pessoas > 1 ? (
-        <p className="mt-1 text-xs text-zinc-500">Cerca de {formatarReais(porPessoa)} por pessoa</p>
+        <p className="mt-1 text-xs text-zinc-400">Cerca de {formatarReais(porPessoa)} por pessoa</p>
       ) : null}
 
       <div className="flex-1" />
@@ -656,7 +656,7 @@ export default function Landing() {
                     <span className="text-base font-normal text-zinc-400">/mês</span>
                   </p>
                   <p className="mt-1.5 text-sm font-medium text-zinc-200">{p.who}</p>
-                  <p className="mt-0.5 min-h-[1rem] text-xs text-zinc-500">{p.extra ?? ""}</p>
+                  <p className="mt-0.5 min-h-[1rem] text-xs text-zinc-400">{p.extra ?? ""}</p>
                   <ul className="mt-7 flex-1 space-y-3">
                     {p.features.map((f) => (
                       <li key={f} className="flex gap-2.5 text-sm text-zinc-300">

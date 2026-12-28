@@ -1,5 +1,6 @@
 import { requireUser } from "../_lib/auth.js";
 import { getSupabaseAdmin } from "../_lib/supabaseAdmin.js";
+import { fetchTasksFrom, normalizeTime, type TaskRow } from "../_lib/tasks.js";
 import { fetchCalendarEvents, refreshTokens } from "../_lib/msGraph.js";
 import type { ApiRequest, ApiResponse } from "../_lib/http.js";
 
@@ -99,22 +100,20 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const rangeStart = dates[0];
   const rangeEnd = dates[dates.length - 1];
 
-  const { data: existing } = await admin
-    .from("atividades")
-    .select("data, hora, titulo")
-    .eq("user_id", user.appId)
-    .gte("data", rangeStart)
-    .lte("data", rangeEnd);
+  // Sem a lista completa do que já existe, sincronizar duplicaria as reuniões.
+  let existing: TaskRow[];
+  try {
+    existing = await fetchTasksFrom(admin, { userIds: [user.appId], from: rangeStart, to: rangeEnd });
+  } catch (e) {
+    console.error("outlook sync: atividades", e);
+    return res.status(500).json({ error: "Não foi possível conferir sua agenda. Tente de novo." });
+  }
 
   const norm = (v: string) => (v || "").trim().toLowerCase();
   const keyOf = (date: string, time: string | null, title: string) =>
-    `${date}|${time || ""}|${norm(title)}`;
+    `${date}|${normalizeTime(time) ?? ""}|${norm(title)}`;
 
-  const existingKeys = new Set(
-    (existing || []).map((r: { data: string; hora: string | null; titulo: string }) =>
-      keyOf(r.data, r.hora, r.titulo)
-    )
-  );
+  const existingKeys = new Set(existing.map((r) => keyOf(r.data, r.hora, r.titulo)));
   const seen = new Set<string>();
   const inserts: Record<string, unknown>[] = [];
 
