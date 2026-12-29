@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 
@@ -7,6 +8,9 @@ import { supabase } from "@/lib/supabase";
  */
 export async function signOutHere(): Promise<boolean> {
   const { error } = await supabase.auth.signOut({ scope: "local" });
-  if (error) toast.error("Não foi possível sair", { description: "Confira a internet e tente de novo." });
-  return !error;
+  if (!error) return true;
+  // A senha mudou em outro aparelho, e o acesso daqui já tinha vencido: vem erro, mas a conta saiu.
+  if (!isAuthRetryableFetchError(error) && !(await supabase.auth.getSession()).data.session) return true;
+  toast.error("Não foi possível sair", { description: "Confira a internet e tente de novo." });
+  return false;
 }
