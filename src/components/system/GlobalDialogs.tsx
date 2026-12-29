@@ -4,6 +4,10 @@ import { Loader2, Trash2 } from "lucide-react";
 import { Modal, Field, inputClass } from "@/components/ui/Modal";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { TutorialModal } from "@/components/TutorialHelp";
+import { AssigneeField } from "@/components/tasks/AssigneeField";
+import { useCreatorName } from "@/lib/creatorNames";
+import { assignableTeam, canDeleteTask, describeAssignees, useDirectory } from "@/lib/teamDirectory";
+import { toastUndo } from "@/lib/undoToast";
 import {
   closeTaskDialog,
   confirmAction,
@@ -28,6 +32,7 @@ import {
   todayIso,
   updateTask,
   updateTasks,
+  type Assignees,
   type TaskRepeat,
 } from "@/lib/tasks";
 import type { Prioridade } from "@/types/db";
@@ -47,13 +52,16 @@ const PRIORITY_ON: Record<Prioridade, string> = {
 /** Janela única de criar/editar atividade, aberta de qualquer tela. */
 function TaskDialog() {
   const { task } = useUiState();
+  const dir = useDirectory();
   const editing = task.open && task.mode === "edit" ? task.task : null;
+  const creator = useCreatorName(editing ?? {});
 
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(todayIso());
   const [time, setTime] = useState("");
   const [priority, setPriority] = useState<Prioridade>("media");
   const [repeat, setRepeat] = useState<TaskRepeat>("none");
+  const [who, setWho] = useState<Assignees>({ self: true, ids: [] });
   const [completed, setCompleted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -95,13 +103,26 @@ function TaskDialog() {
       setTime("");
       setPriority("media");
       setRepeat("none");
+      setWho({ self: !task.person, ids: task.person ? [task.person.id] : [] });
       setCompleted(false);
     }
   }, [task]);
 
   if (!task.open) return null;
 
-  const count = editing ? 1 : buildRecurringDates(date || todayIso(), repeat).length;
+  // A equipe de quem é gestor; vindo da agenda de alguém, a pessoa entra mesmo antes de a lista carregar.
+  const asked = task.mode === "create" ? task.person : undefined;
+  const members = assignableTeam(dir);
+  const team = asked && !members.some((p) => p.id === asked.id) ? [asked, ...members] : members;
+  const chosen = team.filter((p) => who.ids.includes(p.id));
+  const assignees = { self: who.self || chosen.length === 0, ids: chosen.map((p) => p.id) };
+  const where = describeAssignees(assignees.self, chosen);
+
+  const count = editing ? 1 : buildRecurringDates(date || todayIso(), repeat).length * (chosen.length + Number(assignees.self));
+  const canDelete = editing !== null && canDeleteTask(editing, dir);
+  const description = editing
+    ? [creator ? `Criada por ${creator}.` : "", canDelete ? "" : "Só o gestor exclui as atividades que ele criou."].filter(Boolean).join(" ")
+    : `Ela entra ${where}. ${chosen.length > 0 ? "Quem recebe vê um aviso." : "Use Ctrl+Enter para salvar."}`;
   const others = applyNext ? nextIds : [];
   const dirty = editing
     ? title !== (editing.titulo || "") ||
@@ -157,8 +178,11 @@ function TaskDialog() {
         await updateTasks(others, { titulo: title, hora: time || null, prioridade: priority });
         toast.success(others.length > 0 ? `Alterações salvas em ${others.length + 1} atividades` : "Alterações salvas");
       } else {
-        const rows = await createTasks({ title, date: day, time, priority, repeat });
-        toast.success(rows.length > 1 ? `${rows.length} atividades criadas` : "Atividade criada");
+        const rows = await createTasks({ title, date: day, time, priority, repeat, who: assignees });
+        const done = rows.length > 1 ? `${rows.length} atividades criadas` : "Atividade criada";
+        // Na agenda dos outros, um engano dá mais trabalho para desfazer.
+        if (chosen.length > 0) toastUndo(`${done} ${where}`, () => deleteTasks(rows.map((r) => r.id)));
+        else toast.success(done);
       }
       closeTaskDialog();
     } catch (err) {
@@ -182,8 +206,10 @@ function TaskDialog() {
     if (!ok) return;
     setBusy(true);
     try {
-      await deleteTasks([editing.id, ...others]);
-      toast.success(total > 1 ? `${total} atividades excluídas` : "Atividade excluída");
+      const gone = await deleteTasks([editing.id, ...others]);
+      toast.success(gone > 1 ? `${gone} atividades excluídas` : "Atividade excluída", {
+        description: gone < total ? "As que o gestor criou continuam na agenda." : undefined,
+      });
       closeTaskDialog();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível excluir.");
@@ -196,10 +222,10 @@ function TaskDialog() {
       open
       onClose={() => void requestClose()}
       title={editing ? "Editar atividade" : "Nova atividade"}
-      description={editing ? undefined : "Ela entra na sua agenda. Use Ctrl+Enter para salvar."}
+      description={description}
       footer={
         <>
-          {editing ? (
+          {canDelete ? (
             <button
               type="button"
               onClick={() => void onDelete()}
@@ -246,6 +272,8 @@ function TaskDialog() {
             autoComplete="off"
           />
         </Field>
+
+        {!editing && team.length > 0 ? <AssigneeField team={team} value={assignees} onChange={setWho} /> : null}
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Data" htmlFor="task-date">
@@ -315,7 +343,9 @@ function TaskDialog() {
                 />
                 <span>
                   {nextIds.length === 1 ? "Aplicar também à próxima igual" : `Aplicar também às próximas ${nextIds.length} iguais`}
-                  <span className="block text-xs text-muted-foreground">Vale para nome, horário e prioridade, e para excluir.</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Vale para nome, horário e prioridade{canDelete ? ", e para excluir" : ""}.
+                  </span>
                 </span>
               </label>
             ) : null}

@@ -5,6 +5,9 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  NEWS_DAYS,
+  assignedAlerts,
+  assignedKey,
   briefing,
   newGoalAlerts,
   goalAlerts,
@@ -15,6 +18,7 @@ import {
   shareAlerts,
   teamAlerts,
   wrapUp,
+  type AssignedLite,
   type Draft,
   type GoalLite,
   type NotificationPrefs,
@@ -22,7 +26,7 @@ import {
   type ShareLite,
   type TaskLite,
 } from "./notificationRules.js";
-import { addDaysIso, fetchTasksFrom, summarizeTasks, toIso } from "./tasks.js";
+import { MISSING_COLUMN, addDaysIso, fetchAllPages, fetchTasksFrom, summarizeTasks, toIso } from "./tasks.js";
 
 /** Quem é da empresa, com o nome. Sem `organizationId`, vale o que o banco deixar ver. */
 async function peopleById(
@@ -100,6 +104,41 @@ export async function dailyDrafts(
     add(`wrapup:${iso}`, wrapUp({ tasks: p.tasks, now: p.now }));
   }
   return { drafts, nothing };
+}
+
+/* ------------------------------------------------------------------ */
+/* Atividades que o gestor criou para mim                               */
+/* ------------------------------------------------------------------ */
+
+/** `sent`: o que já foi avisado. A que já está concluída não é novidade. */
+export async function assignedDrafts(
+  db: SupabaseClient,
+  p: Mine & { today: string; since: number; sent: (key: string) => boolean }
+): Promise<Draft[]> {
+  let rows: AssignedLite[];
+  try {
+    rows = await fetchAllPages<AssignedLite>((from, to) =>
+      db
+        .from("atividades")
+        .select("titulo, data, hora, criado_por, criado_em")
+        .eq("user_id", p.meId)
+        .eq("completed", false)
+        // Sem quem criou (as de antes da migração), a comparação não acha a linha.
+        .neq("criado_por", p.meId)
+        .gt("criado_em", new Date(p.since).toISOString())
+        .gte("data", addDaysIso(p.today, -NEWS_DAYS))
+        .order("criado_em", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+  } catch (err) {
+    // Banco sem a migração: ninguém cria na agenda dos outros, então não há o que avisar.
+    if ((err as { code?: string } | null)?.code === MISSING_COLUMN) return [];
+    throw err;
+  }
+  const tasks = rows.filter((t) => !p.sent(assignedKey(t)));
+  const names = await peopleById(db, [...new Set(tasks.map((t) => t.criado_por))], p.organizationId);
+  return assignedAlerts({ tasks, names, today: p.today });
 }
 
 /* ------------------------------------------------------------------ */

@@ -1,6 +1,7 @@
 /**
  * Banco de mentira para os testes: o pedaço do cliente do Supabase que as
- * notificações usam, com as linhas em memória. Não confere permissões (RLS).
+ * notificações e as atividades usam, com as linhas em memória. Não confere
+ * permissões (RLS): o teste diz o que o banco recusa em `refuses`.
  */
 export type Row = Record<string, unknown>;
 type Result = { data: unknown; error: { code?: string; message: string } | null; count?: number };
@@ -25,8 +26,9 @@ const TESTS: Record<string, (a: unknown, b: unknown) => boolean> = {
 };
 
 class Query implements PromiseLike<Result> {
-  private op: "select" | "upsert" | "update" | "delete" = "select";
+  private op: "select" | "insert" | "upsert" | "update" | "delete" = "select";
   private values: Row[] = [];
+  private columns = new Set<string>();
   private filters: ((r: Row) => boolean)[] = [];
   private keepOld = false;
   private head = false;
@@ -39,8 +41,14 @@ class Query implements PromiseLike<Result> {
     private table: string
   ) {}
 
-  select(_columns?: string, opts?: { head?: boolean }) {
+  select(columns = "*", opts?: { head?: boolean }) {
+    columns.split(",").forEach((c) => this.columns.add(c.trim()));
     this.head = Boolean(opts?.head);
+    return this;
+  }
+  insert(values: Row | Row[]) {
+    this.op = "insert";
+    this.values = Array.isArray(values) ? values : [values];
     return this;
   }
   upsert(values: Row | Row[], opts?: { ignoreDuplicates?: boolean }) {
@@ -60,6 +68,7 @@ class Query implements PromiseLike<Result> {
   }
 
   private where(name: string, column: string, value: unknown) {
+    this.columns.add(column);
     this.filters.push((r) => TESTS[name](r[column] ?? null, value));
     return this;
   }
@@ -107,19 +116,31 @@ class Query implements PromiseLike<Result> {
       return { data: null, error: { code: "PGRST205", message: `Could not find the table 'public.${this.table}'` } };
     }
     this.db.calls.push(`${this.op} ${this.table}`);
+    const absent = [...this.columns].find((c) => this.db.missing.has(`${this.table}.${c}`));
+    if (absent) return { data: null, error: { code: "42703", message: `column ${this.table}.${absent} does not exist` } };
     const all = (this.db.tables[this.table] ??= []);
     const found = all.filter((r) => this.filters.every((f) => f(r)));
     let out = found;
     if (this.op === "update") found.forEach((r) => Object.assign(r, this.values[0]));
     if (this.op === "delete") this.db.tables[this.table] = all.filter((r) => !found.includes(r));
+    const add = (v: Row) => {
+      const row = { id: `id-${++this.db.lastId}`, created_at: new Date().toISOString(), ...v };
+      all.push(row);
+      return row;
+    };
+    if (this.op === "insert") {
+      if (this.values.some((v) => this.db.refuses(this.table, v))) {
+        return { data: null, error: { code: "42501", message: `new row violates row-level security policy for table "${this.table}"` } };
+      }
+      this.db.inserts.push(this.values);
+      out = this.values.map(add);
+    }
     if (this.op === "upsert") {
       const keys = KEYS[this.table] ?? ["id"];
       out = this.values.flatMap((v) => {
         const old = all.find((r) => keys.every((k) => r[k] === v[k]));
         if (old) return this.keepOld ? [] : [Object.assign(old, v)];
-        const row = { id: `id-${++this.db.lastId}`, created_at: new Date().toISOString(), ...v };
-        all.push(row);
-        return [row];
+        return [add(v)];
       });
     }
     if (this.sort) {
@@ -140,8 +161,12 @@ class Query implements PromiseLike<Result> {
 
 export class FakeDb {
   tables: Record<string, Row[]> = {};
-  /** Tabelas que o banco ainda não tem (migração por rodar). */
+  /** O que o banco ainda não tem (migração por rodar): "tabela" ou "tabela.coluna". */
   missing = new Set<string>();
+  /** As linhas que a regra do banco recusa criar. */
+  refuses: (table: string, row: Row) => boolean = () => false;
+  /** O que cada gravação criou. */
+  inserts: Row[][] = [];
   offline = false;
   calls: string[] = [];
   lastId = 0;
@@ -152,6 +177,8 @@ export class FakeDb {
   reset() {
     this.tables = {};
     this.missing.clear();
+    this.refuses = () => false;
+    this.inserts = [];
     this.offline = false;
     this.calls = [];
     this.rpcs = {};

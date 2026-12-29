@@ -3,7 +3,8 @@ import { Check, Pencil, Plus, Repeat, SlidersHorizontal, Trash2 } from "lucide-r
 import { AgendaTask } from "@/components/tasks/AgendaTask";
 import { getHolidayName } from "@/lib/holidays";
 import { cleanTitle } from "@/lib/tasks";
-import { openNewTask } from "@/lib/uiStore";
+import { canDeleteTask, useDirectory } from "@/lib/teamDirectory";
+import { openNewTask, type TaskPerson } from "@/lib/uiStore";
 import { capitalizeFirst } from "@/lib/utils";
 import type { CalendarTask } from "@/lib/calendarDayTasks";
 
@@ -15,8 +16,10 @@ interface WeekCardProps {
     tasks: CalendarTask[];
   };
   isToday: boolean;
-  /** Só na própria agenda dá para criar e repetir. */
+  /** Dá para criar e repetir: na própria agenda e, para o gestor, na da equipe. */
   canAdd?: boolean;
+  /** A agenda é desta pessoa da equipe. */
+  person?: TaskPerson;
   onToggleTask: (taskId: string) => void;
   onDeleteTask: (taskId: string) => void;
   /** Devolve se salvou: o texto só some do campo quando deu certo. */
@@ -28,9 +31,10 @@ interface WeekCardProps {
 const actionClass =
   "flex h-9 w-9 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-7 sm:w-7";
 
-export function WeekCard({ day, isToday, canAdd = true, onToggleTask, onDeleteTask, onAddTask, onReplicateTask, onEditTask }: WeekCardProps) {
+export function WeekCard({ day, isToday, canAdd = true, person, onToggleTask, onDeleteTask, onAddTask, onReplicateTask, onEditTask }: WeekCardProps) {
   const [newTask, setNewTask] = useState("");
   const [saving, setSaving] = useState(false);
+  const dir = useDirectory();
 
   async function quickAdd(e: FormEvent) {
     e.preventDefault();
@@ -107,15 +111,17 @@ export function WeekCard({ day, isToday, canAdd = true, onToggleTask, onDeleteTa
                       <Repeat className="h-3.5 w-3.5" aria-hidden />
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    onClick={() => onDeleteTask(task.id)}
-                    title="Excluir atividade"
-                    aria-label={`Excluir "${title}"`}
-                    className={`${actionClass} hover:!text-red-700 dark:hover:!text-red-400`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                  </button>
+                  {canDeleteTask(task, dir) ? (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTask(task.id)}
+                      title="Excluir atividade"
+                      aria-label={`Excluir "${title}"`}
+                      className={`${actionClass} hover:!text-red-700 dark:hover:!text-red-400`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  ) : null}
                 </div>
               }
             />
@@ -145,7 +151,7 @@ export function WeekCard({ day, isToday, canAdd = true, onToggleTask, onDeleteTa
             ) : (
               <button
                 type="button"
-                onClick={() => openNewTask(day.date)}
+                onClick={() => openNewTask(day.date, person)}
                 title="Mais opções (horário, prioridade, repetição)"
                 aria-label={`Nova atividade em ${day.dayName}, com mais opções`}
                 className={actionClass}

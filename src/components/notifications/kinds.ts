@@ -1,5 +1,6 @@
 import {
   AlarmClock,
+  CalendarPlus,
   CreditCard,
   Handshake,
   Info,
@@ -22,6 +23,7 @@ export const KIND_STYLE: Record<NotificationKind, { icon: LucideIcon; tile: stri
   reminder: { icon: AlarmClock, tile: "bg-primary/10 text-primary" },
   briefing: { icon: Sunrise, tile: NEUTRAL },
   wrapup: { icon: ListChecks, tile: NEUTRAL },
+  task: { icon: CalendarPlus, tile: "bg-primary/10 text-primary" },
   goal: { icon: Target, tile: "bg-amber-500/10 text-amber-700 dark:text-amber-400" },
   share: { icon: Users, tile: NEUTRAL },
   team: { icon: UserPlus, tile: NEUTRAL },

@@ -6,6 +6,7 @@ vi.mock("@/lib/supabase", () => ({ supabase: { auth: { onAuthStateChange: vi.fn(
 import { WeekCard } from "./WeekCard";
 import { MiniDayTaskList } from "./MiniDayTaskList";
 import type { CalendarTask } from "@/lib/calendarDayTasks";
+import { setDirectory } from "@/lib/teamDirectory";
 
 const DAY = "2026-12-21";
 const tasks: CalendarTask[] = [
@@ -43,10 +44,10 @@ describe("agenda com tarefas que são só para ver", () => {
   });
 });
 
-describe("agenda de um colaborador, vista pelo gestor", () => {
-  const card = (canAdd: boolean, onAddTask = async () => true) => (
+describe("o que dá para fazer na agenda", () => {
+  const card = (canAdd: boolean, onAddTask = async () => true, task = tasks[0]) => (
     <WeekCard
-      day={{ date: DAY, displayDate: "21/12/2026", dayName: "segunda-feira", tasks: [tasks[0]] }}
+      day={{ date: DAY, displayDate: "21/12/2026", dayName: "segunda-feira", tasks: [task] }}
       isToday={false}
       canAdd={canAdd}
       onToggleTask={noop}
@@ -57,11 +58,28 @@ describe("agenda de um colaborador, vista pelo gestor", () => {
     />
   );
 
-  it("não oferece criar nem repetir: iria parar na agenda do gestor", () => {
+  it("quem edita mas não cria (o admin) não vê \"Adicionar\" nem \"Repetir\"", () => {
     render(card(false));
     expect(screen.queryByPlaceholderText("Adicionar")).toBeNull();
     expect(screen.queryByTitle("Repetir em outros dias")).toBeNull();
     expect(screen.getByTitle("Editar atividade")).toBeInTheDocument();
+  });
+
+  it("a que o gestor criou diz quem foi, e quem recebeu conclui e edita, mas não exclui", () => {
+    const given: CalendarTask = { ...tasks[0], user_id: "ana", criado_por: "carla" };
+    const people = [{ id: "carla", nome: "Carla", role: "gerente", pending: false }];
+    const ana = { id: "ana", nome: "Ana", role: "analista" };
+    setDirectory({ me: ana, people, isAdmin: false, isManager: false, monitoredIds: [], lockedIds: ["ana"] });
+    const { unmount } = render(card(true, undefined, given));
+    expect(screen.getByRole("button", { name: /Minha tarefa.*Criada por Carla/ })).toBeInTheDocument();
+    expect(screen.getByTitle("Editar atividade")).toBeInTheDocument();
+    expect(screen.queryByTitle("Excluir atividade")).toBeNull();
+    unmount();
+
+    setDirectory({ me: people[0], people, isAdmin: false, isManager: true, monitoredIds: ["ana"], lockedIds: [] });
+    render(card(true, undefined, given));
+    expect(screen.getByText("Criada por você")).toBeInTheDocument();
+    expect(screen.getByTitle("Excluir atividade")).toBeInTheDocument();
   });
 
   it("na própria agenda, o texto só some do campo quando salvou", async () => {

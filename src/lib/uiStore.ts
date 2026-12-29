@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { AtividadeRow } from "@/types/db";
+import type { AtividadeRow, TaskOrigin } from "@/types/db";
 
 /**
  * Estado global das janelas do sistema (nova/editar atividade, confirmação,
@@ -7,14 +7,15 @@ import type { AtividadeRow } from "@/types/db";
  * em si fica montada uma vez só, na barra do topo.
  */
 
+/** Alguém da equipe, para quem a atividade vai. */
+export type TaskPerson = { id: string; nome: string };
+
+type EditableTask = Pick<AtividadeRow, "id" | "titulo" | "data" | "hora" | "prioridade" | "completed"> & TaskOrigin;
+
 export type TaskDialogState =
   | { open: false }
-  | { open: true; mode: "create"; date?: string }
-  | {
-      open: true;
-      mode: "edit";
-      task: Pick<AtividadeRow, "id" | "titulo" | "data" | "hora" | "prioridade" | "completed">;
-    };
+  | { open: true; mode: "create"; date?: string; person?: TaskPerson }
+  | { open: true; mode: "edit"; task: EditableTask };
 
 export type ConfirmRequest = {
   title: string;
@@ -57,13 +58,12 @@ export function useUiState(): UiState {
   );
 }
 
-export function openNewTask(date?: string): void {
-  set({ task: { open: true, mode: "create", date } });
+/** `person`: já abre com a atividade indo para ela. */
+export function openNewTask(date?: string, person?: TaskPerson): void {
+  set({ task: { open: true, mode: "create", date, person } });
 }
 
-export function openEditTask(
-  task: Pick<AtividadeRow, "id" | "titulo" | "data" | "hora" | "prioridade" | "completed">
-): void {
+export function openEditTask(task: EditableTask): void {
   set({ task: { open: true, mode: "edit", task } });
 }
 

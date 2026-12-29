@@ -8,11 +8,10 @@ import {
   addDaysIso,
   buildRecurringDates,
   cleanTitle,
-  deleteTasks,
-  emitTasksChanged,
   endOfMonthIso,
   fetchTasks,
   getMyProfile,
+  insertTasks,
   normalizePriority,
   normalizeTime,
   parseIso,
@@ -135,28 +134,16 @@ export function repeatDates(sourceDate: string, weekdays: Set<number>, today: st
 /* Banco                                                               */
 /* ------------------------------------------------------------------ */
 
-const INSERT_CHUNK = 500;
-
-/** Cria as atividades na agenda de quem está logado e devolve as linhas criadas. */
-export async function insertRows(rows: NewRow[]): Promise<AtividadeRow[]> {
+/** Cria as atividades na agenda de quem está logado, ou na de alguém da equipe, e devolve as linhas criadas. */
+export async function insertRows(rows: NewRow[], ownerId?: string): Promise<AtividadeRow[]> {
   if (rows.length === 0) return [];
   const me = await getMyProfile();
   if (!me) throw new Error("Não foi possível identificar sua conta. Entre novamente.");
-  const created: AtividadeRow[] = [];
-  for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
-    const { data, error } = await supabase
-      .from("atividades")
-      .insert(rows.slice(i, i + INSERT_CHUNK).map((r) => ({ ...r, user_id: me.id })))
-      .select();
-    if (error) {
-      // Não deixa uma cópia pela metade.
-      await deleteTasks(created.map((r) => r.id)).catch(() => undefined);
-      throw new Error("Não foi possível criar as atividades. Tente de novo.");
-    }
-    created.push(...((data as AtividadeRow[] | null) ?? []));
-  }
-  emitTasksChanged();
-  return created;
+  return insertTasks(
+    [rows.map((r) => ({ ...r, user_id: ownerId ?? me.id }))],
+    me.id,
+    "Não foi possível criar as atividades. Tente de novo."
+  );
 }
 
 /** Cria a rotina a partir de hoje: só hoje ou nos dias úteis das próximas 4 semanas. */
@@ -169,15 +156,16 @@ export function createRoutine(items: RoutineItem[], everyWorkday: boolean, today
   );
 }
 
-/** Repete a atividade nas datas escolhidas, sem as que já existem. */
+/** Repete a atividade nas datas escolhidas, sem as que já existem. `ownerId`: a agenda de alguém da equipe. */
 export async function repeatTask(
   task: { title: string; time?: string | null; priority: Prioridade },
-  dates: string[]
+  dates: string[],
+  ownerId?: string
 ): Promise<AtividadeRow[]> {
   if (dates.length === 0) return [];
   const me = await getMyProfile();
   if (!me) throw new Error("Não foi possível identificar sua conta. Entre novamente.");
-  const existing = await fetchTasks({ userIds: [me.id], from: dates[0], to: dates[dates.length - 1] });
+  const existing = await fetchTasks({ userIds: [ownerId ?? me.id], from: dates[0], to: dates[dates.length - 1] });
   const taken = new Set(existing.map((t) => keyOf(t.data, t.hora, t.titulo)));
   return insertRows(
     dates
@@ -188,7 +176,8 @@ export async function repeatTask(
         titulo: task.title,
         prioridade: task.priority,
         completed: false,
-      }))
+      })),
+    ownerId
   );
 }
 

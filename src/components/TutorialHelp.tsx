@@ -101,8 +101,8 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
     title: "Avisos",
     text: [
       <>
-        O sino guarda os lembretes das atividades com horário, o resumo da manhã, o fechamento do dia e os pedidos dos
-        colegas. Dá para concluir ou adiar pelo próprio aviso.
+        O sino guarda os lembretes das atividades com horário, o resumo da manhã, o fechamento do dia, o que o gestor
+        adicionou na sua agenda e os pedidos dos colegas. No lembrete, dá para concluir ou adiar ali mesmo.
       </>,
       <>
         Para ser avisado com o sistema fechado, toque em <B>Ativar</B> em <B>Configurações → Notificações</B>, uma vez em
@@ -140,7 +140,14 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
       <>
         A mesma tela mostra quem está com atividades atrasadas. O ícone de olho escolhe quem aparece no seu menu lateral.
       </>,
-      <>Na agenda de alguém da equipe, você conclui, edita e exclui. Só a própria pessoa cria atividades.</>,
+      <>
+        Para passar uma atividade, use <B>Nova atividade</B> e escolha <B>Para quem</B>: uma pessoa, várias ou a equipe
+        toda, com repetição. Na agenda da pessoa, toque em <B>Adicionar</B> no dia.
+      </>,
+      <>
+        Quem recebe vê um aviso e o nome de quem criou. A pessoa conclui e pode mudar a data, mas só o gestor exclui o
+        que ele criou. O administrador vê e edita a agenda de todos, mas não cria para a equipe.
+      </>,
     ],
   },
   {

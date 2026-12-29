@@ -6,7 +6,7 @@ import { AgendaTask } from "@/components/tasks/AgendaTask";
 import { getHolidayName } from "@/lib/holidays";
 import { cleanTitle, parseIso } from "@/lib/tasks";
 import { sortDayTasks, toggleCalendarDayTask, type CalendarData, type CalendarTask } from "@/lib/calendarDayTasks";
-import { openEditTask, openNewTask } from "@/lib/uiStore";
+import { openEditTask, openNewTask, type TaskPerson } from "@/lib/uiStore";
 import { capitalizeFirst } from "@/lib/utils";
 
 interface Props {
@@ -15,13 +15,15 @@ interface Props {
   calendarData: CalendarData;
   setCalendarData: Dispatch<SetStateAction<CalendarData>>;
   onOpenWeek: () => void;
-  /** Só na própria agenda dá para criar. */
+  /** Dá para criar: na própria agenda e, para o gestor, na da equipe. */
   canAdd?: boolean;
+  /** A agenda é desta pessoa da equipe. */
+  person?: TaskPerson;
   loading?: boolean;
 }
 
 /** Atividades do dia escolhido, ao lado do calendário do mês. */
-export function MiniDayTaskList({ isoDate, today, calendarData, setCalendarData, onOpenWeek, canAdd = true, loading = false }: Props) {
+export function MiniDayTaskList({ isoDate, today, calendarData, setCalendarData, onOpenWeek, canAdd = true, person, loading = false }: Props) {
   const label = parseIso(isoDate).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const tasks = sortDayTasks(calendarData[isoDate] || []);
   const done = tasks.filter((t) => t.completed).length;
@@ -35,6 +37,8 @@ export function MiniDayTaskList({ isoDate, today, calendarData, setCalendarData,
       hora: task.time ?? null,
       prioridade: task.priority,
       completed: task.completed,
+      user_id: task.user_id,
+      criado_por: task.criado_por,
     });
 
   return (
@@ -53,7 +57,7 @@ export function MiniDayTaskList({ isoDate, today, calendarData, setCalendarData,
           </p>
         </div>
         {canAdd ? (
-          <ActionButton onClick={() => openNewTask(isoDate)} icon={<Plus aria-hidden />}>
+          <ActionButton onClick={() => openNewTask(isoDate, person)} icon={<Plus aria-hidden />}>
             Adicionar
           </ActionButton>
         ) : null}

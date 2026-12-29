@@ -25,7 +25,7 @@ import {
   type LucideIcon,
   Link2,
 } from "lucide-react";
-import { MANAGER_ROLES, initials, onDirectoryRefresh, roleLabel, setDirectory } from "@/lib/teamDirectory";
+import { MANAGER_ROLES, initials, lockedFrom, onDirectoryRefresh, roleLabel, setDirectory } from "@/lib/teamDirectory";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
 import { onSharesChanged } from "@/lib/notificationActions";
 import { addDaysIso, fetchAllPages, onTasksChanged, todayIso } from "@/lib/tasks";
@@ -70,6 +70,7 @@ type MenuCache = {
   me: UserRow | null;
   users: UserRow[];
   monitoredIds: string[];
+  lockedIds: string[] | null;
   sidebarScope: Set<string> | null;
   lateByPerson: Record<string, number>;
   shareRequests: number;
@@ -82,6 +83,7 @@ const EMPTY: MenuCache = {
   me: null,
   users: [],
   monitoredIds: [],
+  lockedIds: [],
   sidebarScope: null,
   lateByPerson: {},
   shareRequests: 0,
@@ -225,6 +227,7 @@ export default function AppSidebar() {
   // Quem o usuário acompanha (gestor de quem) e, para o admin, quem aparece
   // na lista "Pessoas" (só quem ele acompanha + quem compartilhou com ele).
   const [monitoredIds, setMonitoredIds] = useCached("monitoredIds");
+  const [lockedIds, setLockedIds] = useCached("lockedIds");
   const [sidebarScope, setSidebarScope] = useCached("sidebarScope");
   const [lateByPerson, setLateByPerson] = useCached("lateByPerson");
   const [me, setMe] = useCached("me");
@@ -277,9 +280,10 @@ export default function AppSidebar() {
       isAdmin,
       isManager,
       monitoredIds,
+      lockedIds,
       failed: peopleFailed,
     });
-  }, [users, me, isAdmin, isManager, monitoredIds, peopleFailed]);
+  }, [users, me, isAdmin, isManager, monitoredIds, lockedIds, peopleFailed]);
 
   // Fecha o menu do perfil ao clicar fora.
   useEffect(() => {
@@ -324,7 +328,7 @@ export default function AppSidebar() {
 
     const role = String(meData.role || "").toLowerCase().trim();
     const isLead = role === "admin" || MANAGER_ROLES.includes(role);
-    const [sharedIds, requests, relations] = await Promise.all([
+    const [sharedIds, requests, relations, locked] = await Promise.all([
       fetchApprovedShareTargetIds(meData.id),
       supabase
         .from("activity_share_requests")
@@ -334,6 +338,7 @@ export default function AppSidebar() {
       isLead
         ? supabase.from("user_managers").select("user_id").eq("manager_id", meData.id)
         : Promise.resolve({ data: [] as { user_id: string }[], error: null }),
+      supabase.rpc("locked_user_ids"),
     ]);
     // Sem esta lista, a equipe pareceria ter uma pessoa só.
     if (relations.error) throw relations.error;
@@ -363,10 +368,11 @@ export default function AppSidebar() {
     }
     if (stale()) return;
     setMonitoredIds(team);
+    setLockedIds(lockedFrom(locked));
     setSidebarScope(role === "admin" ? new Set([...team, ...sharedIds]) : null);
     setUsers(list);
     cache.peopleAt = Date.now();
-  }, [authId, authEmail, setMe, setMonitoredIds, setPendingShareCount, setSidebarScope, setUsers]);
+  }, [authId, authEmail, setLockedIds, setMe, setMonitoredIds, setPendingShareCount, setSidebarScope, setUsers]);
 
   const loadUsers = useCallback(async () => {
     try {

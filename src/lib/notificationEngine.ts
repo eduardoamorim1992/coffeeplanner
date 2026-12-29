@@ -11,7 +11,14 @@
  * dá a vez a ele, porque ele alcança também o celular.
  */
 import type { User } from "@supabase/supabase-js";
-import { dailyDrafts, fetchShares, goalDrafts, shareDrafts, teamDrafts } from "../../api/_lib/notificationData";
+import {
+  assignedDrafts,
+  dailyDrafts,
+  fetchShares,
+  goalDrafts,
+  shareDrafts,
+  teamDrafts,
+} from "../../api/_lib/notificationData";
 import { supabase } from "@/lib/supabase";
 import { playNotificationChime } from "@/lib/playNotificationChime";
 import { touchPresence } from "@/lib/presence";
@@ -21,7 +28,7 @@ import {
   mapContext,
   type OrgContext,
 } from "@/lib/organization";
-import { fetchTasks, getMyProfile, onTasksChanged, todayIso } from "@/lib/tasks";
+import { emitTasksChanged, fetchTasks, getMyProfile, onTasksChanged, todayIso } from "@/lib/tasks";
 import {
   addNotification,
   dropSnoozes,
@@ -265,6 +272,20 @@ export function startNotificationEngine(ui: EngineUi): Engine {
     });
   }
 
+  async function assigned(s: Session, prefs: NotificationPrefs): Promise<Draft[]> {
+    if (!prefs.assigned) return [];
+    // O marco dos pedidos já existe em quem usa o sistema: um novo deixaria de fora o que chegou antes dele.
+    return assignedDrafts(supabase, { meId: s.me.id, today: todayIso(), since: since("shares"), sent: wasDelivered });
+  }
+
+  /** As telas abertas buscam de novo o que chegou de fora. O motor já sabe, e nada disso foi digitado aqui. */
+  let refreshing = false;
+  function refreshScreens(): void {
+    refreshing = true;
+    emitTasksChanged();
+    refreshing = false;
+  }
+
   async function daily(s: Session, prefs: NotificationPrefs): Promise<Draft[]> {
     const { drafts, nothing } = await dailyDrafts(supabase, {
       meId: s.me.id,
@@ -343,7 +364,7 @@ export function startNotificationEngine(ui: EngineUi): Engine {
 
     if (tasksDay !== todayIso() || Date.now() - tasksAt > TASKS_EVERY_MS) {
       await loadToday(s);
-      drafts.push(...(await shares(s, prefs).catch(() => [])));
+      drafts.push(...(await shares(s, prefs).catch(() => [])), ...(await assigned(s, prefs).catch(() => [])));
     }
     drafts.push(...(await daily(s, prefs).catch(() => [])));
     if (Date.now() - slowAt > SLOW_EVERY_MS) {
@@ -368,6 +389,7 @@ export function startNotificationEngine(ui: EngineUi): Engine {
     const mine = server && !alone ? await claimNotices(s.me.id, ready, here) : ready;
     if (stopped || session !== s) return;
     missed += await deliver(mine, ui, prefs);
+    if (mine.some((d) => d.kind === "task")) refreshScreens();
     if (alone) keepFromServer(mine.flatMap((d) => d.keys));
 
     const held = new Set(fresh.filter((d) => !ready.includes(d)).flatMap((d) => d.keys));
@@ -447,12 +469,14 @@ export function startNotificationEngine(ui: EngineUi): Engine {
 
   function onWorker(e: MessageEvent): void {
     if (e.data?.type !== "push") return;
+    refreshScreens();
     wakePush();
     void run();
   }
 
   let debounce: number | undefined;
   const offTasks = onTasksChanged(() => {
+    if (refreshing) return;
     window.clearTimeout(debounce);
     debounce = window.setTimeout(() => {
       changedHere = true;

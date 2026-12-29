@@ -245,6 +245,7 @@ export function NotificationSettings() {
               onChange={(v) => update({ wrapUpTime: v })}
             />
           )}
+          {kind("assigned", "Atividades recebidas", "Quando o gestor adiciona uma na sua agenda.")}
           {kind("goals", "Metas", "Quando o gestor cria uma para você e quando o prazo está perto ou já passou.")}
           {kind("shareRequests", "Compartilhamentos", "Pedidos para ver sua agenda e respostas aos pedidos que você fez.")}
           {isAdmin ? kind("team", "Equipe", "Cadastros esperando aprovação e pessoas que entraram na empresa.") : null}

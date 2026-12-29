@@ -355,7 +355,7 @@ export function markDelivered(keys: string | string[], now = Date.now()): void {
 /** O que foi avisado aqui depois de `after`, para contar ao servidor. */
 export function deliveredAfter(after: number): string[] {
   return Object.entries(readLog())
-    .filter(([k, at]) => at > after && /^(reminder|snooze|briefing|wrapup|goal|share|share-answer|approval|joined|billing|lead|org):/.test(k))
+    .filter(([k, at]) => at > after && /^(reminder|snooze|briefing|wrapup|task|goal|share|share-answer|approval|joined|billing|lead|org):/.test(k))
     .map(([k]) => k);
 }
 

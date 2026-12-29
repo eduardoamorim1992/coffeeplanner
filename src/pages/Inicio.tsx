@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, EmptyState, StatTile } from "@/components/ui/Card";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
+import { CreatedBy } from "@/components/tasks/CreatedBy";
 import { PriorityDot, TaskCheck } from "@/components/tasks/TaskBits";
 import { MyGoalsCard } from "@/components/goals/MyGoalsCard";
 import { InviteTeamCard } from "@/components/team/InviteTeamCard";
@@ -573,6 +574,7 @@ function TaskLine({
             {time}
           </p>
         ) : null}
+        <CreatedBy task={row} className="mt-0.5 block truncate text-xs text-muted-foreground" />
       </div>
       {showDate ? (
         <span className="hidden shrink-0 text-xs text-amber-700 dark:text-amber-400 sm:inline">{relativeDayLabel(row.data, today)}</span>

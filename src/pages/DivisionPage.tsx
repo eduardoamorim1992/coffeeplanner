@@ -42,12 +42,14 @@ type Access = {
   own: boolean;
   /** Só compartilhada: dá para ver, não para alterar (o banco aplica a mesma regra). */
   readOnly: boolean;
+  /** Da minha equipe: o gestor também cria. O admin não. */
+  inTeam: boolean;
 };
 
 async function loadAccess(userId: string | undefined): Promise<Access | "denied"> {
   const me = await getMyProfile();
   if (!me) throw new Error("Não foi possível identificar sua conta.");
-  if (!userId || userId === me.id) return { ownerId: me.id, name: me.nome, own: true, readOnly: false };
+  if (!userId || userId === me.id) return { ownerId: me.id, name: me.nome, own: true, readOnly: false, inTeam: false };
 
   const role = String(me.role || "").toLowerCase().trim();
   const [person, team, sharedIds] = await Promise.all([
@@ -59,9 +61,10 @@ async function loadAccess(userId: string | undefined): Promise<Access | "denied"
   ]);
   if (person.error || team?.error) throw new Error("Não foi possível conferir o acesso.");
   // Pode alterar: as da equipe (gestor) e, para o admin, todas.
-  const canEdit = role === "admin" || Boolean(team?.data?.length);
+  const inTeam = Boolean(team?.data?.length);
+  const canEdit = role === "admin" || inTeam;
   if (!person.data || (!canEdit && !sharedIds.includes(userId))) return "denied";
-  return { ownerId: userId, name: person.data.nome, own: false, readOnly: !canEdit };
+  return { ownerId: userId, name: person.data.nome, own: false, readOnly: !canEdit, inTeam };
 }
 
 type Range = { from: string; to: string };
@@ -196,6 +199,8 @@ function Agenda({
   }
 
   const who = access === "denied" ? null : access;
+  const outdatedDb = dir.lockedIds === null;
+  const canCreate = Boolean(who?.inTeam) && !outdatedDb;
   const own = who?.own ?? (!userId || userId === dir.me?.id);
   const name = who?.name ?? "";
   const viewLabel = VIEW_TABS.find((t) => t.value === view)?.label ?? "";
@@ -244,8 +249,12 @@ function Agenda({
                       <StreakCard userId={who.ownerId} compact />
                     ) : who.readOnly ? (
                       `Só para ver: ${name} compartilhou as atividades com você.`
-                    ) : (
+                    ) : canCreate ? (
+                      `Você pode criar, concluir, editar e excluir. ${name} recebe um aviso do que você criar.`
+                    ) : outdatedDb ? (
                       "Você pode concluir, editar e excluir. Só a própria pessoa cria atividades."
+                    ) : (
+                      "Você pode concluir, editar e excluir. Quem cria são a própria pessoa e o gestor dela."
                     )
                   }
                 />
@@ -264,6 +273,7 @@ function Agenda({
                       today={today}
                       loading={loading}
                       own={own}
+                      person={who && canCreate ? { id: who.ownerId, nome: who.name } : undefined}
                       copying={copying}
                       onCopyMonth={() => who && void copyMonth(who.ownerId)}
                       actionSlot={own ? <OutlookSyncButton onSynced={emitTasksChanged} /> : null}

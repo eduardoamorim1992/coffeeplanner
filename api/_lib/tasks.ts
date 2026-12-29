@@ -34,6 +34,21 @@ export function daysBetween(fromIso: string, untilIso: string): number {
   return Math.round((parseIso(untilIso).getTime() - parseIso(fromIso).getTime()) / 86_400_000);
 }
 
+/** "Hoje", "Amanhã", "Ontem" ou "seg., 21 de dez." */
+export function relativeDayLabel(iso: string, today: string = todayIso()): string {
+  if (iso === today) return "Hoje";
+  if (iso === addDaysIso(today, 1)) return "Amanhã";
+  if (iso === addDaysIso(today, -1)) return "Ontem";
+  // Longe de hoje e em outro ano, a data precisa do ano para não confundir.
+  const far = iso.slice(0, 4) !== today.slice(0, 4) && Math.abs(Date.parse(iso) - Date.parse(today)) > 60 * 86_400_000;
+  return parseIso(iso).toLocaleDateString("pt-BR", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(far ? { year: "numeric" } : {}),
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Regras                                                              */
 /* ------------------------------------------------------------------ */
@@ -99,6 +114,9 @@ export function summarizeTasks(
 /* Consulta                                                            */
 /* ------------------------------------------------------------------ */
 
+/** Código do Postgres para coluna que não existe: a migração ainda não rodou. */
+export const MISSING_COLUMN = "42703";
+
 /** O banco devolve no máximo 1000 linhas por consulta. */
 export const PAGE_SIZE = 1000;
 
@@ -127,17 +145,21 @@ export type TaskRow = {
   titulo: string;
   completed: boolean;
   prioridade?: string | null;
+  criado_por?: string | null;
 };
 
 export type TaskQuery = { userIds: string[]; from?: string; to?: string; onlyPending?: boolean };
 
-/** Atividades dos usuários no intervalo (inclusive), em páginas de 1000. */
-export async function fetchTasksFrom(db: SupabaseClient, opts: TaskQuery): Promise<TaskRow[]> {
+const COLUMNS = "id, user_id, data, hora, titulo, completed, prioridade";
+
+/** Atividades dos usuários no intervalo (inclusive), em páginas de 1000. `extra`: outras colunas. */
+export async function fetchTasksFrom(db: SupabaseClient, opts: TaskQuery, extra = ""): Promise<TaskRow[]> {
   if (opts.userIds.length === 0) return [];
   return fetchAllPages<TaskRow>((from, to) => {
     let q = db
       .from("atividades")
-      .select("id, user_id, data, hora, titulo, completed, prioridade")
+      // Lista montada na hora: o "*" é só para o tipo do retorno.
+      .select((COLUMNS + extra) as "*")
       .in("user_id", opts.userIds);
     if (opts.from) q = q.gte("data", opts.from);
     if (opts.to) q = q.lte("data", opts.to);

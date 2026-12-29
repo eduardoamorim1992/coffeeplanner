@@ -14,10 +14,20 @@ vi.mock("@/lib/supabase", () => {
   const query = (table: string) => {
     const q: Record<string, unknown> = {};
     for (const m of ["select", "eq", "in", "gte", "lte", "lt", "or", "order", "range"]) q[m] = () => q;
+    // Estes filtram de verdade: é por eles que se sabe o que outra pessoa criou, e quando.
+    let keep = (_r: Record<string, unknown>) => true;
+    const where = (test: typeof keep) => {
+      const before = keep;
+      keep = (r) => before(r) && test(r);
+      return q;
+    };
+    q.neq = (c: string, v: unknown) => where((r) => r[c] != null && r[c] !== v);
+    q.gt = (c: string, v: string) => where((r) => r[c] != null && Date.parse(r[c] as string) > Date.parse(v));
     q.maybeSingle = async () => ({ data: db.tables[table]?.[0] ?? null, error: null });
     q.then = (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => {
       db.calls.push(table);
-      return Promise.resolve({ data: db.tables[table] ?? [], error: null, count: db.overdue }).then(ok, ko);
+      const data = ((db.tables[table] ?? []) as Record<string, unknown>[]).filter(keep);
+      return Promise.resolve({ data, error: null, count: db.overdue }).then(ok, ko);
     };
     return q;
   };
@@ -201,6 +211,64 @@ describe("motor", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(titles()).toEqual([]);
     stop();
+  });
+
+  describe("o gestor criou uma atividade para mim", () => {
+    const given = (id: string, data: string, hora: string | null = null) => ({
+      ...row(id, hora),
+      data,
+      criado_por: "rafael",
+      criado_em: new Date().toISOString(),
+    });
+    const changed = vi.fn();
+    beforeEach(() => {
+      setNotificationUser("auth-1");
+      setPrefs({ briefing: false });
+      db.tables.users.push({ id: "rafael", nome: "Rafael" });
+      db.tables.atividades = [];
+      window.addEventListener("tasks:changed", changed);
+    });
+    afterEach(() => {
+      window.removeEventListener("tasks:changed", changed);
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    });
+
+    it("um aviso só, uma vez, e a tela aberta busca de novo", async () => {
+      const stop = await start();
+      db.tables.atividades = [given("x", "2026-12-28"), given("y", "2026-12-29")];
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      expect(titles()).toEqual(["Rafael adicionou 2 atividades para você"]);
+      expect(changed).toHaveBeenCalledTimes(1);
+      // Chegou outra: o aviso fala só dela.
+      db.tables.atividades.push(given("z", "2026-12-30"));
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(titles().slice(1)).toEqual(["Rafael adicionou uma atividade para você"]);
+      expect(getNotifications()[0].body).toContain("Atividade z");
+      expect(changed).toHaveBeenCalledTimes(2);
+      stop();
+    });
+
+    it("desligado em Configurações, não avisa", async () => {
+      setPrefs({ assigned: false });
+      const stop = await start();
+      db.tables.atividades = [given("x", "2026-12-28")];
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      expect(titles()).toEqual([]);
+      stop();
+    });
+
+    it("começa daqui a pouco: o lembrete sai mesmo assim", async () => {
+      const worker = new EventTarget();
+      Object.defineProperty(navigator, "serviceWorker", { value: worker, configurable: true });
+      const stop = await start();
+      db.tables.atividades = [given("já", TODAY, "08:58")];
+      // O servidor avisou primeiro, com a tela aberta.
+      worker.dispatchEvent(new MessageEvent("message", { data: { type: "push" } }));
+      expect(changed).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      expect(titles()).toEqual(["Atividade já", "Rafael adicionou uma atividade para você"]);
+      stop();
+    });
   });
 
   it("ao voltar, conta o que chegou enquanto a pessoa estava fora", async () => {

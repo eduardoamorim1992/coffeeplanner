@@ -9,7 +9,7 @@ import { sortDayTasks, toCalendarTask, toggleCalendarDayTask, type CalendarData,
 import { addDaysIso, cleanTitle, createTasks, deleteTasks, formatDateBR, parseIso, startOfWeekIso } from "@/lib/tasks";
 import { repeatTask } from "@/lib/routine";
 import { toastUndo } from "@/lib/undoToast";
-import { confirmAction, openEditTask } from "@/lib/uiStore";
+import { confirmAction, openEditTask, type TaskPerson } from "@/lib/uiStore";
 import { getPreferences } from "@/lib/preferences";
 
 interface Props {
@@ -18,11 +18,13 @@ interface Props {
   selectedDate: string;
   setSelectedDate: Dispatch<SetStateAction<string>>;
   today: string;
-  /** Só na própria agenda dá para criar e repetir. */
+  /** Dá para criar e repetir: na própria agenda e, para o gestor, na da equipe. */
   canAdd: boolean;
+  /** A agenda é desta pessoa da equipe. */
+  person?: TaskPerson;
 }
 
-export function WeeklyView({ calendarData, setCalendarData, selectedDate, setSelectedDate, today, canAdd }: Props) {
+export function WeeklyView({ calendarData, setCalendarData, selectedDate, setSelectedDate, today, canAdd, person }: Props) {
   const [repeating, setRepeating] = useState<{ task: CalendarTask; sourceDate: string } | null>(null);
 
   const monday = startOfWeekIso(selectedDate);
@@ -38,7 +40,8 @@ export function WeeklyView({ calendarData, setCalendarData, selectedDate, setSel
 
   async function addTask(date: string, title: string): Promise<boolean> {
     try {
-      const rows = await createTasks({ title, date, time: null, priority: "media", repeat: "none" });
+      const who = person && { self: false, ids: [person.id] };
+      const rows = await createTasks({ title, date, time: null, priority: "media", repeat: "none", who });
       // Aparece na hora; a agenda recarrega em seguida.
       setCalendarData((prev) => {
         const next = { ...prev };
@@ -63,6 +66,8 @@ export function WeeklyView({ calendarData, setCalendarData, selectedDate, setSel
       hora: task.time ?? null,
       prioridade: task.priority,
       completed: task.completed,
+      user_id: task.user_id,
+      criado_por: task.criado_por,
     });
   }
 
@@ -91,7 +96,7 @@ export function WeeklyView({ calendarData, setCalendarData, selectedDate, setSel
 
   async function repeat(task: CalendarTask, dates: string[]) {
     try {
-      const rows = await repeatTask(task, dates);
+      const rows = await repeatTask(task, dates, person?.id);
       if (rows.length === 0) {
         toast.info("Os dias escolhidos já têm esta atividade.");
         return;
@@ -141,6 +146,7 @@ export function WeeklyView({ calendarData, setCalendarData, selectedDate, setSel
             day={day}
             isToday={day.date === today}
             canAdd={canAdd}
+            person={person}
             onToggleTask={(id) => void toggleCalendarDayTask(day.date, id, calendarData, setCalendarData)}
             onDeleteTask={(id) => void deleteTask(day.date, id)}
             onAddTask={(title) => addTask(day.date, title)}

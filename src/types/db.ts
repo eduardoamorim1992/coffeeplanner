@@ -13,7 +13,12 @@ export type AtividadeRow = {
   prioridade?: Prioridade | string | null;
   division_id?: string | null;
   created_at?: string | null;
+  /** Quem criou (users.id). Vazio nas antigas e nas que vieram do Outlook. */
+  criado_por?: string | null;
 };
+
+/** De quem é a atividade e quem criou. */
+export type TaskOrigin = Partial<Pick<AtividadeRow, "user_id" | "criado_por">>;
 
 /** Atividade com o nome do responsável (usada no dashboard). */
 export type AtividadeComNome = AtividadeRow & {

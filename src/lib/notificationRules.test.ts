@@ -4,6 +4,7 @@ vi.mock("@/lib/supabase", () => ({ supabase: { auth: { onAuthStateChange: vi.fn(
 
 import { DEFAULT_PREFS, type AppNotification } from "./notificationCenter";
 import {
+  assignedAlerts,
   billingAlerts,
   briefing,
   dueReminders,
@@ -20,6 +21,7 @@ import {
   teamAlerts,
   tomorrowMorning,
   wrapUp,
+  type AssignedLite,
   type TaskLite,
 } from "./notificationRules";
 
@@ -176,6 +178,77 @@ describe("silêncio", () => {
   });
   it("'até amanhã' termina às 6h do dia seguinte", () => {
     expect(new Date(tomorrowMorning(at(22)))).toEqual(at(6, 0, 24));
+  });
+});
+
+describe("atividades que o gestor criou para mim", () => {
+  const FIRST = "2026-12-23T11:00:00.123456+00:00";
+  const LATER = "2026-12-23T11:20:00+00:00";
+  const given = (titulo: string, data: string, extra: Partial<AssignedLite> = {}): AssignedLite => ({
+    titulo,
+    data,
+    hora: null,
+    criado_por: "rafael",
+    criado_em: FIRST,
+    ...extra,
+  });
+  const notices = (...tasks: AssignedLite[]) =>
+    assignedAlerts({ tasks, names: new Map([["rafael", "Rafael Lima"]]), today: TODAY });
+
+  it("uma: diz qual é e para quando, e abre o dia dela", () => {
+    expect(notices(given("[Outlook] Fechar o caixa", "2026-12-24", { hora: "14:00:00" }))).toEqual([
+      {
+        keys: [`task:rafael:${Date.parse(FIRST)}`],
+        kind: "task",
+        title: "Rafael Lima adicionou uma atividade para você",
+        body: "Fechar o caixa · amanhã às 14:00",
+        href: "/tarefas?periodo=personalizado&de=2026-12-24&ate=2026-12-24",
+      },
+    ]);
+    expect(notices(given("Fechar o caixa", TODAY))[0]).toMatchObject({ body: "Fechar o caixa · hoje", href: "/inicio" });
+    expect(notices(given("Fechar o caixa", "2026-12-30"))[0].body).toMatch(/^Fechar o caixa · qua\., 30 de dez/);
+  });
+
+  it("a que se repete conta uma vez", () => {
+    const days = ["2026-12-28", "2026-12-24", "2026-12-29"];
+    expect(notices(...days.map((d) => given("Conferir o estoque", d, { hora: "09:00" })))).toMatchObject([
+      {
+        title: "Rafael Lima adicionou uma atividade para você",
+        body: "Conferir o estoque · a partir de amanhã",
+        // Só ela na lista, sem o resto do período.
+        href: "/tarefas?periodo=personalizado&de=2026-12-24&ate=2026-12-29&q=Conferir+o+estoque",
+      },
+    ]);
+  });
+
+  it("o endereço cabe no que o banco guarda, mesmo com um nome enorme", () => {
+    const [d] = notices(...["2026-12-24", "2026-12-25"].map((dia) => given("Conferência ".repeat(24), dia)));
+    expect(d.href).toBe("/tarefas?periodo=personalizado&de=2026-12-24&ate=2026-12-25");
+  });
+
+  it("várias, mesmo criadas uma por uma, viram um aviso só", () => {
+    const all = notices(
+      given("D", "2026-12-24", { criado_em: LATER }),
+      given("A", "2026-12-24", { hora: "08:00" }),
+      given("C", "2026-12-24", { hora: "10:00" }),
+      given("B", "2026-12-24", { hora: "09:00" })
+    );
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      title: "Rafael Lima adicionou 4 atividades para você",
+      body: "A, B, C e mais 1 · amanhã",
+      href: "/tarefas?periodo=personalizado&de=2026-12-24&ate=2026-12-24",
+      // A primeira continua na frente quando chega outra.
+      keys: [`task:rafael:${Date.parse(FIRST)}`, `task:rafael:${Date.parse(LATER)}`],
+    });
+  });
+
+  it("cada gestor tem o seu aviso, e sem o nome fica 'Seu gestor'", () => {
+    expect(notices(given("A", TODAY), given("B", TODAY, { criado_por: "elisa" })).map((d) => d.title)).toEqual([
+      "Rafael Lima adicionou uma atividade para você",
+      "Seu gestor adicionou uma atividade para você",
+    ]);
+    expect(notices()).toEqual([]);
   });
 });
 

@@ -3,9 +3,10 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { emitTasksChanged } from "@/lib/taskEvents";
 import { getHolidayName } from "@/lib/holidays";
-import type { AtividadeRow } from "@/types/db";
+import type { AtividadeRow, TaskOrigin } from "@/types/db";
 
-export type CalendarTask = {
+/** `user_id` e `criado_por` só vêm quando foi outra pessoa que criou. */
+export type CalendarTask = TaskOrigin & {
   id: string;
   title: string;
   time?: string | null;
@@ -33,6 +34,7 @@ export function toCalendarTask(row: AtividadeRow, readOnly = false): CalendarTas
     completed: row.completed,
     priority: (row.prioridade || "media") as CalendarTask["priority"],
     ...(readOnly ? { readOnly } : {}),
+    ...(row.criado_por && row.criado_por !== row.user_id ? { user_id: row.user_id, criado_por: row.criado_por } : {}),
   };
 }
 

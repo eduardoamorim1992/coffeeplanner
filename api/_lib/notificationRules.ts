@@ -13,6 +13,7 @@ import {
   normalizePriority,
   normalizeTime,
   parseIso,
+  relativeDayLabel,
   toIso,
 } from "./tasks.js";
 
@@ -24,6 +25,7 @@ export type NotificationKind =
   | "reminder" // atividade com horário chegando
   | "briefing" // resumo da manhã
   | "wrapup" // fechamento do dia
+  | "task" // atividade que o gestor criou na minha agenda
   | "goal" // meta nova ou perto do prazo
   | "share" // compartilhamento: pedido recebido ou resposta
   | "team" // gente nova na empresa
@@ -47,6 +49,8 @@ export type NotificationPrefs = {
   wrapUp: boolean;
   /** "HH:MM" */
   wrapUpTime: string;
+  /** Atividades que o gestor cria na minha agenda. */
+  assigned: boolean;
   goals: boolean;
   shareRequests: boolean;
   team: boolean;
@@ -74,6 +78,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   briefingTime: "07:00",
   wrapUp: true,
   wrapUpTime: "17:00",
+  assigned: true,
   goals: true,
   shareRequests: true,
   team: true,
@@ -106,6 +111,7 @@ export function parsePrefs(saved: unknown): NotificationPrefs {
     briefingTime: timeOr(raw.briefingTime, DEFAULT_PREFS.briefingTime),
     wrapUp: flag("wrapUp"),
     wrapUpTime: timeOr(raw.wrapUpTime, DEFAULT_PREFS.wrapUpTime),
+    assigned: flag("assigned"),
     goals: flag("goals"),
     shareRequests: flag("shareRequests"),
     team: flag("team"),
@@ -177,6 +183,9 @@ export type TaskLite = {
   completed: boolean;
   prioridade?: string | null;
 };
+
+/** Atividade que outra pessoa criou na minha agenda. */
+export type AssignedLite = Pick<TaskLite, "titulo" | "data" | "hora"> & { criado_por: string; criado_em: string };
 
 export type GoalLite = { id: string; objective: string | null; target_date: string | null };
 
@@ -350,6 +359,44 @@ export function snoozedReminders(
         action: { type: "task", id: t.id, date: t.data, time: hora, title: titleOf(t) },
       },
     ];
+  });
+}
+
+/** O maior endereço que o banco guarda em um aviso. */
+const MAX_HREF = 300;
+
+/** O banco grava a mesma hora em tudo o que foi criado de uma vez: a atividade e as repetições dela. */
+export function assignedKey(t: Pick<AssignedLite, "criado_por" | "criado_em">): string {
+  return `task:${t.criado_por}:${Date.parse(t.criado_em)}`;
+}
+
+/** Atividades que o gestor criou para mim: um aviso só, mesmo que ele tenha criado uma por uma. */
+export function assignedAlerts(opts: { tasks: AssignedLite[]; names: Map<string, string | null>; today: string }): Draft[] {
+  const byAuthor = new Map<string, AssignedLite[]>();
+  for (const t of opts.tasks) byAuthor.set(t.criado_por, [...(byAuthor.get(t.criado_por) ?? []), t]);
+
+  return [...byAuthor].map(([author, group]): Draft => {
+    // As sem horário vão para o fim do dia.
+    const tasks = [...group].sort((a, b) => a.data.localeCompare(b.data) || (a.hora || "99").localeCompare(b.hora || "99"));
+    const [from, to] = [tasks[0].data, tasks[tasks.length - 1].data];
+    const day = relativeDayLabel(from, opts.today).toLowerCase();
+    const hora = tasks.length === 1 ? normalizeTime(tasks[0].hora) : null;
+    // A que se repete conta uma vez.
+    const titles = [...new Set(tasks.map(titleOf))];
+    const quem = (opts.names.get(author) || "").trim() || "Seu gestor";
+    let href = `/tarefas?periodo=personalizado&de=${from}&ate=${to}`;
+    // A que se repete abre já procurada pelo nome, sem se misturar com o resto do período.
+    const search = `&${new URLSearchParams({ q: titles[0] })}`;
+    if (titles.length === 1 && from !== to && href.length + search.length <= MAX_HREF) href += search;
+    if (from === opts.today && to === opts.today) href = "/inicio";
+    return {
+      // A mais antiga na frente: chegando outra antes de o aviso sair, a chave dele continua a mesma.
+      keys: [...new Set(tasks.map(assignedKey))].sort(),
+      kind: "task",
+      title: `${quem} adicionou ${titles.length === 1 ? "uma atividade" : `${titles.length} atividades`} para você`,
+      body: `${listTitles(titles)} · ${from !== to ? `a partir de ${day}` : hora ? `${day} às ${hora}` : day}`,
+      href,
+    };
   });
 }
 

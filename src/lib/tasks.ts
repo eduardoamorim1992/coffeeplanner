@@ -4,6 +4,7 @@
  * testes em tasks.test.ts. O que o servidor também usa está em api/_lib/tasks.ts.
  */
 import {
+  MISSING_COLUMN,
   addDaysIso,
   cleanTitle,
   fetchAllPages,
@@ -29,6 +30,7 @@ export {
   normalizePriority,
   normalizeTime,
   parseIso,
+  relativeDayLabel,
   summarizeTasks,
   toIso,
   todayIso,
@@ -88,21 +90,6 @@ export function fixDate(iso: string): string | null {
 export function formatDateBR(iso: string): string {
   const [y, m, d] = iso.split("-");
   return y && m && d ? `${d}/${m}/${y}` : iso;
-}
-
-/** "Hoje", "Amanhã", "Ontem" ou "seg., 21 de dez." */
-export function relativeDayLabel(iso: string, today: string = todayIso()): string {
-  if (iso === today) return "Hoje";
-  if (iso === addDaysIso(today, 1)) return "Amanhã";
-  if (iso === addDaysIso(today, -1)) return "Ontem";
-  // Longe de hoje e em outro ano, a data precisa do ano para não confundir.
-  const far = iso.slice(0, 4) !== today.slice(0, 4) && Math.abs(Date.parse(iso) - Date.parse(today)) > 60 * 86_400_000;
-  return parseIso(iso).toLocaleDateString("pt-BR", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    ...(far ? { year: "numeric" } : {}),
-  });
 }
 
 /** Ontem, hoje ou amanhã: dias em que o rótulo é uma palavra, sem a data. */
@@ -312,10 +299,25 @@ supabase.auth.onAuthStateChange((event) => {
   }
 });
 
+/** O banco já guarda quem criou? */
+let hasCreator = true;
+
 /** Atividades dos usuários no intervalo (inclusive), em páginas de 1000. */
-export function fetchTasks(opts: TaskQuery): Promise<AtividadeRow[]> {
+export async function fetchTasks(opts: TaskQuery): Promise<AtividadeRow[]> {
+  if (hasCreator) {
+    try {
+      return await fetchTasksFrom(supabase, opts, ", criado_por");
+    } catch (err) {
+      if ((err as { code?: string } | null)?.code !== MISSING_COLUMN) throw err;
+      // Sem saber quem criou, as atividades continuam aparecendo.
+      hasCreator = false;
+    }
+  }
   return fetchTasksFrom(supabase, opts);
 }
+
+/** Para quem vai a atividade: a minha agenda (`self`) e as de pessoas da minha equipe. */
+export type Assignees = { self: boolean; ids: string[] };
 
 export type NewTaskInput = {
   title: string;
@@ -323,6 +325,8 @@ export type NewTaskInput = {
   time?: string | null;
   priority: Prioridade;
   repeat: TaskRepeat;
+  /** Sem isto, só a minha agenda. */
+  who?: Assignees;
 };
 
 export async function createTasks(input: NewTaskInput): Promise<AtividadeRow[]> {
@@ -331,18 +335,59 @@ export async function createTasks(input: NewTaskInput): Promise<AtividadeRow[]> 
   const title = input.title.trim();
   if (!title) throw new Error("Dê um nome para a atividade.");
   const hora = normalizeTime(input.time);
-  const rows = buildRecurringDates(input.date, input.repeat).map((data) => ({
-    user_id: me.id,
-    data,
-    hora,
-    titulo: title,
-    prioridade: input.priority,
-    completed: false,
-  }));
-  const { data, error } = await supabase.from("atividades").insert(rows).select();
-  if (error) throw new Error("Não foi possível salvar a atividade.");
+  const dates = buildRecurringDates(input.date, input.repeat);
+  const { self, ids } = input.who ?? { self: true, ids: [] };
+  const owners = [...new Set([...(self ? [me.id] : []), ...ids])];
+  return insertTasks(
+    owners.map((user_id) =>
+      dates.map((data) => ({ user_id, data, hora, titulo: title, prioridade: input.priority, completed: false }))
+    ),
+    me.id,
+    "Não foi possível salvar a atividade."
+  );
+}
+
+const ROWS_PER_INSERT = 500;
+
+/**
+ * Grava as atividades, um grupo por pessoa. As de uma pessoa vão juntas sempre
+ * que cabem: criadas na mesma hora, viram um aviso só para ela.
+ */
+export async function insertTasks(
+  groups: Omit<AtividadeRow, "id">[][],
+  meId: string,
+  message: string
+): Promise<AtividadeRow[]> {
+  const parts: Omit<AtividadeRow, "id">[][] = [];
+  for (const group of groups) {
+    for (let i = 0; i < group.length; i += ROWS_PER_INSERT) {
+      const rows = group.slice(i, i + ROWS_PER_INSERT);
+      const last = parts[parts.length - 1];
+      if (last && last.length + rows.length <= ROWS_PER_INSERT) last.push(...rows);
+      else parts.push(rows);
+    }
+  }
+  const created: AtividadeRow[] = [];
+  for (const rows of parts) {
+    const { data, error } = await supabase.from("atividades").insert(rows).select();
+    if (error) {
+      // Não deixa uma cópia pela metade.
+      if (created.length > 0) await deleteTasks(created.map((r) => r.id)).catch(() => undefined);
+      const forOthers = rows.some((r) => r.user_id !== meId);
+      throw new Error(error.code === "42501" && forOthers ? await refusedMessage() : message);
+    }
+    created.push(...((data as AtividadeRow[] | null) ?? []));
+  }
   emitTasksChanged();
-  return (data as AtividadeRow[]) || [];
+  return created;
+}
+
+/** O banco recusou criar para outra pessoa: ou ela saiu da equipe, ou a migração não rodou. */
+async function refusedMessage(): Promise<string> {
+  const { error } = await supabase.from("atividades").select("criado_por").limit(1);
+  return error?.code === MISSING_COLUMN
+    ? "Ainda não dá para criar na agenda da equipe: falta atualizar o banco de dados do sistema."
+    : "Só o gestor cria na agenda da pessoa. Atualize a página e confira quem está na sua equipe.";
 }
 
 export async function updateTask(
@@ -367,12 +412,14 @@ const GONE = "Nada mudou: a atividade foi excluída ou você não tem mais acess
 /** Os códigos vão no endereço da consulta, que tem limite de tamanho. */
 const IDS_PER_REQUEST = 100;
 
+/** Devolve quantas mudaram: as que o banco recusa ficam de fora sem dar erro. */
 async function forIds(
   ids: string[],
   message: string,
-  run: (part: string[]) => PromiseLike<{ data: unknown[] | null; error: unknown }>
-): Promise<void> {
-  if (ids.length === 0) return;
+  run: (part: string[]) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+  gone = GONE
+): Promise<number> {
+  if (ids.length === 0) return 0;
   let failed = false;
   let changed = 0;
   for (let i = 0; i < ids.length && !failed; i += IDS_PER_REQUEST) {
@@ -383,17 +430,18 @@ async function forIds(
   // Mesmo com erro no meio, as telas precisam mostrar o que já mudou.
   emitTasksChanged();
   if (failed) throw new Error(message);
-  if (changed === 0) throw new Error(GONE);
+  if (changed === 0) throw new Error(gone);
+  return changed;
 }
 
-export function setTasksCompleted(ids: string[], completed: boolean): Promise<void> {
-  return forIds(ids, "Não foi possível atualizar as atividades.", (part) =>
+export async function setTasksCompleted(ids: string[], completed: boolean): Promise<void> {
+  await forIds(ids, "Não foi possível atualizar as atividades.", (part) =>
     supabase.from("atividades").update({ completed }).in("id", part).select("id")
   );
 }
 
-export function rescheduleTasks(ids: string[], date: string): Promise<void> {
-  return forIds(ids, "Não foi possível reagendar as atividades.", (part) =>
+export async function rescheduleTasks(ids: string[], date: string): Promise<void> {
+  await forIds(ids, "Não foi possível reagendar as atividades.", (part) =>
     supabase.from("atividades").update({ data: date }).in("id", part).select("id")
   );
 }
@@ -415,16 +463,20 @@ export async function moveTasks(rows: Pick<AtividadeRow, "id" | "data">[], date:
   }
 }
 
-export function deleteTasks(ids: string[]): Promise<void> {
-  return forIds(ids, "Não foi possível excluir as atividades.", (part) =>
-    supabase.from("atividades").delete().in("id", part).select("id")
+/** Devolve quantas saíram da agenda: as que o gestor criou ficam, se quem pede não é ele. */
+export function deleteTasks(ids: string[]): Promise<number> {
+  return forIds(
+    ids,
+    "Não foi possível excluir as atividades.",
+    (part) => supabase.from("atividades").delete().in("id", part).select("id"),
+    "Nada foi excluído: a atividade já não existe, ou foi o gestor que criou e só ele exclui."
   );
 }
 
 /** Muda nome, horário ou prioridade de várias atividades de uma vez. */
-export function updateTasks(ids: string[], patch: Pick<AtividadeRow, "titulo" | "hora" | "prioridade">): Promise<void> {
+export async function updateTasks(ids: string[], patch: Pick<AtividadeRow, "titulo" | "hora" | "prioridade">): Promise<void> {
   const clean = { ...patch, titulo: patch.titulo.trim(), hora: normalizeTime(patch.hora) };
-  return forIds(ids, "Não foi possível salvar as próximas atividades.", (part) =>
+  await forIds(ids, "Não foi possível salvar as próximas atividades.", (part) =>
     supabase.from("atividades").update(clean).in("id", part).select("id")
   );
 }

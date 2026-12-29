@@ -9,7 +9,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isMissingTable, signState, verifyState, type AppUser } from "./auth.js";
-import { dailyDrafts, fetchShares, goalDrafts, shareDrafts, teamDrafts } from "./notificationData.js";
+import { assignedDrafts, dailyDrafts, fetchShares, goalDrafts, shareDrafts, teamDrafts } from "./notificationData.js";
 import {
   LATE_MIN,
   SNOOZE_MIN,
@@ -40,6 +40,8 @@ const HOME = "/inicio";
 const MAX_AT_ONCE = 3;
 /** Resumo da manhã e fechamento: depois disso, já não interessa receber. */
 const DAILY_WITHIN_MIN = 3 * 60;
+/** O que já foi avisado, para não repetir: as chaves de hoje trazem o dia no nome. */
+const RECENT_MS = 36 * 3_600_000;
 /** Quem está sem acesso só volta a ser conferido depois disso. */
 const RECHECK_MS = 15 * 60_000;
 /** Pessoas atendidas ao mesmo tempo. */
@@ -208,8 +210,19 @@ async function salesDrafts(db: SupabaseClient, p: Person): Promise<Draft[]> {
 }
 
 /** O que não tem hora marcada: conferido a cada 15 minutos. */
-async function slowDrafts(db: SupabaseClient, p: Person, now: Date, today: string): Promise<Draft[]> {
+async function slowDrafts(
+  db: SupabaseClient,
+  p: Person,
+  now: Date,
+  today: string,
+  sent: (key: string) => boolean
+): Promise<Draft[]> {
   const jobs: Promise<Draft[]>[] = [];
+  if (p.prefs.assigned) {
+    // `sent` só conhece as últimas horas. Atividade mais antiga que isso fica para a tela avisar.
+    const since = Math.max(p.since, now.getTime() - RECENT_MS);
+    jobs.push(assignedDrafts(db, { meId: p.id, organizationId: p.organizationId, today, since, sent }));
+  }
   if (p.prefs.goals) jobs.push(goalDrafts(db, { meId: p.id, today, since: p.since }));
   if (p.prefs.shareRequests && p.organizationId) {
     const mine = { meId: p.id, organizationId: p.organizationId, since: p.since };
@@ -234,8 +247,7 @@ async function draftsFor(db: SupabaseClient, p: Person, full: boolean, now: Date
   const today = toIso(local);
   const [tasks, recent, snoozed] = await Promise.all([
     fetchTasksFrom(db, { userIds: [p.id], from: today, to: today }) as Promise<TaskLite[]>,
-    // As chaves de hoje: lembretes, resumo e fechamento trazem o dia no nome.
-    db.from("notification_log").select("key").eq("user_id", p.id).gte("created_at", later(-36 * 3_600_000))
+    db.from("notification_log").select("key").eq("user_id", p.id).gte("created_at", later(-RECENT_MS))
       .then(rowsOf<{ key: string }>),
     db.from("notification_snoozes").select("task_id, avisar_em").eq("user_id", p.id).lte("avisar_em", now.toISOString())
       .then(rowsOf<{ task_id: string; avisar_em: string }>),
@@ -260,7 +272,7 @@ async function draftsFor(db: SupabaseClient, p: Person, full: boolean, now: Date
     done,
     within: DAILY_WITHIN_MIN,
   });
-  const slow = full ? await slowDrafts(db, p, now, today) : [];
+  const slow = full ? await slowDrafts(db, p, now, today, done) : [];
   return { drafts: [...reminders, ...again, ...daily.drafts, ...slow], nothing: daily.nothing };
 }
 

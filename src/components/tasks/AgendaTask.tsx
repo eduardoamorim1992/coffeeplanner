@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CheckCircle2, Circle } from "lucide-react";
+import { CreatedBy } from "@/components/tasks/CreatedBy";
 import { cleanTitle } from "@/lib/tasks";
 import type { CalendarTask } from "@/lib/calendarDayTasks";
 
@@ -40,14 +41,17 @@ export function AgendaTask({
       ) : (
         <Circle className={`${icon} ${PRIORITY_ICON[task.priority]}`} aria-hidden />
       )}
-      <span className={`min-w-0 break-words ${task.completed ? "text-muted-foreground line-through" : ""}`}>
-        {task.time ? (
-          // Com o espaço de verdade, uma palavra comprida desce inteira para a outra linha.
-          <>
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{task.time}</span>{" "}
-          </>
-        ) : null}
-        {cleanTitle(task.title)}
+      <span className="min-w-0 break-words">
+        <span className={task.completed ? "text-muted-foreground line-through" : ""}>
+          {task.time ? (
+            // Com o espaço de verdade, uma palavra comprida desce inteira para a outra linha.
+            <>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{task.time}</span>{" "}
+            </>
+          ) : null}
+          {cleanTitle(task.title)}
+        </span>
+        <CreatedBy task={task} className="block text-[11px] text-muted-foreground" />
       </span>
       {task.priority === "alta" && !task.completed ? <span className="sr-only">(prioridade alta)</span> : null}
     </>

@@ -7,6 +7,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import type { CalendarData } from "@/lib/calendarDayTasks";
 import { getPreferences } from "@/lib/preferences";
 import { toIso } from "@/lib/tasks";
+import type { TaskPerson } from "@/lib/uiStore";
 
 interface CalendarViewProps {
   calendarData: CalendarData;
@@ -18,6 +19,8 @@ interface CalendarViewProps {
   loading: boolean;
   /** Agenda da própria pessoa: dá para criar, repetir e copiar o mês. */
   own: boolean;
+  /** Agenda de alguém da equipe de quem é gestor: dá para criar e repetir. */
+  person?: TaskPerson;
   copying: boolean;
   onCopyMonth: () => void;
   /** Ações extras na barra do calendário (ex.: conectar/sincronizar Outlook). */
@@ -37,6 +40,7 @@ export function CalendarView({
   today,
   loading,
   own,
+  person,
   copying,
   onCopyMonth,
   actionSlot,
@@ -44,6 +48,7 @@ export function CalendarView({
   // Começa na visualização escolhida em Configurações.
   const [mode, setMode] = useState<"month" | "week">(() => getPreferences().calendarView);
   const [year, month] = selectedDate.split("-").map(Number);
+  const canAdd = own || person !== undefined;
   const monthName = (offset: number) => new Date(year, month - 1 + offset, 1).toLocaleDateString("pt-BR", { month: "long" });
 
   /** Muda de mês e leva o dia escolhido junto: hoje, se for o mês atual, ou o dia 1. */
@@ -109,7 +114,8 @@ export function CalendarView({
               calendarData={calendarData}
               setCalendarData={setCalendarData}
               onOpenWeek={() => setMode("week")}
-              canAdd={own}
+              canAdd={canAdd}
+              person={person}
               loading={loading}
             />
           </div>
@@ -122,7 +128,8 @@ export function CalendarView({
             selectedDate={selectedDate}
             setSelectedDate={setSelectedDate}
             today={today}
-            canAdd={own}
+            canAdd={canAdd}
+            person={person}
           />
         </div>
       )}

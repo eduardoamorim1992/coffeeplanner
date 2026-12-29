@@ -67,6 +67,12 @@ describe("resumo do dia no calendário", () => {
     });
     expect(groupByDay([row], true)[today][0].readOnly).toBe(true);
   });
+
+  it("guarda quem criou só quando foi outra pessoa", () => {
+    const row = { id: "1", user_id: "u1", data: today, hora: null, titulo: "Abrir", completed: false };
+    expect(groupByDay([{ ...row, criado_por: "gestor" }])[today][0]).toMatchObject({ user_id: "u1", criado_por: "gestor" });
+    expect(groupByDay([{ ...row, criado_por: "u1" }])[today][0]).not.toHaveProperty("criado_por");
+  });
 });
 
 describe("toggleCalendarDayTask", () => {

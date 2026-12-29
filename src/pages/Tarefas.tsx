@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/ui/Card";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { inputClass } from "@/components/ui/Modal";
+import { CreatedBy } from "@/components/tasks/CreatedBy";
 import { PriorityBadge, StatusBadge, TaskCheck } from "@/components/tasks/TaskBits";
 import { LoadError } from "@/components/ui/LoadError";
 import {
@@ -52,7 +53,7 @@ import {
   type TaskFilters,
 } from "@/lib/tasks";
 import { confirmAction, openEditTask, openNewTask } from "@/lib/uiStore";
-import { teamOf, useDirectory } from "@/lib/teamDirectory";
+import { assignableTeam, canDeleteTask, teamOf, useDirectory } from "@/lib/teamDirectory";
 import { toastUndo } from "@/lib/undoToast";
 import { useAutoReload } from "@/hooks/useAutoReload";
 import { useToday } from "@/hooks/useToday";
@@ -79,7 +80,10 @@ export default function Tarefas() {
   const resp = params.get("resp") || "eu";
   const customFrom = params.get("de") || "";
   const customTo = params.get("ate") || "";
-  const [q, setQ] = useState(params.get("q") || "");
+  const urlQ = params.get("q") || "";
+  const [q, setQ] = useState(urlQ);
+  /** A última busca que esta tela conhece: outra no endereço veio de um link, como o de um aviso. */
+  const knownQ = useRef(urlQ);
 
   const [me, setMe] = useState<UserRow | null>(null);
   const [rows, setRows] = useState<AtividadeRow[]>([]);
@@ -112,11 +116,21 @@ export default function Tarefas() {
   // Busca com pequena espera para não reescrever a URL a cada tecla.
   useEffect(() => {
     const t = window.setTimeout(() => {
-      if ((params.get("q") || "") !== q) setParam("q", q.trim() || null);
+      const typed = q.trim();
+      if (urlQ === typed) return;
+      knownQ.current = typed;
+      setParam("q", typed || null);
     }, 300);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
+
+  // Chegou por um link com a lista já aberta: vale a busca do link, não a que estava digitada.
+  useEffect(() => {
+    if (urlQ === knownQ.current) return;
+    knownQ.current = urlQ;
+    setQ(urlQ);
+  }, [urlQ]);
 
   const range = useMemo(
     () => periodRange(period, today, { from: customFrom, to: customTo }),
@@ -248,23 +262,31 @@ export default function Tarefas() {
   }
 
   async function bulk(action: "concluir" | "reabrir" | "hoje" | "excluir") {
-    const ids = selectedIds;
-    if (ids.length === 0 || bulkBusy) return;
+    const selectedRows = rows.filter((r) => selected.has(r.id));
+    const chosen = action === "excluir" ? selectedRows.filter((r) => canDeleteTask(r, dir)) : selectedRows;
+    const ids = chosen.map((r) => r.id);
+    if (selectedRows.length === 0 || bulkBusy) return;
+    if (ids.length === 0) {
+      toast.info("Só o gestor exclui as atividades que ele criou.");
+      return;
+    }
     setBulkBusy(true);
     const n = ids.length;
     const plural = n === 1 ? "" : "s";
-    const chosen = rows.filter((r) => selected.has(r.id));
+    const kept = selectedRows.length - n;
     try {
       if (action === "excluir") {
         const ok = await confirmAction({
           title: `Excluir ${n} atividade${plural}?`,
-          description: "As atividades selecionadas serão removidas da agenda. Não dá para desfazer.",
+          description: `${
+            kept > 0 ? `${kept === 1 ? "1 das selecionadas fica: foi criada" : `${kept} das selecionadas ficam: foram criadas`} pelo gestor, e só ele exclui. ` : ""
+          }Não dá para desfazer.`,
           confirmLabel: "Excluir",
           tone: "danger",
         });
         if (!ok) return;
-        await deleteTasks(ids);
-        toast.success(`${n} atividade${plural} excluída${plural}`);
+        const gone = await deleteTasks(ids);
+        toast.success(gone === 1 ? "1 atividade excluída" : `${gone} atividades excluídas`);
       } else if (action === "hoje") {
         await moveTasks(chosen, today);
         toastUndo(`${n} atividade${plural} movida${plural} para hoje`, () => restoreDates(chosen));
@@ -463,7 +485,7 @@ export default function Tarefas() {
                     Buscar em outras datas
                   </ActionButton>
                 ) : null}
-                <ActionButton variant={q.trim() && !wideSearch ? "secondary" : "primary"} onClick={() => openNewTask()} icon={<Plus aria-hidden />}>
+                <ActionButton variant={q.trim() && !wideSearch ? "secondary" : "primary"} onClick={() => openNewTask(undefined, assignableTeam(dir).find((p) => p.id === resp))} icon={<Plus aria-hidden />}>
                   Nova atividade
                 </ActionButton>
               </div>
@@ -537,6 +559,7 @@ export default function Tarefas() {
                         {time ? ` · ${time}` : ""}
                         {showOwner ? ` · ${mine ? "Você" : nameById.get(r.user_id || "") || "—"}` : ""}
                       </p>
+                      <CreatedBy task={r} className="mt-0.5 block text-xs text-muted-foreground" />
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <PriorityBadge value={r.prioridade} />
                         <StatusBadge status={taskStatus(r, today)} />
@@ -620,9 +643,12 @@ export default function Tarefas() {
                           ) : showOwner ? (
                             <span className="w-[18px] shrink-0" aria-hidden />
                           ) : null}
-                          <span className={`truncate ${r.completed ? "text-muted-foreground line-through" : ""}`} title={cleanTitle(r.titulo)}>
-                            {cleanTitle(r.titulo)}
-                          </span>
+                          <div className="min-w-0">
+                            <div className={`truncate ${r.completed ? "text-muted-foreground line-through" : ""}`} title={cleanTitle(r.titulo)}>
+                              {cleanTitle(r.titulo)}
+                            </div>
+                            <CreatedBy task={r} className="block truncate text-[11px] text-muted-foreground" />
+                          </div>
                         </div>
                       </td>
                       {showOwner ? (

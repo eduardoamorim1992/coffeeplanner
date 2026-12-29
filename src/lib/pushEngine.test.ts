@@ -284,6 +284,67 @@ describe("novidades (de 15 em 15 minutos)", () => {
   });
 });
 
+describe("atividades que o gestor criou", () => {
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const given = (id: string, more = {}) =>
+    task(id, null, { data: "2026-12-28", criado_por: "rafael", criado_em: ago(5), ...more });
+  beforeEach(() => {
+    db.tables.users.push({ id: "rafael", nome: "Rafael", role: "gerente", aprovado: true, organization_id: "acme", created_at: "2026-01-01T00:00:00Z" });
+  });
+
+  it("um aviso só, na conferência completa, sem repetir", async () => {
+    db.tables.atividades = [given("a"), given("b", { criado_em: ago(1) })];
+    await tick(false);
+    expect(push.sent).toEqual([]);
+    await tick(true);
+    expect(titles()).toEqual(["Rafael adicionou 2 atividades para você"]);
+    expect(push.sent[0].payload).toMatchObject({
+      body: "Atividade a, Atividade b · seg., 28 de dez.",
+      href: "/tarefas?periodo=personalizado&de=2026-12-28&ate=2026-12-28",
+    });
+    expect(push.sent[0].payload.token).toBeUndefined();
+    await tick(true);
+    expect(push.sent).toEqual([]);
+
+    // Chegou outra: o aviso fala só dela.
+    db.tables.atividades.push(given("c", { criado_em: ago(0) }));
+    await tick(true);
+    expect(titles()).toEqual(["Rafael adicionou uma atividade para você"]);
+  });
+
+  it("fica fora: a minha, a antiga sem autor, a concluída, a de dias atrás e a de quem desligou", async () => {
+    db.tables.atividades = [
+      given("minha", { criado_por: "ana" }),
+      given("sem-autor", { criado_por: null, criado_em: null }),
+      given("feita", { completed: true }),
+      given("de-dias-atras", { criado_em: ago(40 * 60) }),
+      given("de-outra-pessoa", { user_id: "bia" }),
+    ];
+    await tick(true);
+    expect(push.sent).toEqual([]);
+
+    db.tables.atividades = [given("nova")];
+    db.tables.notification_prefs = [prefs("ana", { assigned: false })];
+    await tick(true);
+    expect(push.sent).toEqual([]);
+  });
+
+  it("não mostra o nome de quem não é mais da empresa", async () => {
+    Object.assign(db.tables.users[1], { organization_id: "outra" });
+    db.tables.atividades = [given("a")];
+    await tick(true);
+    expect(titles()).toEqual(["Seu gestor adicionou uma atividade para você"]);
+  });
+
+  it("banco sem a migração: os outros avisos saem e nada é registrado como erro", async () => {
+    db.missing.add("atividades.criado_por").add("atividades.criado_em");
+    db.tables.atividades = [task("a", "09:00")];
+    await tick(true);
+    expect(titles()).toEqual(["Atividade a"]);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+});
+
 describe("aparelhos", () => {
   const user = { authId: "auth-ana", email: null, appId: "ana", nome: "Ana", role: "assistente", organizationId: "acme", multiOrg: true };
   const keys = {
