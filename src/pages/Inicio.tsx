@@ -23,6 +23,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { CreatedBy } from "@/components/tasks/CreatedBy";
 import { PriorityDot, TaskCheck } from "@/components/tasks/TaskBits";
 import { MyGoalsCard } from "@/components/goals/MyGoalsCard";
+import { FirstStepsCard } from "@/components/team/FirstStepsCard";
 import { InviteTeamCard } from "@/components/team/InviteTeamCard";
 import { RoutineStarter } from "@/components/tasks/RoutineStarter";
 import { StreakCard } from "@/components/StreakCard";
@@ -49,6 +50,7 @@ import {
 } from "@/lib/tasks";
 import { copyToDay, lastActiveDay } from "@/lib/routine";
 import { toastUndo } from "@/lib/undoToast";
+import { useOrgContext } from "@/lib/organization";
 import { MANAGER_ROLES } from "@/lib/teamDirectory";
 import { useAutoReload } from "@/hooks/useAutoReload";
 import { useListMotion } from "@/hooks/useListMotion";
@@ -79,6 +81,7 @@ function dayPhrase(iso: string, today: string): string {
 }
 
 export default function Inicio() {
+  const inTrial = useOrgContext().context?.organization?.plano === "teste";
   const [me, setMe] = useState<UserRow | null>(null);
   const [rows, setRows] = useState<AtividadeRow[]>([]);
   const [overdue, setOverdue] = useState<AtividadeRow[]>([]);
@@ -287,10 +290,12 @@ export default function Inicio() {
 
       {error ? <LoadError message={error} onRetry={load} /> : null}
 
+      {loaded && inTrial ? <FirstStepsCard hasRoutine={!firstTime} today={today} /> : null}
+
       {firstTime ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2">
-            <RoutineStarter canInvite={isLead} />
+            <RoutineStarter canInvite={isLead && !inTrial} />
           </div>
           <div>
             <LinksCard />
@@ -298,7 +303,7 @@ export default function Inicio() {
         </div>
       ) : null}
 
-      {firstTime || !loaded ? null : <InviteTeamCard />}
+      {firstTime || !loaded || inTrial ? null : <InviteTeamCard />}
 
       <EnableNotificationsCard />
 

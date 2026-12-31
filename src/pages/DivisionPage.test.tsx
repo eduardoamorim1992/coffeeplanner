@@ -126,15 +126,22 @@ describe("de quem é a agenda aberta", () => {
     expect(h.openNewTask).toHaveBeenCalledWith(expect.any(String), { id: "ana", nome: "Ana" });
   });
 
-  it("o admin vê e edita a de qualquer pessoa, mas não cria nela", async () => {
+  it("o admin cria na agenda de quem ele acompanha", async () => {
     h.me.role = "admin";
-    // Mesmo acompanhando a pessoa.
     h.team = [{ user_id: "ana" }];
+    open("ana");
+    await screen.findByText("Fechar o relatório");
+    expect(screen.getByRole("button", { name: "Adicionar" })).toBeInTheDocument();
+  });
+
+  it("de quem não acompanha, o admin vê e edita, mas não cria", async () => {
+    h.me.role = "admin";
+    h.team = [];
     open("ana");
     await screen.findByText("Fechar o relatório");
     expect(screen.getByTitle("Editar atividade")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Adicionar" })).toBeNull();
-    expect(screen.getByText(/Quem cria são a própria pessoa e o gestor dela/)).toBeInTheDocument();
+    expect(screen.getByText(/Para criar, acompanhe Ana em Equipe/)).toBeInTheDocument();
   });
 
   it("na compartilhada, só dá para ver", async () => {

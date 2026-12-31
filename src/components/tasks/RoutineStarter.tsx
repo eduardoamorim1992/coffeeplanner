@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { inputClass } from "@/components/ui/Modal";
 import { useToday } from "@/hooks/useToday";
-import { MAX_ITEMS, createRoutine, parseRoutine } from "@/lib/routine";
+import { MAX_ITEMS, ROUTINE_TEMPLATES, createRoutine, parseRoutine } from "@/lib/routine";
 import { buildRecurringDates, deleteTasks } from "@/lib/tasks";
 import { toastUndo } from "@/lib/undoToast";
 
@@ -21,6 +21,13 @@ export function RoutineStarter({ canInvite }: { canInvite: boolean }) {
 
   const items = useMemo(() => parseRoutine(text), [text]);
   const days = useMemo(() => (workdays ? buildRecurringDates(today, "weekdays").length : 1), [workdays, today]);
+
+  /** O que a pessoa já escreveu fica: o modelo só troca outro modelo ou o campo vazio. */
+  function applyModel(model: string) {
+    const replace = !text.trim() || ROUTINE_TEMPLATES.some((t) => t.text === text);
+    setText(replace ? model : `${text.trimEnd()}\n${model}`);
+    setError("");
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -50,6 +57,14 @@ export function RoutineStarter({ canInvite }: { canInvite: boolean }) {
           <label htmlFor="routine-text" className="mb-1.5 block text-sm">
             O que você faz no dia a dia? Escreva uma atividade por linha. O horário é opcional.
           </label>
+          <div role="group" aria-label="Modelos de rotina" className="mb-2 flex flex-wrap items-center gap-2">
+            <span className="text-[13px] text-muted-foreground">Usar um modelo:</span>
+            {ROUTINE_TEMPLATES.map((t) => (
+              <ActionButton key={t.name} aria-pressed={text === t.text} onClick={() => applyModel(t.text)}>
+                {t.name}
+              </ActionButton>
+            ))}
+          </div>
           <textarea
             id="routine-text"
             rows={6}

@@ -36,11 +36,11 @@ export function teamOf({ me, people, isAdmin, isManager, monitoredIds }: Directo
 }
 
 /**
- * Para quem dá para criar atividades: a equipe do gestor. O admin não cria para
- * os outros, nem para quem ele acompanha (o banco aplica a mesma regra: team_user_ids).
+ * Para quem dá para criar atividades: a equipe do gestor e, para o admin, só
+ * quem ele acompanha (o banco aplica a mesma regra: team_user_ids).
  */
-export function assignableTeam({ me, people, isManager, monitoredIds, lockedIds }: DirectoryState): DirectoryPerson[] {
-  if (!isManager || lockedIds === null) return [];
+export function assignableTeam({ me, people, isAdmin, isManager, monitoredIds, lockedIds }: DirectoryState): DirectoryPerson[] {
+  if (!(isAdmin || isManager) || lockedIds === null) return [];
   return people
     .filter((p) => !p.pending && p.id !== me?.id && monitoredIds.includes(p.id))
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));

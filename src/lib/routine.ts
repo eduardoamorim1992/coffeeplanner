@@ -26,6 +26,26 @@ type SourceRow = Pick<AtividadeRow, "data" | "hora" | "titulo" | "prioridade">;
 
 export const MAX_ITEMS = 30;
 
+/** Rotinas prontas para o primeiro acesso: a pessoa escolhe e ajusta. */
+export const ROUTINE_TEMPLATES: { name: string; text: string }[] = [
+  {
+    name: "Loja",
+    text: "08:30 Abrir a loja e conferir o caixa\n09:00 Organizar a vitrine e repor produtos\n11:00 Responder clientes no WhatsApp\n15:00 Conferir o estoque\n18:00 Fechar o caixa e registrar as vendas",
+  },
+  {
+    name: "Escritório",
+    text: "08:30 Ver os e-mails e as prioridades do dia\n09:00 Alinhar o dia com a equipe\n11:00 Retornar clientes e fornecedores\n14:00 Conferir contas a pagar e a receber\n17:00 Atualizar a planilha e planejar o dia seguinte",
+  },
+  {
+    name: "Restaurante",
+    text: "09:00 Conferir a entrega dos fornecedores\n10:00 Verificar a limpeza e a temperatura das geladeiras\n10:30 Preparar o almoço\n15:00 Fazer a lista de compras\n22:00 Fechar o caixa e a cozinha",
+  },
+  {
+    name: "Clínica",
+    text: "07:30 Preparar as salas e os materiais\n08:00 Conferir a agenda do dia\n11:00 Confirmar as consultas de amanhã\n14:00 Enviar guias e conferir os convênios\n17:30 Fechar o caixa e organizar as fichas",
+  },
+];
+
 /**
  * Uma atividade por linha; se a linha começa com um horário, ele é usado:
  * "08:30 Abrir o caixa", "8h30 - Abrir o caixa", "9h Reunião".

@@ -20,8 +20,9 @@ describe("para quem dá para criar", () => {
     expect(assignableTeam({ ...manager, monitoredIds: ["ana", "eu", "nova"] }).map((x) => x.id)).toEqual(["ana"]);
   });
 
-  it("o admin e o colaborador, só para si, mesmo acompanhando alguém", () => {
-    expect(assignableTeam(admin)).toEqual([]);
+  it("o admin, só para quem ele acompanha; o colaborador, só para si", () => {
+    expect(assignableTeam(admin).map((x) => x.id)).toEqual(["ana"]);
+    expect(assignableTeam({ ...admin, monitoredIds: [] })).toEqual([]);
     expect(assignableTeam(person)).toEqual([]);
   });
 
@@ -45,7 +46,7 @@ describe("para quem dá para criar", () => {
 describe("quem exclui o que o gestor criou", () => {
   const given = { user_id: "ana", criado_por: "gestor" };
 
-  it("quem criou exclui; quem recebeu e o admin, não", () => {
+  it("quem criou exclui; quem recebeu e o admin que não acompanha a pessoa, não", () => {
     expect(canDeleteTask(given, { ...manager, me: p("gestor"), lockedIds: [] })).toBe(true);
     expect(canDeleteTask(given, { ...person, me: p("ana"), lockedIds: ["ana"] })).toBe(false);
     expect(canDeleteTask(given, { ...admin, lockedIds: ["ana"] })).toBe(false);

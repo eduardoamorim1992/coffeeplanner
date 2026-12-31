@@ -36,7 +36,7 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
-import { createRoutine, insertRows, parseRoutine, planMonthCopy, repeatDates, repeatWindow } from "./routine";
+import { ROUTINE_TEMPLATES, createRoutine, insertRows, parseRoutine, planMonthCopy, repeatDates, repeatWindow } from "./routine";
 
 // 23/12/2026 é quarta-feira; 25/12 e 01/01 são feriados numa sexta.
 const TODAY = "2026-12-23";
@@ -152,4 +152,12 @@ describe("parseRoutine com duração", () => {
       { title: "Abrir o caixa", time: "08:30" },
     ]);
   });
+});
+
+it("os modelos de rotina são lidos inteiros, com horário em todas as linhas", () => {
+  for (const t of ROUTINE_TEMPLATES) {
+    const items = parseRoutine(t.text);
+    expect(items).toHaveLength(t.text.split("\n").length);
+    expect(items.every((i) => i.time)).toBe(true);
+  }
 });

@@ -91,12 +91,14 @@ describe("para quem", () => {
   const pressed = () => screen.queryAllByRole("button", { pressed: true }).map((b) => b.textContent);
   const type = (text: string) => fireEvent.change(screen.getByLabelText("Atividade"), { target: { value: text } });
 
-  it("só aparece para o gestor com equipe: colaborador e admin criam para si", () => {
+  it("só aparece para quem tem equipe: o colaborador e o admin que não acompanha ninguém criam para si", () => {
     render(<GlobalDialogs />);
     act(() => openNewTask());
     expect(screen.queryByRole("toolbar", { name: "Para quem" })).toBeNull();
-    act(() => as("admin", ["ana"]));
+    act(() => as("admin", []));
     expect(screen.queryByRole("toolbar", { name: "Para quem" })).toBeNull();
+    act(() => as("admin", ["ana"]));
+    expect(screen.getByRole("toolbar", { name: "Para quem" })).toBeInTheDocument();
     act(() => as("gerente", ["ana"]));
     expect(screen.getByRole("toolbar", { name: "Para quem" })).toBeInTheDocument();
     expect(pressed()).toEqual(["Eu"]);

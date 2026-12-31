@@ -12,6 +12,7 @@ const KEYS: Record<string, string[]> = {
   notification_devices: ["endpoint"],
   notification_log: ["user_id", "key"],
   notification_snoozes: ["user_id", "task_id"],
+  trial_emails: ["organization_id", "etapa", "fim_do_teste"],
 };
 
 const comparable = (v: unknown) => (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) ? Date.parse(v) : v) as number;
@@ -19,6 +20,7 @@ const comparable = (v: unknown) => (typeof v === "string" && /^\d{4}-\d\d-\d\dT/
 const TESTS: Record<string, (a: unknown, b: unknown) => boolean> = {
   eq: (a, b) => a !== null && String(a) === String(b),
   neq: (a, b) => a !== null && String(a) !== String(b),
+  is: (a, b) => String(a) === String(b),
   gt: (a, b) => a != null && comparable(a) > comparable(b),
   gte: (a, b) => a != null && comparable(a) >= comparable(b),
   lt: (a, b) => a != null && comparable(a) < comparable(b),
@@ -191,6 +193,13 @@ export class FakeDb {
       ? { data: null, error: { message: "Failed to fetch" } }
       : { data: this.rpcs[name]?.(args) ?? null, error: null };
   auth = {
+    admin: {
+      // Conta com e-mail confirmado, a não ser que o id diga o contrário.
+      getUserById: async (id: string) => ({
+        data: { user: { id, email_confirmed_at: id.startsWith("sem-confirmar") ? null : "2026-12-01T12:00:00Z" } },
+        error: null,
+      }),
+    },
     getSession: async () => ({ data: { session: this.session } }),
     getUser: async () => ({ data: { user: this.session?.user ?? null }, error: null }),
     onAuthStateChange: (cb: (event: string, session: unknown) => void) => {

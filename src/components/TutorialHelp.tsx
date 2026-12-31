@@ -148,7 +148,7 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
       </>,
       <>
         Quem recebe vê um aviso e o nome de quem criou. A pessoa conclui e pode mudar a data, mas só o gestor exclui o
-        que ele criou. O administrador vê e edita a agenda de todos, mas não cria para a equipe.
+        que ele criou. O administrador vê e edita a agenda de todos e cria para quem ele acompanha (o ícone de olho).
       </>,
     ],
   },

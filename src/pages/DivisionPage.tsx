@@ -54,13 +54,13 @@ async function loadAccess(userId: string | undefined): Promise<Access | "denied"
   const role = String(me.role || "").toLowerCase().trim();
   const [person, team, sharedIds] = await Promise.all([
     supabase.from("users").select("nome").eq("id", userId).maybeSingle(),
-    MANAGER_ROLES.includes(role)
+    role === "admin" || MANAGER_ROLES.includes(role)
       ? supabase.from("user_managers").select("user_id").eq("manager_id", me.id).eq("user_id", userId).limit(1)
       : null,
     role === "admin" ? [] : fetchApprovedShareTargetIds(me.id),
   ]);
   if (person.error || team?.error) throw new Error("Não foi possível conferir o acesso.");
-  // Pode alterar: as da equipe (gestor) e, para o admin, todas.
+  // Pode alterar: as da equipe e, para o admin, todas. Criar: só as de quem acompanha.
   const inTeam = Boolean(team?.data?.length);
   const canEdit = role === "admin" || inTeam;
   if (!person.data || (!canEdit && !sharedIds.includes(userId))) return "denied";
@@ -254,7 +254,7 @@ function Agenda({
                     ) : outdatedDb ? (
                       "Você pode concluir, editar e excluir. Só a própria pessoa cria atividades."
                     ) : (
-                      "Você pode concluir, editar e excluir. Quem cria são a própria pessoa e o gestor dela."
+                      `Você pode concluir, editar e excluir. Para criar, acompanhe ${name} em Equipe.`
                     )
                   }
                 />

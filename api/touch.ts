@@ -2,6 +2,7 @@ import { requireUser } from "./_lib/auth.js";
 import { answerNotice, forgetDevice, registerDevice, runNotices, testDevice } from "./_lib/pushEngine.js";
 import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
 import { pushPublicKey } from "./_lib/webPush.js";
+import { runTrialEmails } from "./_lib/trialEmails.js";
 import { queryParam, type ApiRequest, type ApiResponse } from "./_lib/http.js";
 
 /**
@@ -17,6 +18,7 @@ import { queryParam, type ApiRequest, type ApiResponse } from "./_lib/http.js";
  *  POST desativar  tira este aparelho da lista
  *  POST aviso      "Concluir" ou "Lembrar em 10 min" tocado no aviso
  *  POST enviar     chamado pelo relógio do banco
+ *  POST emails     e-mails do teste grátis, também chamado pelo relógio
  */
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   const acao = queryParam(req.query?.acao);
@@ -53,6 +55,7 @@ async function notices(acao: string, req: ApiRequest, res: ApiResponse) {
   try {
     let out: { status: number; body?: unknown };
     if (acao === "enviar") out = await runNotices(body.id);
+    else if (acao === "emails") out = await runTrialEmails(body.id);
     else if (acao === "aviso") out = await answerNotice(body);
     else if (acao === "desativar") out = await forgetDevice(body);
     else if (acao === "ativar" || acao === "teste") {

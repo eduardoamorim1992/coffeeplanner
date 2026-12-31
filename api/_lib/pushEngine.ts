@@ -49,7 +49,7 @@ const PARALLEL = 8;
 const MAX_DEVICES = 10;
 const DEFAULT_ZONE = "America/Sao_Paulo";
 
-type Answer = { status: number; body?: unknown };
+export type Answer = { status: number; body?: unknown };
 
 const NOT_READY: Answer = { status: 503, body: { error: "Os avisos no aparelho ainda não foram ligados neste servidor." } };
 
@@ -388,13 +388,14 @@ async function attend(db: SupabaseClient, p: Person, full: boolean, now: Date): 
   return { ...result, notices: mine.length };
 }
 
+type Run = { completo: boolean; pessoas: string[]; finish: (resultado: string) => Promise<void> };
+
 /**
  * Uma chamada do relógio do banco. O id só existe lá e vale uma vez: quem não o
  * conhece não consegue disparar nada.
  */
-export async function runNotices(runId: unknown): Promise<Answer> {
-  if (typeof runId !== "string" || !/^[0-9a-f-]{36}$/i.test(runId)) return { status: 403 };
-  const db = getSupabaseAdmin();
+export async function claimRun(db: SupabaseClient, runId: unknown): Promise<Run | null> {
+  if (typeof runId !== "string" || !/^[0-9a-f-]{36}$/i.test(runId)) return null;
   const { data, error } = await db
     .from("notification_runs")
     .update({ started_at: new Date().toISOString() })
@@ -404,13 +405,22 @@ export async function runNotices(runId: unknown): Promise<Answer> {
     .select("completo, pessoas")
     .maybeSingle();
   if (error) throw error;
-  const run = data as { completo: boolean; pessoas: string[] } | null;
+  if (!data) return null;
+  return {
+    ...(data as { completo: boolean; pessoas: string[] }),
+    finish: async (resultado) => {
+      await db
+        .from("notification_runs")
+        .update({ finished_at: new Date().toISOString(), resultado: resultado.slice(0, 500) })
+        .eq("id", runId);
+    },
+  };
+}
+
+export async function runNotices(runId: unknown): Promise<Answer> {
+  const db = getSupabaseAdmin();
+  const run = await claimRun(db, runId);
   if (!run) return { status: 403 };
-  const finish = (resultado: string) =>
-    db
-      .from("notification_runs")
-      .update({ finished_at: new Date().toISOString(), resultado: resultado.slice(0, 500) })
-      .eq("id", runId);
 
   const now = new Date();
   const total = { people: 0, notices: 0, ok: 0, failed: [] as string[] };
@@ -445,7 +455,7 @@ export async function runNotices(runId: unknown): Promise<Answer> {
     total.failed.length ? `${total.failed.length} falhas (${[...new Set(total.failed)].slice(0, 3).join("; ")})` : "",
     problem ? `erro: ${problem}` : "",
   ];
-  await finish(text.filter(Boolean).join(", "));
+  await run.finish(text.filter(Boolean).join(", "));
   return { status: 204 };
 }
 
