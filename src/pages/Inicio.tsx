@@ -35,6 +35,7 @@ import {
   weekDayBars,
   cleanTitle,
   compareByDateTime,
+  compareTasks,
   deleteTasks,
   fetchTasks,
   getMyProfile,
@@ -50,6 +51,8 @@ import { copyToDay, lastActiveDay } from "@/lib/routine";
 import { toastUndo } from "@/lib/undoToast";
 import { MANAGER_ROLES } from "@/lib/teamDirectory";
 import { useAutoReload } from "@/hooks/useAutoReload";
+import { useListMotion } from "@/hooks/useListMotion";
+import { useSettle } from "@/hooks/useSettle";
 import { useToday } from "@/hooks/useToday";
 import { openEditTask, openNewTask } from "@/lib/uiStore";
 import type { AtividadeRow, UserRow } from "@/types/db";
@@ -65,6 +68,9 @@ function greeting(now = new Date()): string {
 function firstName(nome: string | undefined): string {
   return (nome || "").trim().split(/\s+/)[0] || "";
 }
+
+/** Quantas atrasadas aparecem aqui; as outras ficam em Tarefas. */
+const MAX_LATE = 8;
 
 /** "ontem" ou "sexta-feira, 18/12". */
 function dayPhrase(iso: string, today: string): string {
@@ -116,7 +122,7 @@ export default function Inicio() {
       if (req !== reqRef.current) return;
       setRows(windowRows);
       setPrevious(lastDay);
-      setOverdue(lateRows.sort(compareByDateTime));
+      setOverdue(lateRows);
       setLoaded(true);
       setError("");
     } catch {
@@ -131,10 +137,12 @@ export default function Inicio() {
   }, [load]);
   useAutoReload(load);
 
-  const todayRows = useMemo(
-    () => rows.filter((r) => r.data === today).sort(compareByDateTime),
-    [rows, today]
-  );
+  const todayOrder = useSettle<AtividadeRow>();
+  const todayRows = todayOrder.arrange(rows, (list) => list.filter((r) => r.data === today).sort(compareTasks));
+  const todayRef = useListMotion<HTMLUListElement>(todayRows.map((r) => r.id), todayOrder.moved);
+  const lateOrder = useSettle<AtividadeRow>();
+  const lateRows = lateOrder.arrange(overdue, (list) => [...list].sort(compareByDateTime)).slice(0, MAX_LATE);
+  const lateRef = useListMotion<HTMLUListElement>(lateRows.map((r) => r.id), lateOrder.moved);
   const upcoming = useMemo(
     () => rows.filter((r) => r.data > today && r.data <= horizon && !r.completed).sort(compareByDateTime),
     [rows, today, horizon]
@@ -190,20 +198,24 @@ export default function Inicio() {
   function putBack(list: AtividadeRow[], late: AtividadeRow[]) {
     const old = new Map(list.map((r) => [r.id, r]));
     setRows((prev) => prev.map((r) => old.get(r.id) ?? r));
-    setOverdue((prev) => [...prev.filter((r) => !old.has(r.id)), ...late].sort(compareByDateTime));
+    setOverdue((prev) => [...prev.filter((r) => !old.has(r.id)), ...late]);
   }
 
   function toggle(row: AtividadeRow) {
     const next = !row.completed;
-    const late = overdue.some((r) => r.id === row.id);
+    const late = row.data < today;
+    (late ? lateOrder : todayOrder).hold(row);
     // Atualiza na hora; o recarregamento confirma depois.
     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, completed: next } : r)));
-    setOverdue((prev) => (next ? prev.filter((r) => r.id !== row.id) : prev));
+    if (late) {
+      // Concluída, sai das atrasadas; reaberta antes de sumir da vista, volta.
+      setOverdue((prev) => [...prev.filter((r) => r.id !== row.id), ...(next ? [] : [{ ...row, completed: false }])]);
+    }
     void withBusy([row.id], async () => {
       await setTasksCompleted([row.id], next);
       // A atrasada some da lista ao ser concluída: dá para voltar atrás.
-      if (late) toastUndo("Atividade concluída", () => setTasksCompleted([row.id], false));
-    }, () => putBack([row], late ? [row] : []));
+      if (late && next) toastUndo("Atividade concluída", () => setTasksCompleted([row.id], false));
+    }, () => putBack([row], late && next ? [row] : []));
   }
 
   function moveTo(list: AtividadeRow[], day: "hoje" | "amanhã") {
@@ -379,7 +391,7 @@ export default function Inicio() {
                 }
               />
             ) : (
-              <ul className="divide-y divide-border">
+              <ul ref={todayRef} onPointerDown={todayOrder.touch} className="settling-list divide-y divide-border">
                 {todayRows.map((r) => (
                   <TaskLine
                     key={r.id}
@@ -404,17 +416,19 @@ export default function Inicio() {
             )}
           </Card>
 
-          {!loading && overdue.length > 0 ? (
+          {!loading && lateRows.length > 0 ? (
             <Card
               title={`Atrasadas (${overdue.length})`}
               description="Pendentes de dias anteriores"
               actions={
-                <ActionButton onClick={() => moveTo(overdue, "hoje")}>Mover todas para hoje</ActionButton>
+                <ActionButton onClick={() => moveTo(overdue, "hoje")} disabled={overdue.length === 0}>
+                  Mover todas para hoje
+                </ActionButton>
               }
               bodyClassName="p-0"
             >
-              <ul className="divide-y divide-border">
-                {overdue.slice(0, 8).map((r) => (
+              <ul ref={lateRef} onPointerDown={lateOrder.touch} className="settling-list divide-y divide-border">
+                {lateRows.map((r) => (
                   <TaskLine
                     key={r.id}
                     row={r}
@@ -423,18 +437,20 @@ export default function Inicio() {
                     onToggle={() => toggle(r)}
                     showDate
                     extra={
-                      <MoveButton
-                        label="Para hoje"
-                        title={cleanTitle(r.titulo)}
-                        icon={<CalendarArrowUp aria-hidden />}
-                        disabled={busy.has(r.id)}
-                        onClick={() => moveTo([r], "hoje")}
-                      />
+                      r.completed ? null : (
+                        <MoveButton
+                          label="Para hoje"
+                          title={cleanTitle(r.titulo)}
+                          icon={<CalendarArrowUp aria-hidden />}
+                          disabled={busy.has(r.id)}
+                          onClick={() => moveTo([r], "hoje")}
+                        />
+                      )
                     }
                   />
                 ))}
               </ul>
-              {overdue.length > 8 ? (
+              {overdue.length > MAX_LATE ? (
                 <div className="border-t border-border px-4 py-2.5">
                   <Link to="/tarefas?periodo=atrasadas" className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline">
                     Ver todas as {overdue.length} atrasadas
@@ -569,7 +585,7 @@ function TaskLine({
         {/* No celular, dia e horário ficam embaixo: ao lado, espremem o nome. */}
         {showDate || time ? (
           <p className="mt-0.5 text-xs text-muted-foreground sm:hidden">
-            {showDate ? <span className="text-amber-700 dark:text-amber-400">{relativeDayLabel(row.data, today)}</span> : null}
+            {showDate ? <span className="text-warning-ink">{relativeDayLabel(row.data, today)}</span> : null}
             {showDate && time ? " · " : null}
             {time}
           </p>
@@ -577,7 +593,7 @@ function TaskLine({
         <CreatedBy task={row} className="mt-0.5 block truncate text-xs text-muted-foreground" />
       </div>
       {showDate ? (
-        <span className="hidden shrink-0 text-xs text-amber-700 dark:text-amber-400 sm:inline">{relativeDayLabel(row.data, today)}</span>
+        <span className="hidden shrink-0 text-xs text-warning-ink sm:inline">{relativeDayLabel(row.data, today)}</span>
       ) : null}
       {time ? <span className="hidden shrink-0 sm:inline font-mono text-xs text-muted-foreground">{time}</span> : null}
       {extra}

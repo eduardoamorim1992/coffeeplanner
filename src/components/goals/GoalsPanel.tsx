@@ -194,8 +194,8 @@ function GoalCard({
 
   return (
     <li
-      className={`flex flex-col rounded-lg border bg-card p-4 ${
-        goal.completed ? "border-emerald-500/40" : isGoalLate(goal, today) ? "border-amber-500/40" : "border-border"
+      className={`panel flex flex-col p-4 ${
+        goal.completed ? "panel-success" : isGoalLate(goal, today) ? "panel-warning" : ""
       }`}
     >
       <div className="flex items-start gap-1">
@@ -203,7 +203,7 @@ function GoalCard({
           <h3 className={`break-words text-sm font-semibold leading-snug ${goal.completed ? "text-muted-foreground" : ""}`}>{goal.title}</h3>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {goal.completed ? (
-              <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 font-medium text-success-ink">
                 <CheckCircle2 className="h-3 w-3" aria-hidden /> Concluída
               </span>
             ) : null}

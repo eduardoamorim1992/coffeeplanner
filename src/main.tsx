@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-import { readStoredAccent } from "./hooks/useAccent";
+import { applyLook } from "./hooks/useLook";
 
 // Aplica o tema salvo (padrão: escuro) antes do primeiro render, para que
 // telas fora do layout principal (carregamento, 404) já abram no tema certo.
@@ -11,7 +11,7 @@ try {
 } catch {
   document.documentElement.classList.add("dark");
 }
-document.documentElement.dataset.accent = readStoredAccent();
+applyLook();
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {

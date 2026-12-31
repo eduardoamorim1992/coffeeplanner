@@ -12,6 +12,7 @@ import {
   Link2,
   ListChecks,
   ListPlus,
+  Palette,
   Share2,
   Sparkles,
   Target,
@@ -61,10 +62,11 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
     title: "Agenda do mês e da semana",
     text: [
       <>
-        Em <B>Minha agenda</B>, clique no texto da atividade para concluir ou reabrir. O lápis edita.
+        Em <B>Minha agenda</B>, clique no texto da atividade para concluir ou reabrir. O lápis edita. As concluídas vão
+        para o fim da lista do dia.
       </>,
       <>
-        No <B>Mês</B>, ficam em amarelo os dias que passaram com algo pendente e em verde os dias com tudo concluído.
+        No <B>Mês</B>, os dias que passaram com algo pendente ficam destacados. Os dias com tudo concluído ganham um ✓.
       </>,
       <>
         Na <B>Semana</B>, escreva em <B>Adicionar</B> e tecle Enter. O ícone de repetir cria a mesma atividade em outros
@@ -211,6 +213,19 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
         de login e siga o link que chega no seu e-mail.
       </>,
       <>Perdeu um aparelho? Troque a senha em outro: o perdido sai da conta e para de receber avisos.</>,
+    ],
+  },
+  {
+    icon: Palette,
+    title: "Temas",
+    text: [
+      <>
+        No botão da paleta, no topo, escolha o visual do sistema: Clássico, Minimalista, Ciberpunk, Café, Quadrinhos ou
+        Caderno. Cada um tem modo claro e modo escuro.
+      </>,
+      <>
+        No celular, abra o menu, toque no seu nome e em <B>Temas</B>. A escolha vale só para o aparelho em que você está.
+      </>,
     ],
   },
   {

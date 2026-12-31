@@ -23,7 +23,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors before:absolute before:-inset-2.5 ${checked ? "bg-primary" : "bg-muted-foreground/40"}`}
     >
-      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+      <span className={`inline-block h-4 w-4 rounded-full shadow transition-transform ${checked ? "translate-x-[18px] bg-primary-foreground" : "translate-x-0.5 bg-white"}`} />
     </button>
   );
 }

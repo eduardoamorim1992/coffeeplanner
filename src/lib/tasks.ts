@@ -19,6 +19,7 @@ import {
 } from "../../api/_lib/tasks";
 import { supabase } from "@/lib/supabase";
 import { emitTasksChanged } from "@/lib/taskEvents";
+import { compareTasks } from "@/lib/taskOrder";
 import type { AtividadeRow, Prioridade, UserRow } from "@/types/db";
 
 export {
@@ -36,6 +37,7 @@ export {
   todayIso,
   type TaskSummary,
 } from "../../api/_lib/tasks";
+export { compareByDateTime, compareTasks } from "@/lib/taskOrder";
 
 export type TaskRepeat = "none" | "weekdays" | "daily" | "weekly" | "monthly";
 
@@ -162,20 +164,6 @@ export function weekDayBars(rows: Pick<AtividadeRow, "data" | "completed">[], we
   });
 }
 
-/** Ordena por data e hora (sem hora vai para o fim do dia). */
-export function compareByDateTime(
-  a: Pick<AtividadeRow, "data" | "hora">,
-  b: Pick<AtividadeRow, "data" | "hora">
-): number {
-  if (a.data !== b.data) return a.data < b.data ? -1 : 1;
-  const ha = normalizeTime(a.hora);
-  const hb = normalizeTime(b.hora);
-  if (ha === hb) return 0;
-  if (!ha) return 1;
-  if (!hb) return -1;
-  return ha < hb ? -1 : 1;
-}
-
 export type TaskFilters = {
   status: "todas" | "pendentes" | "concluidas" | "atrasadas";
   prioridade: "todas" | Prioridade;
@@ -223,7 +211,7 @@ export function matchTasks(rows: AtividadeRow[], query: string, today: string = 
     if (!cur || d < 0 || (d === 0 && r.data > cur.data)) best.set(key, r);
   }
   return [...best.values()]
-    .sort((a, b) => distance(a) - distance(b) || (a.data > b.data ? -1 : 1))
+    .sort((a, b) => distance(a) - distance(b) || b.data.localeCompare(a.data) || compareTasks(a, b))
     .slice(0, MAX_MATCHES);
 }
 

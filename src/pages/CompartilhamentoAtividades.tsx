@@ -26,8 +26,8 @@ type Row = {
 type Share = Row & { nome: string; email: string };
 
 const STATUS: Record<Row["status"], { label: string; className: string }> = {
-  pending: { label: "Aguardando", className: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
-  approved: { label: "Liberada", className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  pending: { label: "Aguardando", className: "bg-warning/15 text-warning-ink" },
+  approved: { label: "Liberada", className: "bg-success/10 text-success-ink" },
   rejected: { label: "Não liberada", className: "bg-muted text-muted-foreground" },
 };
 
@@ -178,7 +178,7 @@ export default function CompartilhamentoAtividades() {
       />
 
       {waiting.length > 0 ? (
-        <Card title={`Esperando sua resposta (${waiting.length})`} bodyClassName="p-0" className="border-amber-500/50">
+        <Card title={`Esperando sua resposta (${waiting.length})`} bodyClassName="p-0" className="panel-warning">
           <ul className="divide-y divide-border">
             {waiting.map((r) => (
               <PersonRow key={r.id} share={r} detail="Quer ver sua agenda">
@@ -235,7 +235,7 @@ export default function CompartilhamentoAtividades() {
             </ActionButton>
           </div>
           {formError ? (
-            <p id="share-email-error" role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">
+            <p id="share-email-error" role="alert" className="mt-2 text-sm text-danger-ink">
               {formError}
             </p>
           ) : null}

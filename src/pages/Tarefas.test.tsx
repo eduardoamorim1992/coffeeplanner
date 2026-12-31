@@ -4,7 +4,7 @@ import { Toaster } from "sonner";
 import { Link, MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ fetchTasks: vi.fn(), deleteTasks: vi.fn(), confirmAction: vi.fn(), openNewTask: vi.fn() }));
+const h = vi.hoisted(() => ({ fetchTasks: vi.fn(), deleteTasks: vi.fn(), setTasksCompleted: vi.fn(), confirmAction: vi.fn(), openNewTask: vi.fn() }));
 
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { onAuthStateChange: vi.fn() } } }));
 vi.mock("@/components/layout/AppShell", () => ({ AppShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
@@ -13,6 +13,7 @@ vi.mock("@/lib/tasks", async (original) => ({
   getMyProfile: async () => ({ id: "ana", nome: "Ana", role: "analista" }),
   fetchTasks: h.fetchTasks,
   deleteTasks: h.deleteTasks,
+  setTasksCompleted: h.setTasksCompleted,
 }));
 vi.mock("@/lib/uiStore", async (original) => ({
   ...(await original<typeof import("@/lib/uiStore")>()),
@@ -22,7 +23,8 @@ vi.mock("@/lib/uiStore", async (original) => ({
 
 import Tarefas from "./Tarefas";
 import { setDirectory } from "@/lib/teamDirectory";
-import { todayIso } from "@/lib/tasks";
+import { SETTLE_MS } from "@/hooks/useSettle";
+import { addDaysIso, todayIso } from "@/lib/tasks";
 
 const person = (id: string, role: string) => ({ id, nome: id[0].toUpperCase() + id.slice(1), role, pending: false });
 const ana = person("ana", "analista");
@@ -48,6 +50,7 @@ beforeEach(() => {
   h.confirmAction.mockReset().mockResolvedValue(true);
   h.deleteTasks.mockReset().mockImplementation(async (ids: string[]) => ids.length);
   h.openNewTask.mockReset();
+  h.setTasksCompleted.mockReset().mockResolvedValue(undefined);
   h.fetchTasks.mockReset().mockResolvedValue([task("1", "Minha", "ana"), task("2", "Antiga", null), task("3", "Do gestor", "carla")]);
   setDirectory({ me: ana, people: [ana, carla], isAdmin: false, isManager: false, monitoredIds: [], lockedIds: ["ana"] });
 });
@@ -78,6 +81,62 @@ describe("excluir várias de uma vez", () => {
     expect(await screen.findByText("Só o gestor exclui as atividades que ele criou.")).toBeInTheDocument();
     expect(h.confirmAction).not.toHaveBeenCalled();
     expect(h.deleteTasks).not.toHaveBeenCalled();
+  });
+});
+
+describe("ordem da lista", () => {
+  const hoje = todayIso();
+  const amanha = addDaysIso(hoje, 1);
+  const at = (id: string, data: string, hora: string, completed = false) => ({ ...task(id, id, null), data, hora, completed });
+  const table = () => within(screen.getByRole("table"));
+  const titles = () => table().getAllByLabelText(/^Selecionar "/).map((e) => /"(.+)"/.exec(e.getAttribute("aria-label") ?? "")?.[1]);
+  const sortBy = (name: string) => fireEvent.click(table().getByRole("button", { name }));
+  const settled = () => act(() => new Promise<void>((r) => setTimeout(r, SETTLE_MS + 50)));
+
+  beforeEach(() => {
+    h.fetchTasks.mockResolvedValue([
+      at("C feita", hoje, "07:00", true),
+      at("A", hoje, "09:00"),
+      at("D", hoje, "08:00"),
+      at("B", amanha, "10:00"),
+      at("E feita", amanha, "09:00", true),
+    ]);
+  });
+
+  it("abre com as concluídas no fim", async () => {
+    open();
+    await screen.findByRole("table");
+    expect(titles()).toEqual(["D", "A", "B", "C feita", "E feita"]);
+  });
+
+  it("por data, as concluídas ficam no fim de cada dia, nos dois sentidos", async () => {
+    open();
+    await screen.findByRole("table");
+    sortBy("Data");
+    expect(titles()).toEqual(["D", "A", "C feita", "B", "E feita"]);
+    sortBy("Data");
+    expect(titles()).toEqual(["B", "E feita", "A", "D", "C feita"]);
+  });
+
+  it("a ordem que a pessoa escolheu continua valendo", async () => {
+    open();
+    await screen.findByRole("table");
+    sortBy("Atividade");
+    expect(titles()).toEqual(["A", "B", "C feita", "D", "E feita"]);
+    sortBy("Situação");
+    sortBy("Situação");
+    expect(titles()).toEqual(["E feita", "C feita", "B", "A", "D"]);
+  });
+
+  it("só com as pendentes, a concluída continua à vista até a pessoa parar", async () => {
+    open("/tarefas?status=pendentes");
+    await screen.findByRole("table");
+    expect(titles()).toEqual(["D", "A", "B"]);
+    fireEvent.click(table().getByRole("checkbox", { name: 'Concluir "D"' }));
+    expect(titles()).toEqual(["D", "A", "B"]);
+    expect(table().getByRole("checkbox", { name: 'Reabrir "D"' })).toBeInTheDocument();
+    await settled();
+    expect(titles()).toEqual(["A", "B"]);
   });
 });
 

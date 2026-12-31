@@ -16,7 +16,7 @@ export function LoadError({ message, onRetry }: { message: string; onRetry: () =
   return (
     <div
       role="alert"
-      className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+      className="rounded-lg border border-danger/30 bg-card bg-tint-danger px-4 py-3 text-sm text-danger-ink"
     >
       {message}{" "}
       <button

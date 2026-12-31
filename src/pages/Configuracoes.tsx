@@ -5,7 +5,6 @@ import {
   Bell,
   Building2,
   CalendarCheck2,
-  Check,
   KeyRound,
   Loader2,
   LogOut,
@@ -31,7 +30,8 @@ import { getMyProfile } from "@/lib/tasks";
 import { initials, roleLabel } from "@/lib/teamDirectory";
 import { setPreferences, usePreferences, type Preferences } from "@/lib/preferences";
 import { useTheme } from "@/hooks/useTheme";
-import { useAccent } from "@/hooks/useAccent";
+import { useLook } from "@/hooks/useLook";
+import { AccentOptions, LookOptions } from "@/components/LookPicker";
 import { disconnectOutlook, getOutlookStatus, startOutlookConnect, syncOutlook, type OutlookStatus } from "@/lib/outlookApi";
 import { confirmAction } from "@/lib/uiStore";
 import type { UserRow } from "@/types/db";
@@ -233,7 +233,7 @@ function Info({ label, value }: { label: string; value: string | null | undefine
 function PreferencesTab() {
   const prefs = usePreferences();
   const { theme, setTheme } = useTheme();
-  const { accent, setAccent, accents } = useAccent();
+  const { look } = useLook();
 
   const save = (patch: Partial<Preferences>) => {
     setPreferences(patch);
@@ -242,11 +242,12 @@ function PreferencesTab() {
 
   return (
     <>
-      <Card title="Aparência">
-        <div className="divide-y divide-border">
-          <Row label="Tema" hint="Vale para todas as telas deste dispositivo.">
+      <Card title="Aparência" description="Vale para todas as telas deste dispositivo.">
+        <LookOptions detailed />
+        <div className="mt-5 divide-y divide-border border-t border-border pt-4">
+          <Row label="Claro ou escuro" hint="Cada tema tem os dois modos.">
             <Segmented
-              label="Tema"
+              label="Claro ou escuro"
               value={theme}
               onChange={(v) => setTheme(v)}
               options={[
@@ -255,25 +256,11 @@ function PreferencesTab() {
               ]}
             />
           </Row>
-          <Row label="Cor de destaque" hint="Botões, seleção e indicadores.">
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Cor de destaque">
-              {accents.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={accent === a.id}
-                  aria-label={a.label}
-                  title={a.label}
-                  onClick={() => setAccent(a.id)}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full ring-offset-2 ring-offset-card transition ${accent === a.id ? "ring-2 ring-foreground/60" : "hover:scale-105"}`}
-                  style={{ backgroundColor: a.swatch }}
-                >
-                  {accent === a.id ? <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} aria-hidden /> : null}
-                </button>
-              ))}
-            </div>
-          </Row>
+          {look === "classic" ? (
+            <Row label="Cor de destaque" hint="Botões, seleção e indicadores do Clássico.">
+              <AccentOptions />
+            </Row>
+          ) : null}
         </div>
       </Card>
 
@@ -371,7 +358,7 @@ function SecurityTab() {
                 {[1, 2, 3].map((n) => (
                   <span
                     key={n}
-                    className={`h-1 flex-1 rounded-full ${strength >= n ? (strength === 1 ? "bg-red-500" : strength === 2 ? "bg-amber-500" : "bg-emerald-500") : "bg-muted"}`}
+                    className={`h-1 flex-1 rounded-full ${strength >= n ? (strength === 1 ? "bg-danger" : strength === 2 ? "bg-warning" : "bg-success") : "bg-muted"}`}
                   />
                 ))}
               </div>
@@ -382,7 +369,7 @@ function SecurityTab() {
             <input id="new-pass-2" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
           </Field>
           {error ? (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="text-sm text-danger-ink">
               {error}
             </p>
           ) : null}
@@ -455,14 +442,14 @@ function IntegrationsTab() {
   return (
     <Card title="Calendários" description="Traga os compromissos de outros calendários para a sua agenda.">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-info/10 text-info-ink">
           <CalendarCheck2 className="h-5 w-5" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
             Microsoft Outlook
             {status?.connected ? (
-              <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">Conectado</span>
+              <span className="rounded bg-success/10 px-1.5 py-0.5 text-[11px] font-medium text-success-ink">Conectado</span>
             ) : status ? (
               <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">Não conectado</span>
             ) : null}

@@ -160,7 +160,7 @@ export default function Links() {
             ) : null}
           </div>
           {formError ? (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400 md:col-span-3">
+            <p role="alert" className="text-sm text-danger-ink md:col-span-3">
               {formError}
             </p>
           ) : null}
@@ -232,7 +232,7 @@ export default function Links() {
                   <button
                     type="button"
                     onClick={() => void onDelete(link)}
-                    className="rounded p-1.5 text-muted-foreground hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                    className="rounded p-1.5 text-muted-foreground hover:bg-danger/10 hover:text-danger-ink"
                     aria-label={`Excluir ${link.titulo}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -312,7 +312,7 @@ function EditLinkModal({ link, onClose }: { link: SavedLink | null; onClose: () 
           preview={{ titulo: titulo.trim(), url: normalizeUrl(url) ?? link?.url ?? "" }}
         />
         {error ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger-ink">
             {error}
           </p>
         ) : null}

@@ -29,7 +29,7 @@ export function InviteTeamCard() {
   }
 
   return (
-    <section aria-label="Convidar a equipe" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-border bg-card p-4">
+    <section aria-label="Convidar a equipe" className="flex flex-wrap items-center gap-x-4 gap-y-3 panel p-4">
       <UsersRound className="hidden h-5 w-5 shrink-0 text-primary sm:block" aria-hidden />
       <div className="min-w-0 flex-1 basis-60">
         <h2 className="text-sm font-semibold">Traga a sua equipe</h2>

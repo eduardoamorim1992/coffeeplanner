@@ -32,7 +32,7 @@ import {
   STATUS_LABEL,
   addDaysIso,
   cleanTitle,
-  compareByDateTime,
+  compareTasks,
   deleteTasks,
   downloadCsv,
   fetchTasks,
@@ -56,6 +56,8 @@ import { confirmAction, openEditTask, openNewTask } from "@/lib/uiStore";
 import { assignableTeam, canDeleteTask, teamOf, useDirectory } from "@/lib/teamDirectory";
 import { toastUndo } from "@/lib/undoToast";
 import { useAutoReload } from "@/hooks/useAutoReload";
+import { useListMotion } from "@/hooks/useListMotion";
+import { useSettle } from "@/hooks/useSettle";
 import { useToday } from "@/hooks/useToday";
 import type { AtividadeRow, UserRow } from "@/types/db";
 
@@ -185,23 +187,30 @@ export default function Tarefas() {
     setPage(0);
   }, [period, status, prioridade, resp, customFrom, customTo, params]);
 
+  const { hold, touch, arrange, moved } = useSettle<AtividadeRow>();
   const filtered = useMemo(() => {
-    const f = filterTasks(rows, { status: period === "atrasadas" ? "atrasadas" : status, prioridade, q }, today);
     const dir = sortDir === "asc" ? 1 : -1;
-    return [...f].sort((a, b) => {
-      let c = 0;
-      if (sortKey === "data") c = compareByDateTime(a, b);
-      else if (sortKey === "titulo") c = cleanTitle(a.titulo).localeCompare(cleanTitle(b.titulo), "pt-BR");
-      else if (sortKey === "prioridade") c = PRIORITY_RANK[normalizePriority(a.prioridade)] - PRIORITY_RANK[normalizePriority(b.prioridade)];
-      else if (sortKey === "status") c = STATUS_RANK[taskStatus(a, today)] - STATUS_RANK[taskStatus(b, today)];
-      else c = (nameById.get(a.user_id || "") || "").localeCompare(nameById.get(b.user_id || "") || "", "pt-BR");
-      return (c || compareByDateTime(a, b)) * dir;
-    });
-  }, [rows, period, status, prioridade, q, today, sortKey, sortDir, nameById]);
+    return arrange(rows, (list) =>
+      filterTasks(list, { status: period === "atrasadas" ? "atrasadas" : status, prioridade, q }, today).sort((a, b) => {
+        // Primeiro a ordem que a pessoa escolheu; em empate, e por data, a de todas as listas.
+        let c = 0;
+        if (sortKey === "titulo") c = cleanTitle(a.titulo).localeCompare(cleanTitle(b.titulo), "pt-BR");
+        else if (sortKey === "prioridade") c = PRIORITY_RANK[normalizePriority(a.prioridade)] - PRIORITY_RANK[normalizePriority(b.prioridade)];
+        else if (sortKey === "status") c = STATUS_RANK[taskStatus(a, today)] - STATUS_RANK[taskStatus(b, today)];
+        else if (sortKey === "responsavel") c = (nameById.get(a.user_id || "") || "").localeCompare(nameById.get(b.user_id || "") || "", "pt-BR");
+        return c * dir || compareTasks(a, b, dir);
+      })
+    );
+  }, [arrange, rows, period, status, prioridade, q, today, sortKey, sortDir, nameById]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const pageRows = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const pageIds = pageRows.map((r) => r.id);
+  // Outro filtro, outra ordem ou outra página é outra lista: nada desliza.
+  const scene = [key, params, q, sortKey, sortDir, safePage].join("|");
+  const cardsRef = useListMotion<HTMLUListElement>(pageIds, moved, scene);
+  const tableRef = useListMotion<HTMLTableSectionElement>(pageIds, moved, scene);
   const showOwner = resp !== "eu";
 
   const isMine = (r: AtividadeRow) => Boolean(me && r.user_id === me.id);
@@ -232,6 +241,7 @@ export default function Tarefas() {
   async function toggleDone(r: AtividadeRow) {
     if (busy.has(r.id)) return;
     const next = !r.completed;
+    hold(r);
     setBusy((prev) => new Set(prev).add(r.id));
     setRows((prev) => prev.map((x) => (x.id === r.id ? { ...x, completed: next } : x)));
     try {
@@ -367,7 +377,7 @@ export default function Tarefas() {
       />
 
       {/* Filtros */}
-      <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 lg:flex-row lg:flex-wrap lg:items-center">
+      <div className="flex flex-col gap-2 panel p-3 lg:flex-row lg:flex-wrap lg:items-center">
         <div className="relative min-w-0 lg:w-64">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <input
@@ -457,7 +467,7 @@ export default function Tarefas() {
             <ActionButton disabled={bulkBusy} onClick={() => void bulk("hoje")} icon={<CalendarArrowUp aria-hidden />}>
               Mover para hoje
             </ActionButton>
-            <ActionButton disabled={bulkBusy} onClick={() => void bulk("excluir")} icon={<Trash2 aria-hidden />} className="text-red-600 hover:text-red-600 dark:text-red-400 [&_svg]:!text-current">
+            <ActionButton disabled={bulkBusy} onClick={() => void bulk("excluir")} icon={<Trash2 aria-hidden />} className="text-danger-ink hover:text-danger-ink [&_svg]:!text-current">
               Excluir
             </ActionButton>
           </div>
@@ -470,7 +480,7 @@ export default function Tarefas() {
       {error ? <LoadError message={error} onRetry={load} /> : null}
 
       {/* Tabela */}
-      <div className={`overflow-hidden rounded-lg border border-border bg-card ${blank ? "hidden" : ""}`}>
+      <div className={`overflow-hidden panel ${blank ? "hidden" : ""}`}>
         {loading ? (
           <SkeletonRows rows={8} className="p-4" />
         ) : filtered.length === 0 ? (
@@ -523,7 +533,7 @@ export default function Tarefas() {
                 </button>
               </div>
             ) : null}
-            <ul className="divide-y divide-border">
+            <ul ref={cardsRef} onPointerDown={touch} className="settling-list divide-y divide-border">
               {pageRows.map((r) => {
                 const mine = isMine(r);
                 const editable = canEdit(r);
@@ -606,7 +616,7 @@ export default function Tarefas() {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody ref={tableRef} onPointerDown={touch} className="settling-list divide-y divide-border">
                 {pageRows.map((r) => {
                   const mine = isMine(r);
                   const editable = canEdit(r);

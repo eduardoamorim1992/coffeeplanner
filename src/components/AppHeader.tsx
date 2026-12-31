@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronRight, CircleHelp, Lightbulb, Plus, Search } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { AccentThemePicker } from "@/components/AccentThemePicker";
+import { LookMenu } from "@/components/LookPicker";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { GlobalDialogs } from "@/components/system/GlobalDialogs";
@@ -131,7 +131,7 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
       <button
         type="button"
         onClick={() => setSearchOpen(true)}
-        className="hidden h-8 w-56 items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
+        className="hidden h-8 w-56 items-center gap-2 rounded-md border border-input bg-muted/40 px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
         aria-label="Buscar atividade, pessoa ou página"
       >
         <Search className="h-3.5 w-3.5" aria-hidden />
@@ -151,7 +151,7 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
         type="button"
         onClick={() => openNewTask()}
         title="Nova atividade (N)"
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary px-2.5 text-[13px] font-medium text-primary-foreground shadow-sm shadow-primary/20 transition-colors hover:bg-primary/90 sm:px-3"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary px-2.5 text-[13px] font-medium text-primary-foreground shadow-button transition-colors hover:bg-primary/90 sm:px-3"
       >
         <Plus className="h-4 w-4" aria-hidden />
         <span className="hidden sm:inline">Nova atividade</span>
@@ -179,7 +179,7 @@ export function AppHeader({ crumbs }: AppHeaderProps) {
           <CircleHelp className="h-[18px] w-[18px]" aria-hidden />
         </button>
         <div className="hidden md:block">
-          <AccentThemePicker />
+          <LookMenu />
         </div>
         <div className="hidden sm:block">
           <ThemeToggle />

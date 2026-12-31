@@ -42,7 +42,7 @@
   </head>
 
   <body>
-    <!-- Roda com <body> já criado: pinta html + body nas rotas de auth (evita branco ao F5) -->
+    <!-- Roda com <body> já criado: pinta html + body nas rotas de auth e, nas outras, já no tema escolhido (evita branco ao F5) -->
     <script>
       (function () {
         var p = location.pathname;
@@ -53,13 +53,22 @@
           p === "/cadastro" ||
           p === "/cadastro/obrigado" ||
           p === "/aguardando-aprovacao" ||
-          p === "/definir-senha"
+          p === "/definir-senha" ||
+          p === "/termos" ||
+          p === "/privacidade"
         ) {
           var bg = "hsl(220, 20%, 7%)";
           document.documentElement.style.backgroundColor = bg;
           document.documentElement.style.colorScheme = "dark";
           document.body.style.backgroundColor = bg;
           document.body.style.colorScheme = "dark";
+          return;
+        }
+        try {
+          document.documentElement.classList.toggle("dark", localStorage.getItem("theme") !== "light");
+          document.documentElement.dataset.look = localStorage.getItem("look") || "classic";
+        } catch (e) {
+          /* sem armazenamento: src/main.tsx põe o padrão */
         }
       })();
     </script>

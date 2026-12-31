@@ -19,9 +19,9 @@ export function capitalizeFirst(text: string): string {
  * Cores semânticas dos indicadores. Valor zero (ou sem dados) fica neutro,
  * para uma conta nova não parecer "em alerta"; vermelho só para desempenho ruim.
  */
-const GOOD = "text-emerald-700 dark:text-emerald-400";
-const ATTENTION = "text-amber-700 dark:text-amber-400";
-const BAD = "text-red-700 dark:text-red-400";
+const GOOD = "text-success-ink";
+const ATTENTION = "text-warning-ink";
+const BAD = "text-danger-ink";
 
 export function kpiCompletedColor(value: number): string {
   return value > 0 ? GOOD : "text-muted-foreground";
@@ -43,9 +43,9 @@ export function rateLevel(rate: number, total: number): RateLevel {
 const RATE_TEXT: Record<RateLevel, string> = { none: "text-muted-foreground", good: GOOD, attention: ATTENTION, bad: BAD };
 const RATE_BAR: Record<RateLevel, string> = {
   none: "bg-muted-foreground/40",
-  good: "bg-emerald-500",
-  attention: "bg-amber-500",
-  bad: "bg-red-500",
+  good: "bg-success",
+  attention: "bg-warning",
+  bad: "bg-danger",
 };
 
 export function kpiRateColor(rate: number, total: number): string {

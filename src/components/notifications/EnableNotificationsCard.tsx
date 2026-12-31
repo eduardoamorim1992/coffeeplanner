@@ -24,7 +24,7 @@ export function EnableNotificationsCard() {
   return (
     <section
       aria-label="Ativar notificações"
-      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center"
+      className="flex flex-col gap-3 panel p-4 sm:flex-row sm:items-center"
     >
       <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:flex">
         <BellRing className="h-[18px] w-[18px]" aria-hidden />

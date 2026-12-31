@@ -283,7 +283,7 @@ function InvitesCard({ companyName }: { companyName: string }) {
       </div>
 
       {role === "admin" ? (
-        <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-warning-ink">
           <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           Quem entrar como Admin poderá criar, aprovar e excluir usuários da empresa.
         </p>
@@ -313,7 +313,7 @@ function InvitesCard({ companyName }: { companyName: string }) {
               rel="noopener noreferrer"
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-[13px] hover:bg-muted"
             >
-              <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden /> Enviar no WhatsApp
+              <MessageCircle className="h-4 w-4 text-success-ink" aria-hidden /> Enviar no WhatsApp
             </a>
             <a
               href={`mailto:?subject=${encodeURIComponent("Convite para o Coffe Planner")}&body=${encodeURIComponent(freshText)}`}
@@ -333,7 +333,7 @@ function InvitesCard({ companyName }: { companyName: string }) {
             <Skeleton className="h-9 w-full" />
           </div>
         ) : error ? (
-          <p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>
+          <p className="mt-2 text-sm text-danger-ink">{error}</p>
         ) : invites.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">Nenhum link ativo.</p>
         ) : (
@@ -362,7 +362,7 @@ function InvitesCard({ companyName }: { companyName: string }) {
                 <button
                   type="button"
                   onClick={() => void cancel(inv)}
-                  className="rounded-md p-1.5 text-muted-foreground hover:bg-red-500/10 hover:text-red-600"
+                  className="rounded-md p-1.5 text-muted-foreground hover:bg-danger/10 hover:text-danger-ink"
                   aria-label="Desativar link"
                   title="Desativar link"
                 >

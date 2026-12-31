@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/LoadError";
-import { chartMotion } from "@/lib/chartMotion";
+import { CHART_DONE, CHART_PENDING, chartMotion } from "@/lib/chartMotion";
 import { supabase } from "@/lib/supabase";
 import { fetchApprovedShareTargetIds } from "@/lib/activityShares";
 import { addDaysIso, fetchAllPages, formatDateBR, getMyProfile } from "@/lib/tasks";
@@ -293,20 +293,20 @@ export default function Dashboard() {
           {failed ? <LoadError message="Não foi possível atualizar os indicadores." onRetry={load} /> : null}
           <div className={`grid grid-cols-2 gap-3 ${teamSize != null ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
             {teamSize != null ? (
-              <div className="col-span-2 rounded-lg border border-border bg-card p-4 lg:col-span-1">
+              <div className="col-span-2 panel p-4 lg:col-span-1">
                 <div className="flex items-center justify-between text-[13px] text-muted-foreground">
                   Pessoas <Users className="h-4 w-4" aria-hidden />
                 </div>
-                <div className="mt-1.5 text-2xl font-semibold tabular-nums">{teamSize}</div>
+                <div className="mt-1.5 heading text-2xl font-semibold tabular-nums">{teamSize}</div>
                 <div className="text-xs text-muted-foreground">{scopeTitle}</div>
               </div>
             ) : null}
             {tiles.map(({ label, value, Icon, color }) => (
-              <div key={label} className="rounded-lg border border-border bg-card p-4">
+              <div key={label} className="panel p-4">
                 <div className="flex items-center justify-between text-[13px] text-muted-foreground">
                   {label} <Icon className={`h-4 w-4 ${color}`} aria-hidden />
                 </div>
-                <div className={`mt-1.5 text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
+                <div className={`mt-1.5 heading text-2xl font-semibold tabular-nums ${color}`}>{value}</div>
               </div>
             ))}
           </div>
@@ -359,14 +359,14 @@ export default function Dashboard() {
                         pendente: number;
                       };
                       return (
-                        <div className="rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg">
+                        <div className="panel rounded-md bg-popover px-3 py-2 text-xs text-popover-foreground shadow-menu">
                           <p className="mb-1 text-muted-foreground">{row.date ? formatDateBR(row.date) : "—"}</p>
                           <p className="flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />
+                            <span className="h-2 w-2 rounded-full bg-success" aria-hidden />
                             Concluídas: <span className="font-medium tabular-nums">{row.concluido}</span>
                           </p>
                           <p className="flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-slate-500" aria-hidden />
+                            <span className="h-2 w-2 rounded-full bg-quiet" aria-hidden />
                             Pendentes: <span className="font-medium tabular-nums">{row.pendente}</span>
                           </p>
                         </div>
@@ -378,7 +378,7 @@ export default function Dashboard() {
                   <Line
                     type="monotone"
                     dataKey="concluido"
-                    stroke="#10b981"
+                    stroke={CHART_DONE}
                     strokeWidth={2}
                     dot={false}
                     activeDot={{ r: 4 }}
@@ -389,7 +389,7 @@ export default function Dashboard() {
                   <Line
                     type="monotone"
                     dataKey="pendente"
-                    stroke="#64748b"
+                    stroke={CHART_PENDING}
                     strokeWidth={2}
                     dot={false}
                     activeDot={{ r: 4 }}

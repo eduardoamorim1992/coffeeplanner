@@ -221,7 +221,7 @@ function Agenda({
         <AppHeader crumbs={crumbs} />
 
         {/* No celular sobra espaço embaixo para a barra e o botão flutuante. */}
-        <main className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:px-6 md:pb-10 md:pt-5">
+        <main className="canvas relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:px-6 md:pb-10 md:pt-5">
           <div className="mx-auto w-full max-w-[1400px] space-y-4">
             {denied ? (
               <EmptyState

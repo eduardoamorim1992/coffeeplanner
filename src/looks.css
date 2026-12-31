@@ -1,0 +1,710 @@
+/*
+ * Cores e formas do sistema. Cada tema (data-look no <html>) troca só variáveis:
+ * as telas usam os nomes (bg-card, text-danger-ink, shadow-button…), nunca uma cor fixa.
+ *
+ *   danger   prioridade alta, erro, excluir      success  concluída
+ *   info     prioridade média                    warning  atrasada, atenção
+ *   quiet    prioridade baixa, pendente
+ *   (o nome puro pinta bolinhas, barras e fundos; "-ink" é a mesma cor para texto)
+ *
+ * src/lib/looks.test.ts confere se cada tema declara tudo e se o contraste passa em AA.
+ */
+
+/* Formas e letras do Clássico. O .dark repete tudo de propósito: as telas de entrada
+   ficam sempre nele, qualquer que seja o tema escolhido. */
+:root,
+.dark,
+[data-look] {
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: "JetBrains Mono", monospace;
+  --heading-adjust: none;
+  --heading-spacing: normal;
+  --tight-spacing: -0.025em;
+  --semibold: 600;
+
+  --radius: 0.75rem;
+  --corner: round;
+  --card-line: 1px;
+  --card-edge: var(--border);
+  --state-line: 0.4;
+  --state-ring: 0px;
+  --card-shadow: 0 0 #0000;
+  --holiday-shadow: var(--card-shadow);
+  --button-shadow: 0 1px 2px 0 hsl(var(--primary) / 0.2);
+  --control-shadow: 0 0 #0000;
+  --menu-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --dialog-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --toast-shadow: 0 12px 32px -10px rgb(0 0 0 / 0.4);
+
+  /* Desenho do fundo da tela */
+  --canvas: none;
+  --canvas-size: auto;
+
+  --ring: var(--primary);
+
+  /* O menu lateral usa as cores da tela, a menos que o tema diga outra coisa. */
+  --sidebar-muted: var(--muted-foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-primary-ink: var(--primary-ink);
+  --sidebar-warning: var(--warning);
+  --sidebar-warning-ink: var(--warning-ink);
+
+  font-family: var(--font-sans);
+}
+
+/* ------------------------------------------------------------------ */
+/* Clássico                                                             */
+/* ------------------------------------------------------------------ */
+
+:root,
+[data-look] {
+  --background: 220 20% 97%;
+  --foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+
+  /* Vermelho de marca — legível em fundo claro */
+  --primary: 350 72% 44%;
+  --primary-foreground: 0 0% 100%;
+  --primary-ink: 350 72% 44%;
+
+  --muted: 220 14% 93%;
+  --muted-foreground: 220 9% 40%;
+  --border: 220 13% 88%;
+  --input: 220 13% 88%;
+
+  --danger: 0 72.2% 50.6%;
+  --danger-ink: 0 73.7% 41.8%;
+  --danger-solid: 0 72.2% 48.5%;
+  --danger-foreground: 0 0% 100%;
+  --info: 200.4 98% 39.4%;
+  --info-ink: 201.3 96.3% 32.2%;
+  --quiet: 215.4 16.3% 43%;
+  --quiet-ink: 240 5.2% 33.9%;
+  --success: 161.4 93.5% 30.4%;
+  --success-ink: 162.9 93.5% 23.4%;
+  --success-foreground: 0 0% 100%;
+  --warning: 32.1 94.6% 43%;
+  --warning-ink: 26 90.5% 32%;
+
+  --sidebar-background: 220 18% 97%;
+  --sidebar-foreground: 222 35% 16%;
+  --sidebar-accent: 220 14% 92%;
+  --sidebar-border: 220 13% 88%;
+}
+
+.dark {
+  --background: 220 20% 7%;
+  --foreground: 0 0% 95%;
+  --card: 220 18% 10%;
+  --card-foreground: 0 0% 95%;
+  --popover: 220 18% 10%;
+  --popover-foreground: 0 0% 95%;
+
+  --primary: 0 72% 51%;
+  --primary-foreground: 0 0% 100%;
+  /* O vermelho da marca, em texto pequeno, precisa de um tom mais claro no escuro. */
+  --primary-ink: 0 84% 64%;
+
+  --muted: 220 15% 15%;
+  --muted-foreground: 220 10% 65%;
+  --border: 220 15% 20%;
+  --input: 220 15% 20%;
+
+  --danger: 0 84.2% 60.2%;
+  --danger-ink: 0 90.6% 70.8%;
+  --danger-solid: 0 72.2% 50.6%;
+  --danger-foreground: 0 0% 100%;
+  --info: 198.6 88.7% 48.4%;
+  --info-ink: 198.4 93.2% 59.6%;
+  --quiet: 215.4 16.3% 46.9%;
+  --quiet-ink: 240 5% 64.9%;
+  --success: 160.1 84.1% 35.8%;
+  --success-ink: 158.1 64.4% 51.6%;
+  --success-foreground: 0 0% 100%;
+  --warning: 37.7 92.1% 50.2%;
+  --warning-ink: 43.3 96.4% 56.3%;
+
+  --sidebar-background: 220 22% 6%;
+  --sidebar-foreground: 0 0% 93%;
+  --sidebar-accent: 220 15% 14%;
+  --sidebar-border: 220 15% 16%;
+}
+
+/* Cor de destaque: só no Clássico, e só troca a cor principal. O vermelho é o padrão acima. */
+[data-accent="crimson"] {
+  --sidebar-primary-ink: 350 72% 39.5%;
+}
+.dark[data-accent="crimson"] {
+  --sidebar-primary-ink: 0 84% 66.5%;
+}
+.dark[data-accent]:not([data-accent="crimson"]),
+[data-accent="amber"] {
+  /* Texto dos botões: branco não se lê sobre as cores claras do tema escuro. */
+  --primary-foreground: 220 20% 7%;
+}
+[data-accent="ocean"] {
+  --primary: 214 84% 45%;
+  --primary-ink: 214 84% 39%;
+}
+.dark[data-accent="ocean"] {
+  --primary: 213 90% 60%;
+  --primary-ink: 213 90% 64.5%;
+}
+[data-accent="emerald"] {
+  --primary: 160 84% 25.5%;
+  --primary-ink: 160 84% 22.5%;
+}
+.dark[data-accent="emerald"] {
+  --primary: 155 70% 43%;
+  --primary-ink: 155 70% 43%;
+}
+[data-accent="violet"] {
+  --primary: 262 68% 52%;
+  --primary-ink: 262 68% 51.5%;
+}
+.dark[data-accent="violet"] {
+  --primary: 260 85% 69.5%;
+  --primary-ink: 260 90% 74.5%;
+}
+[data-accent="amber"] {
+  --primary: 30 92% 42%;
+  --primary-ink: 28 92% 30.5%;
+}
+.dark[data-accent="amber"] {
+  --primary: 33 94% 54%;
+  --primary-ink: 33 94% 54%;
+}
+[data-accent="graphite"] {
+  --primary: 220 14% 32%;
+  --primary-ink: 220 14% 32%;
+}
+.dark[data-accent="graphite"] {
+  --primary: 220 12% 60%;
+  --primary-ink: 220 12% 63%;
+}
+[data-accent="pink"] {
+  --primary: 330 75% 46.5%;
+  --primary-ink: 330 78% 38%;
+}
+.dark[data-accent="pink"] {
+  --primary: 330 82% 64%;
+  --primary-ink: 330 82% 68%;
+}
+
+/* ------------------------------------------------------------------ */
+/* Minimalista: preto, branco e nada sobrando. Cor só no que pede atenção. */
+/* ------------------------------------------------------------------ */
+
+[data-look="minimal"] {
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --radius: 0.5rem;
+  --card-line: 0px;
+  --button-shadow: 0 0 #0000;
+  --menu-shadow: 0 0 0 1px hsl(var(--border)), 0 12px 32px -8px rgb(0 0 0 / 0.18);
+  --dialog-shadow: 0 0 0 1px hsl(var(--border)), 0 24px 64px -16px rgb(0 0 0 / 0.35);
+
+  --background: 0 0% 100%;
+  --foreground: 0 0% 6%;
+  --card: 0 0% 96%;
+  --card-foreground: 0 0% 6%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 6%;
+  --primary: 0 0% 6%;
+  --primary-foreground: 0 0% 100%;
+  --primary-ink: 0 0% 6%;
+  --muted: 0 0% 91%;
+  --muted-foreground: 0 0% 36%;
+  --border: 0 0% 86%;
+  --input: 0 0% 74%;
+
+  --danger: 356 72% 48%;
+  --danger-ink: 356 74% 39%;
+  --danger-solid: 356 72% 44%;
+  --danger-foreground: 0 0% 100%;
+  --info: 212 60% 46%;
+  --info-ink: 212 64% 36%;
+  --quiet: 0 0% 54%;
+  --quiet-ink: 0 0% 34%;
+  --success: 0 0% 12%;
+  --success-ink: 0 0% 20%;
+  --success-foreground: 0 0% 100%;
+  --warning: 30 92% 42%;
+  --warning-ink: 28 92% 29%;
+
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 0 0% 6%;
+  --sidebar-accent: 0 0% 94%;
+  --sidebar-border: 0 0% 90%;
+}
+.dark[data-look="minimal"] {
+  --background: 0 0% 0%;
+  --foreground: 0 0% 95%;
+  --card: 0 0% 9%;
+  --card-foreground: 0 0% 95%;
+  --popover: 0 0% 11%;
+  --popover-foreground: 0 0% 95%;
+  --primary: 0 0% 96%;
+  --primary-foreground: 0 0% 4%;
+  --primary-ink: 0 0% 96%;
+  --muted: 0 0% 16%;
+  --muted-foreground: 0 0% 68%;
+  --border: 0 0% 20%;
+  --input: 0 0% 32%;
+
+  --danger: 358 84% 62%;
+  --danger-ink: 0 90% 74%;
+  --danger-solid: 358 70% 47%;
+  --danger-foreground: 0 0% 100%;
+  --info: 210 72% 60%;
+  --info-ink: 210 82% 74%;
+  --quiet: 0 0% 56%;
+  --quiet-ink: 0 0% 72%;
+  --success: 0 0% 92%;
+  --success-ink: 0 0% 88%;
+  --success-foreground: 0 0% 4%;
+  --warning: 38 92% 56%;
+  --warning-ink: 40 92% 66%;
+
+  --sidebar-background: 0 0% 0%;
+  --sidebar-foreground: 0 0% 95%;
+  --sidebar-accent: 0 0% 14%;
+  --sidebar-border: 0 0% 15%;
+}
+
+/* ------------------------------------------------------------------ */
+/* Ciberpunk: cantos cortados e neon. No claro, a impressão "vaza" em ciano e magenta. */
+/* ------------------------------------------------------------------ */
+
+[data-look="cyberpunk"] {
+  --font-sans: "Chakra Petch", system-ui, sans-serif;
+  --radius: 0.125rem;
+  --card-edge: 260 45% 62%;
+  --card-shadow: -2px -2px 0 0 hsl(186 100% 42%), 2px 2px 0 0 hsl(322 100% 52%);
+  /* A borda de duas cores cobriria o contorno de estado: ele passa por cima, e o feriado fica sem ela. */
+  --state-line: 1;
+  --state-ring: 2px;
+  --holiday-shadow: 0 0 #0000;
+  --button-shadow: 2px 2px 0 0 hsl(186 100% 42%);
+  --menu-shadow: -2px -2px 0 0 hsl(186 100% 42%), 2px 2px 0 0 hsl(322 100% 52%), 0 12px 32px -8px hsl(262 60% 20% / 0.35);
+  --dialog-shadow: -3px -3px 0 -1px hsl(186 100% 42%), 3px 3px 0 -1px hsl(322 100% 52%), 0 24px 64px -16px hsl(262 60% 20% / 0.5);
+  --toast-shadow: var(--menu-shadow);
+  --canvas: linear-gradient(hsl(262 60% 50% / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(262 60% 50% / 0.07) 1px, transparent 1px);
+  --canvas-size: 2.5rem 2.5rem;
+
+  --background: 246 60% 95%;
+  --foreground: 262 62% 15%;
+  --card: 0 0% 100%;
+  --card-foreground: 262 62% 15%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 262 62% 15%;
+  --primary: 322 94% 41%;
+  --primary-foreground: 0 0% 100%;
+  --primary-ink: 322 94% 36%;
+  --muted: 248 48% 90%;
+  --muted-foreground: 258 26% 38%;
+  --border: 250 40% 83%;
+  --input: 256 34% 64%;
+
+  --danger: 6 88% 48%;
+  --danger-ink: 6 88% 36%;
+  --danger-solid: 4 84% 42%;
+  --danger-foreground: 0 0% 100%;
+  --info: 192 100% 34%;
+  --info-ink: 192 100% 25%;
+  --quiet: 252 14% 52%;
+  --quiet-ink: 254 20% 38%;
+  --success: 158 100% 29%;
+  --success-ink: 158 100% 21%;
+  --success-foreground: 0 0% 100%;
+  --warning: 40 100% 35.5%;
+  --warning-ink: 36 100% 25%;
+
+  --sidebar-background: 262 56% 12%;
+  --sidebar-foreground: 200 60% 95%;
+  --sidebar-muted: 236 42% 79%;
+  --sidebar-accent: 260 44% 22%;
+  --sidebar-border: 260 44% 22%;
+  --sidebar-primary: 322 100% 64%;
+  --sidebar-primary-foreground: 262 70% 7%;
+  --sidebar-primary-ink: 322 100% 76%;
+  --sidebar-warning: 50 100% 54%;
+  --sidebar-warning-ink: 50 100% 64%;
+}
+.dark[data-look="cyberpunk"] {
+  --card-edge: 188 72% 34%;
+  --card-shadow: 0 0 1.75rem -0.75rem hsl(186 100% 50% / 0.55);
+  --state-line: 0.4;
+  --state-ring: 0px;
+  --holiday-shadow: var(--card-shadow);
+  --button-shadow: 0 0 1.125rem -0.25rem hsl(322 100% 62% / 0.75);
+  --menu-shadow: 0 0 2.5rem -0.5rem hsl(186 100% 50% / 0.35), 0 1rem 2rem rgb(0 0 0 / 0.5);
+  --dialog-shadow: 0 0 4rem -0.5rem hsl(322 100% 62% / 0.45), 0 1.5rem 3rem rgb(0 0 0 / 0.6);
+  --canvas: radial-gradient(60rem 26rem at 100% -8%, hsl(186 100% 50% / 0.13), transparent 70%),
+    radial-gradient(54rem 28rem at 0% 108%, hsl(322 100% 55% / 0.2), transparent 70%),
+    linear-gradient(hsl(186 100% 60% / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(186 100% 60% / 0.05) 1px, transparent 1px);
+  --canvas-size: auto, auto, 2.5rem 2.5rem, 2.5rem 2.5rem;
+  --ring: 186 100% 56%;
+
+  --background: 262 48% 10%;
+  --foreground: 200 60% 95%;
+  --card: 259 42% 15%;
+  --card-foreground: 200 60% 95%;
+  --popover: 260 44% 17%;
+  --popover-foreground: 200 60% 95%;
+  --primary: 322 100% 62%;
+  --primary-foreground: 262 70% 7%;
+  --primary-ink: 322 100% 73%;
+  --muted: 258 34% 23%;
+  --muted-foreground: 232 42% 79%;
+  --border: 258 34% 29%;
+  --input: 190 50% 38%;
+
+  --danger: 8 100% 62%;
+  --danger-ink: 10 100% 73%;
+  --danger-solid: 6 100% 64%;
+  --danger-foreground: 262 70% 7%;
+  --info: 188 100% 50%;
+  --info-ink: 187 90% 64%;
+  --quiet: 248 22% 62%;
+  --quiet-ink: 240 30% 80%;
+  --success: 148 90% 48%;
+  --success-ink: 148 78% 62%;
+  --success-foreground: 262 70% 7%;
+  --warning: 50 100% 54%;
+  --warning-ink: 50 100% 64%;
+
+  --sidebar-background: 263 56% 7%;
+  --sidebar-foreground: 200 60% 95%;
+  --sidebar-muted: 236 36% 74%;
+  --sidebar-accent: 260 44% 18%;
+  --sidebar-border: 188 60% 24%;
+  --sidebar-primary: 322 100% 62%;
+  --sidebar-primary-foreground: 262 70% 7%;
+  --sidebar-primary-ink: 322 100% 74%;
+  --sidebar-warning: 50 100% 54%;
+  --sidebar-warning-ink: 50 100% 64%;
+}
+/* Canto cortado em vez de arredondado, onde o navegador sabe desenhar. */
+@supports (corner-shape: bevel) {
+  [data-look="cyberpunk"] {
+    --radius: 0.75rem;
+    --corner: bevel square;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Café: balcão cor de latte, espuma nos cartões, menu de espresso.      */
+/* ------------------------------------------------------------------ */
+
+[data-look="cafe"] {
+  --font-sans: Figtree, system-ui, sans-serif;
+  --font-heading: Aleo, Georgia, serif;
+  --radius: 1.125rem;
+  --card-shadow: 0 1px 2px hsl(20 50% 20% / 0.1), 0 10px 24px -14px hsl(20 50% 20% / 0.35);
+  --button-shadow: 0 2px 4px -1px hsl(20 50% 15% / 0.35);
+  --menu-shadow: 0 12px 32px -8px hsl(20 50% 15% / 0.4);
+  --dialog-shadow: 0 24px 64px -16px hsl(20 50% 10% / 0.6);
+  /* A marca que a xícara deixa na mesa. */
+  --canvas: radial-gradient(circle at calc(100% - 5rem) calc(100% - 2rem), transparent 5.4rem, hsl(22 60% 34% / 0.2) 5.5rem, hsl(22 60% 34% / 0.12) 5.8rem, transparent 6rem);
+
+  --background: 32 40% 83%;
+  --foreground: 18 46% 12%;
+  --card: 40 62% 96%;
+  --card-foreground: 18 46% 12%;
+  --popover: 40 62% 97%;
+  --popover-foreground: 18 46% 12%;
+  --primary: 16 54% 26%;
+  --primary-foreground: 40 62% 96%;
+  --primary-ink: 14 62% 30%;
+  --muted: 34 40% 88%;
+  --muted-foreground: 20 28% 31%;
+  --border: 32 30% 77%;
+  --input: 28 26% 60%;
+
+  --danger: 354 70% 44%;
+  --danger-ink: 354 74% 34%;
+  --danger-solid: 354 70% 40%;
+  --danger-foreground: 40 62% 97%;
+  --info: 202 64% 36%;
+  --info-ink: 202 72% 26%;
+  --quiet: 26 22% 45%;
+  --quiet-ink: 24 20% 31%;
+  --success: 138 42% 27%;
+  --success-ink: 140 48% 21%;
+  --success-foreground: 40 62% 97%;
+  --warning: 28 90% 39%;
+  --warning-ink: 24 92% 27%;
+
+  --sidebar-background: 18 44% 13%;
+  --sidebar-foreground: 36 48% 91%;
+  --sidebar-muted: 32 26% 72%;
+  --sidebar-accent: 18 36% 22%;
+  --sidebar-border: 18 36% 21%;
+  --sidebar-primary: 32 80% 60%;
+  --sidebar-primary-foreground: 18 46% 11%;
+  --sidebar-primary-ink: 33 84% 69%;
+  --sidebar-warning: 38 92% 58%;
+  --sidebar-warning-ink: 40 92% 67%;
+}
+.dark[data-look="cafe"] {
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 24px -14px rgb(0 0 0 / 0.6);
+  --button-shadow: 0 2px 4px -1px rgb(0 0 0 / 0.4);
+  --menu-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  --dialog-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.75);
+  --canvas: radial-gradient(circle at calc(100% - 5rem) calc(100% - 2rem), transparent 5.4rem, hsl(33 60% 60% / 0.13) 5.5rem, hsl(33 60% 60% / 0.07) 5.8rem, transparent 6rem);
+
+  --background: 19 34% 11%;
+  --foreground: 36 48% 91%;
+  --card: 20 30% 16%;
+  --card-foreground: 36 48% 91%;
+  --popover: 20 30% 18%;
+  --popover-foreground: 36 48% 91%;
+  --primary: 33 74% 64%;
+  --primary-foreground: 18 46% 11%;
+  --primary-ink: 33 80% 70%;
+  --muted: 21 26% 22%;
+  --muted-foreground: 30 24% 72%;
+  --border: 21 26% 26%;
+  --input: 24 22% 38%;
+
+  --danger: 356 78% 64%;
+  --danger-ink: 358 88% 76%;
+  --danger-solid: 356 64% 45%;
+  --danger-foreground: 0 0% 100%;
+  --info: 202 62% 58%;
+  --info-ink: 201 72% 72%;
+  --quiet: 28 14% 51%;
+  --quiet-ink: 30 18% 75%;
+  --success: 132 38% 54%;
+  --success-ink: 130 44% 68%;
+  --success-foreground: 18 46% 10%;
+  --warning: 40 92% 58%;
+  --warning-ink: 42 92% 68%;
+
+  --sidebar-background: 18 40% 8%;
+  --sidebar-foreground: 36 48% 91%;
+  --sidebar-muted: 30 22% 68%;
+  --sidebar-accent: 19 32% 17%;
+  --sidebar-border: 19 32% 15%;
+  --sidebar-primary: 33 74% 64%;
+  --sidebar-primary-foreground: 18 46% 11%;
+  --sidebar-primary-ink: 33 80% 70%;
+  --sidebar-warning: 40 92% 58%;
+  --sidebar-warning-ink: 42 92% 68%;
+}
+
+/* ------------------------------------------------------------------ */
+/* Quadrinhos: contorno de nanquim, sombra dura e retícula.              */
+/* ------------------------------------------------------------------ */
+
+[data-look="comic"] {
+  --font-sans: "Shantell Sans", system-ui, sans-serif;
+  --font-heading: Bangers, var(--font-sans);
+  --heading-spacing: 0.03em;
+  --tight-spacing: 0.02em;
+  --semibold: 700;
+  --radius: 0.625rem;
+  --card-line: 2px;
+  --card-edge: 232 40% 8%;
+  --state-line: 1;
+  --card-shadow: 4px 4px 0 0 hsl(var(--card-edge));
+  --button-shadow: inset 0 0 0 2px hsl(var(--card-edge)), 2px 3px 0 0 hsl(var(--card-edge));
+  --control-shadow: inset 0 0 0 1px hsl(var(--card-edge)), 2px 2px 0 0 hsl(var(--card-edge));
+  --menu-shadow: 4px 4px 0 0 hsl(var(--card-edge));
+  --dialog-shadow: 6px 6px 0 0 hsl(var(--card-edge));
+  --toast-shadow: 4px 4px 0 0 hsl(var(--card-edge));
+  --canvas: radial-gradient(hsl(196 74% 81%) 1.6px, transparent 2px);
+  --canvas-size: 9px 9px;
+
+  --background: 196 78% 90%;
+  --foreground: 232 40% 8%;
+  --card: 0 0% 100%;
+  --card-foreground: 232 40% 8%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 232 40% 8%;
+  --primary: 354 88% 45%;
+  --primary-foreground: 0 0% 100%;
+  --primary-ink: 354 90% 38.5%;
+  --muted: 210 44% 91%;
+  --muted-foreground: 230 20% 30%;
+  --border: 230 20% 76%;
+  --input: 232 40% 8%;
+
+  --danger: 354 88% 48%;
+  --danger-ink: 354 90% 37%;
+  --danger-solid: 354 88% 43%;
+  --danger-foreground: 0 0% 100%;
+  --info: 212 100% 44%;
+  --info-ink: 214 100% 33%;
+  --quiet: 230 10% 50%;
+  --quiet-ink: 230 16% 34%;
+  --success: 146 90% 29%;
+  --success-ink: 148 92% 20%;
+  --success-foreground: 0 0% 100%;
+  --warning: 24 100% 44%;
+  --warning-ink: 20 100% 29%;
+
+  --sidebar-background: 47 100% 58%;
+  --sidebar-foreground: 232 40% 8%;
+  --sidebar-muted: 36 80% 17%;
+  --sidebar-accent: 0 0% 100%;
+  --sidebar-border: 232 40% 8%;
+  --sidebar-primary: 354 88% 45%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-primary-ink: 354 92% 32%;
+  --sidebar-warning: 16 100% 38%;
+  --sidebar-warning-ink: 14 100% 22%;
+}
+.dark[data-look="comic"] {
+  --card-edge: 232 70% 5%;
+  --canvas: radial-gradient(hsl(230 54% 20%) 1.6px, transparent 2px);
+
+  --background: 230 58% 15%;
+  --foreground: 48 60% 96%;
+  --card: 229 50% 22%;
+  --card-foreground: 48 60% 96%;
+  --popover: 229 50% 24%;
+  --popover-foreground: 48 60% 96%;
+  --primary: 48 100% 56%;
+  --primary-foreground: 232 50% 9%;
+  --primary-ink: 48 100% 64%;
+  --muted: 228 42% 31%;
+  --muted-foreground: 224 45% 83%;
+  --border: 228 40% 34%;
+  --input: 228 40% 46%;
+
+  --danger: 352 100% 66%;
+  --danger-ink: 352 100% 78%;
+  --danger-solid: 354 84% 47%;
+  --danger-foreground: 0 0% 100%;
+  --info: 194 100% 58%;
+  --info-ink: 193 100% 70%;
+  --quiet: 225 24% 64%;
+  --quiet-ink: 224 34% 81%;
+  --success: 142 72% 54%;
+  --success-ink: 142 72% 67%;
+  --success-foreground: 232 50% 9%;
+  --warning: 28 100% 60%;
+  --warning-ink: 30 100% 70%;
+
+  --sidebar-background: 232 64% 9%;
+  --sidebar-foreground: 48 60% 96%;
+  --sidebar-muted: 224 38% 78%;
+  --sidebar-accent: 229 50% 21%;
+  --sidebar-border: 232 70% 5%;
+  --sidebar-primary: 48 100% 56%;
+  --sidebar-primary-foreground: 232 50% 9%;
+  --sidebar-primary-ink: 48 100% 64%;
+  --sidebar-warning: 28 100% 60%;
+  --sidebar-warning-ink: 30 100% 70%;
+}
+
+/* ------------------------------------------------------------------ */
+/* Caderno: papel quadriculado com margem; no escuro, a lousa.           */
+/* ------------------------------------------------------------------ */
+
+[data-look="notebook"] {
+  --font-sans: "Playpen Sans", system-ui, sans-serif;
+  --font-heading: Kalam, var(--font-sans);
+  --heading-adjust: 0.55;
+  --radius: 0.375rem;
+  --semibold: 700;
+  --card-shadow: 0 1px 2px hsl(224 40% 30% / 0.14);
+  --button-shadow: 0 1px 2px hsl(224 40% 30% / 0.3);
+  --canvas: linear-gradient(90deg, transparent 0.5rem, hsl(354 78% 58% / 0.55) 0.5rem 0.6rem, transparent 0.6rem),
+    linear-gradient(hsl(205 72% 78% / 0.5) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(205 72% 78% / 0.5) 1px, transparent 1px);
+  --canvas-size: auto, 1.25rem 1.25rem, 1.25rem 1.25rem;
+
+  --background: 212 60% 98%;
+  --foreground: 224 50% 17%;
+  --card: 0 0% 100%;
+  --card-foreground: 224 50% 17%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 224 50% 17%;
+  --primary: 226 78% 44%;
+  --primary-foreground: 0 0% 100%;
+  --primary-ink: 226 80% 42%;
+  --muted: 212 44% 93%;
+  --muted-foreground: 220 22% 36%;
+  --border: 210 42% 84%;
+  --input: 214 30% 66%;
+
+  --danger: 354 78% 46%;
+  --danger-ink: 354 82% 37%;
+  --danger-solid: 354 78% 42%;
+  --danger-foreground: 0 0% 100%;
+  --info: 198 90% 36%;
+  --info-ink: 200 92% 26%;
+  --quiet: 216 14% 53%;
+  --quiet-ink: 218 18% 35%;
+  --success: 154 72% 28%;
+  --success-ink: 154 78% 20%;
+  --success-foreground: 0 0% 100%;
+  --warning: 34 100% 39%;
+  --warning-ink: 28 96% 28%;
+
+  --sidebar-background: 224 52% 22%;
+  --sidebar-foreground: 212 60% 96%;
+  --sidebar-muted: 214 42% 80%;
+  --sidebar-accent: 224 46% 32%;
+  --sidebar-border: 224 46% 31%;
+  --sidebar-primary: 46 96% 60%;
+  --sidebar-primary-foreground: 224 50% 14%;
+  --sidebar-primary-ink: 46 96% 68%;
+  --sidebar-warning: 34 100% 62%;
+  --sidebar-warning-ink: 38 100% 72%;
+}
+.dark[data-look="notebook"] {
+  --card-shadow: 0 0 #0000;
+  --button-shadow: 0 0 #0000;
+  --canvas: radial-gradient(50rem 22rem at 25% 12%, hsl(60 30% 96% / 0.06), transparent 70%),
+    radial-gradient(40rem 20rem at 85% 75%, hsl(60 30% 96% / 0.05), transparent 70%);
+  --canvas-size: auto;
+
+  --background: 160 32% 14%;
+  --foreground: 60 28% 94%;
+  --card: 160 30% 18%;
+  --card-foreground: 60 28% 94%;
+  --popover: 160 30% 20%;
+  --popover-foreground: 60 28% 94%;
+  --primary: 50 92% 72%;
+  --primary-foreground: 160 40% 9%;
+  --primary-ink: 50 92% 74%;
+  --muted: 159 24% 25%;
+  --muted-foreground: 140 18% 79%;
+  --border: 156 18% 33%;
+  --input: 150 16% 46%;
+
+  --danger: 354 92% 76%;
+  --danger-ink: 354 96% 82%;
+  --danger-solid: 354 62% 46%;
+  --danger-foreground: 0 0% 100%;
+  --info: 200 84% 74%;
+  --info-ink: 200 88% 80%;
+  --quiet: 140 10% 60%;
+  --quiet-ink: 140 14% 80%;
+  --success: 118 52% 70%;
+  --success-ink: 118 56% 77%;
+  --success-foreground: 160 40% 9%;
+  --warning: 30 96% 68%;
+  --warning-ink: 32 98% 76%;
+
+  --sidebar-background: 26 40% 17%;
+  --sidebar-foreground: 40 44% 92%;
+  --sidebar-muted: 34 28% 77%;
+  --sidebar-accent: 27 36% 27%;
+  --sidebar-border: 26 40% 12%;
+  --sidebar-primary: 50 92% 72%;
+  --sidebar-primary-foreground: 160 40% 9%;
+  --sidebar-primary-ink: 50 92% 74%;
+  --sidebar-warning: 30 96% 68%;
+  --sidebar-warning-ink: 32 98% 78%;
+}

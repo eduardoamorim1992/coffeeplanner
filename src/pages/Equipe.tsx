@@ -269,7 +269,7 @@ export default function Equipe() {
         <LoadError message={error} onRetry={load} />
       ) : null}
 
-      <div className={`overflow-hidden rounded-lg border border-border bg-card ${blank ? "hidden" : ""}`}>
+      <div className={`overflow-hidden panel ${blank ? "hidden" : ""}`}>
         <div className="flex items-center gap-2 border-b border-border p-3">
           <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -326,7 +326,7 @@ export default function Equipe() {
                   </Link>
                   <p className="truncate text-xs text-muted-foreground">{roleLabel(r.role)}</p>
                   {r.overdue ? (
-                    <Link to={lateUrl(r.isMe ? "eu" : r.id)} className="mt-0.5 inline-block text-xs font-medium text-amber-700 hover:underline dark:text-amber-400">
+                    <Link to={lateUrl(r.isMe ? "eu" : r.id)} className="mt-0.5 inline-block text-xs font-medium text-warning-ink hover:underline">
                       {r.overdue} atrasada{r.overdue === 1 ? "" : "s"}
                     </Link>
                   ) : null}
@@ -404,7 +404,7 @@ export default function Equipe() {
                           to={lateUrl(r.isMe ? "eu" : r.id)}
                           onClick={(e) => e.stopPropagation()}
                           title={`Ver as atrasadas de ${r.nome}`}
-                          className="font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-400"
+                          className="font-medium text-warning-ink underline-offset-2 hover:underline"
                         >
                           {r.overdue}
                         </Link>
@@ -469,7 +469,7 @@ function NudgeLink({ nome }: { nome: string }) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
-      className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+      className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-success-ink hover:underline"
     >
       <MessageCircle className="h-3.5 w-3.5" aria-hidden />
       Chamar no WhatsApp

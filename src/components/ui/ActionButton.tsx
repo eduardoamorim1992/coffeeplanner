@@ -18,11 +18,11 @@ type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
  */
 const variantClass: Record<ActionButtonVariant, string> = {
   primary:
-    "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm shadow-primary/20",
+    "bg-primary text-primary-foreground hover:bg-primary/90 shadow-button",
   secondary:
-    "border border-border bg-background text-foreground hover:bg-muted [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground",
+    "border border-input bg-background text-foreground shadow-control hover:bg-muted [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground",
   accent:
-    "border border-border bg-background text-foreground hover:bg-muted [&_svg]:text-primary",
+    "border border-input bg-background text-foreground shadow-control hover:bg-muted [&_svg]:text-primary",
 };
 
 const sizeClass: Record<ActionButtonSize, string> = {

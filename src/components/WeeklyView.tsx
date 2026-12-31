@@ -5,7 +5,7 @@ import { WeekCard } from "./WeekCard";
 import { ReplicateTaskDialog } from "./ReplicateTaskDialog";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { getISOWeek } from "@/lib/dates";
-import { sortDayTasks, toCalendarTask, toggleCalendarDayTask, type CalendarData, type CalendarTask } from "@/lib/calendarDayTasks";
+import { toCalendarTask, toggleCalendarDayTask, type CalendarData, type CalendarTask } from "@/lib/calendarDayTasks";
 import { addDaysIso, cleanTitle, createTasks, deleteTasks, formatDateBR, parseIso, startOfWeekIso } from "@/lib/tasks";
 import { repeatTask } from "@/lib/routine";
 import { toastUndo } from "@/lib/undoToast";
@@ -34,7 +34,7 @@ export function WeeklyView({ calendarData, setCalendarData, selectedDate, setSel
       date,
       displayDate: formatDateBR(date),
       dayName: parseIso(date).toLocaleDateString("pt-BR", { weekday: "long" }),
-      tasks: sortDayTasks(calendarData[date] || []),
+      tasks: calendarData[date] || [],
     };
   });
 

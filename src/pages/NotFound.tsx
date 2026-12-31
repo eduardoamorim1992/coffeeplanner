@@ -8,7 +8,7 @@ export default function NotFound() {
   const navigate = useNavigate();
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-background px-4 text-foreground">
+    <main className="canvas flex min-h-[100dvh] items-center justify-center bg-background px-4 text-foreground">
       <div className="w-full max-w-sm text-center">
         <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
           <Compass className="h-7 w-7" aria-hidden />
@@ -30,7 +30,7 @@ export default function NotFound() {
           </button>
           <Link
             to="/app"
-            className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
+            className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-button hover:opacity-90"
           >
             Ir para o início
           </Link>

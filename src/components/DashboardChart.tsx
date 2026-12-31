@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ChartTable } from "@/components/ChartTable";
 import { todayIso } from "@/lib/tasks";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { chartMotion } from "@/lib/chartMotion";
+import { CHART_DONE, CHART_PENDING, chartMotion } from "@/lib/chartMotion";
 import { kpiCompletedColor, kpiPendingColor, kpiRateColor, rateBarColor } from "@/lib/utils";
 import {
   AreaChart,
@@ -96,17 +96,15 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
   const tooltipStyle = {
     contentStyle: {
       background: "hsl(var(--popover))",
-      border: "1px solid hsl(var(--border))",
-      borderRadius: 6,
+      border: "var(--card-line) solid hsl(var(--card-edge))",
+      borderRadius: "calc(var(--radius) / 2)",
       fontSize: 12,
       color: "hsl(var(--popover-foreground))",
-      boxShadow: "0 4px 16px rgb(0 0 0 / 0.12)",
+      boxShadow: "var(--menu-shadow)",
     },
     labelStyle: { color: "hsl(var(--muted-foreground))", marginBottom: 2 },
     cursor: { fill: "hsl(var(--muted) / 0.5)" },
   };
-  const DONE = "#10b981";
-  const PENDING = "#64748b";
   const selectCls =
     "h-8 rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20 [color-scheme:light] dark:[color-scheme:dark]";
 
@@ -144,26 +142,26 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="rounded-lg border border-border bg-card p-4">
+        <div className="panel p-4">
           <p className="text-xs text-muted-foreground">Total · {selectedPeriodLabel}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{totals.total}</p>
+          <p className="mt-1 heading text-2xl font-semibold tabular-nums">{totals.total}</p>
           {totals.ahead > 0 ? (
             <p className="mt-1 text-xs text-muted-foreground">
               {totals.ahead} ainda por vir
             </p>
           ) : null}
         </div>
-        <div className="rounded-lg border border-border bg-card p-4">
+        <div className="panel p-4">
           <p className="text-xs text-muted-foreground">Concluídas</p>
-          <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiCompletedColor(totals.completed)}`}>{totals.completed}</p>
+          <p className={`mt-1 heading text-2xl font-semibold tabular-nums ${kpiCompletedColor(totals.completed)}`}>{totals.completed}</p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-4">
+        <div className="panel p-4">
           <p className="text-xs text-muted-foreground">Pendentes</p>
-          <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiPendingColor(totals.pending)}`}>{totals.pending}</p>
+          <p className={`mt-1 heading text-2xl font-semibold tabular-nums ${kpiPendingColor(totals.pending)}`}>{totals.pending}</p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-4">
+        <div className="panel p-4">
           <p className="text-xs text-muted-foreground">Conclusão</p>
-          <p className={`mt-1 text-2xl font-semibold tabular-nums ${kpiRateColor(totals.rate, totals.due)}`}>{totals.due > 0 ? `${totals.rate}%` : "—"}</p>
+          <p className={`mt-1 heading text-2xl font-semibold tabular-nums ${kpiRateColor(totals.rate, totals.due)}`}>{totals.due > 0 ? `${totals.rate}%` : "—"}</p>
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
             <div className={`h-full rounded-full ${rateBarColor(totals.rate, totals.due)}`} style={{ width: `${totals.rate}%` }} />
           </div>
@@ -171,7 +169,7 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="overflow-hidden panel">
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <h3 className="text-sm font-semibold">Atividades por dia</h3>
             <span className="text-xs text-muted-foreground">{selectedPeriodLabel}</span>
@@ -192,12 +190,12 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
               <AreaChart data={dailySeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="fillDone" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={DONE} stopOpacity={0.28} />
-                    <stop offset="100%" stopColor={DONE} stopOpacity={0} />
+                    <stop offset="0%" stopColor={CHART_DONE} stopOpacity={0.28} />
+                    <stop offset="100%" stopColor={CHART_DONE} stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="fillPending" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={PENDING} stopOpacity={0.25} />
-                    <stop offset="100%" stopColor={PENDING} stopOpacity={0} />
+                    <stop offset="0%" stopColor={CHART_PENDING} stopOpacity={0.25} />
+                    <stop offset="100%" stopColor={CHART_PENDING} stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
@@ -205,14 +203,14 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
                 <YAxis width={32} tick={chartTick} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip {...tooltipStyle} cursor={{ stroke: "hsl(var(--border))" }} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "12px", paddingTop: 4 }} />
-                <Area type="monotone" dataKey="completed" stackId="day" stroke={DONE} strokeWidth={2} fill="url(#fillDone)" name="Concluídas" {...chartMotion()} />
-                <Area type="monotone" dataKey="pending" stackId="day" stroke={PENDING} strokeWidth={2} fill="url(#fillPending)" name="Pendentes" {...chartMotion()} />
+                <Area type="monotone" dataKey="completed" stackId="day" stroke={CHART_DONE} strokeWidth={2} fill="url(#fillDone)" name="Concluídas" {...chartMotion()} />
+                <Area type="monotone" dataKey="pending" stackId="day" stroke={CHART_PENDING} strokeWidth={2} fill="url(#fillPending)" name="Pendentes" {...chartMotion()} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="overflow-hidden panel">
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <h3 className="text-sm font-semibold">Atividades por mês</h3>
             <span className="text-xs text-muted-foreground">{selectedYear}</span>
@@ -229,8 +227,8 @@ export function DashboardChart({ calendarData, loading = false }: DashboardChart
                 <YAxis width={32} tick={chartTick} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip {...tooltipStyle} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "12px", paddingTop: 4 }} />
-                <Bar dataKey="completed" stackId="a" fill={DONE} name="Concluídas" maxBarSize={22} {...chartMotion()} />
-                <Bar dataKey="pending" stackId="a" fill={PENDING} name="Pendentes" radius={[3, 3, 0, 0]} maxBarSize={22} {...chartMotion()} />
+                <Bar dataKey="completed" stackId="a" fill={CHART_DONE} name="Concluídas" maxBarSize={22} {...chartMotion()} />
+                <Bar dataKey="pending" stackId="a" fill={CHART_PENDING} name="Pendentes" radius={[3, 3, 0, 0]} maxBarSize={22} {...chartMotion()} />
               </BarChart>
             </ResponsiveContainer>
           </div>

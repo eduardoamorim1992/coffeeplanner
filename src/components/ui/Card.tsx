@@ -18,7 +18,7 @@ export function Card({
   bodyClassName?: string;
 }) {
   return (
-    <section className={`rounded-lg border border-border bg-card text-card-foreground ${className}`}>
+    <section className={`panel text-card-foreground ${className}`}>
       {title || actions ? (
         <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div className="min-w-0">
@@ -51,20 +51,20 @@ export function StatTile({
 }) {
   const toneClass =
     tone === "danger"
-      ? "text-red-700 dark:text-red-400"
+      ? "text-danger-ink"
       : tone === "success"
-        ? "text-emerald-700 dark:text-emerald-400"
+        ? "text-success-ink"
         : tone === "warning"
-          ? "text-amber-700 dark:text-amber-400"
+          ? "text-warning-ink"
           : "text-foreground";
-  const boxClass = "block rounded-lg border border-border bg-card p-4";
+  const boxClass = "block panel p-4";
   const content = (
     <>
       <div className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
         <span className="truncate">{label}</span>
         {icon ? <span className={`shrink-0 [&_svg]:h-4 [&_svg]:w-4 ${tone === "default" ? "" : toneClass}`}>{icon}</span> : null}
       </div>
-      <div className={`mt-1.5 text-2xl font-semibold tabular-nums ${toneClass}`}>{value}</div>
+      <div className={`mt-1.5 heading text-2xl font-semibold tabular-nums ${toneClass}`}>{value}</div>
       {hint ? <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{hint}</div> : null}
     </>
   );

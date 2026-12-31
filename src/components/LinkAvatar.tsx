@@ -19,9 +19,9 @@ export function LinkAvatar({ link, size = "md" }: { link: AvatarLink; size?: "sm
     <span
       aria-hidden
       data-icone={Icon ? link.icone ?? undefined : undefined}
-      className={`flex shrink-0 items-center justify-center rounded-md font-semibold text-white ${
+      className={`flex shrink-0 items-center justify-center rounded-md font-semibold ${
         size === "sm" ? "h-6 w-6 text-[11px]" : "h-9 w-9 text-sm"
-      } ${vazio && !corEscolhida ? "bg-muted-foreground/40" : ""}`}
+      } ${vazio && !corEscolhida ? "bg-muted text-muted-foreground" : "text-white"}`}
       style={vazio && !corEscolhida ? undefined : { backgroundColor: corEscolhida ?? linkColor(link.url) }}
     >
       {Icon ? <Icon className={iconClass} /> : vazio ? <Link2 className={iconClass} /> : nome.charAt(0).toUpperCase()}

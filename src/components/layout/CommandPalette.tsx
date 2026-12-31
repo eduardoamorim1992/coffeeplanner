@@ -18,6 +18,7 @@ import {
   Search,
   Settings,
   Share2,
+  Palette,
   SunMoon,
   UserPlus,
   UsersRound,
@@ -108,7 +109,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           ]
         : []),
       { id: "a-bell", label: "Ver notificações", group: "Ações", run: openNotifications, icon: Bell },
-      { id: "a-theme", label: "Alternar tema claro/escuro", group: "Ações", run: toggleTheme, icon: SunMoon },
+      { id: "a-theme", label: "Alternar modo claro/escuro", group: "Ações", run: toggleTheme, icon: SunMoon },
+      { id: "a-look", label: "Mudar o tema", group: "Ações", href: "/configuracoes?aba=preferencias", icon: Palette },
       { id: "a-keys", label: "Atalhos de teclado", hint: "?", group: "Ações", run: () => setShortcutsOpen(true), icon: Keyboard },
       {
         id: "a-out",
@@ -208,7 +210,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         role="dialog"
         aria-modal="true"
         aria-label="Buscar"
-        className="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl"
+        className="panel w-full max-w-lg overflow-hidden bg-popover text-popover-foreground shadow-dialog"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-border px-3">

@@ -123,7 +123,7 @@ export function NotificationPanel({
       aria-label="Notificações"
       tabIndex={-1}
       style={style}
-      className="fixed z-[90] flex flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl shadow-black/30 outline-none focus-visible:outline-none"
+      className="panel fixed z-[90] flex flex-col overflow-hidden bg-popover text-popover-foreground shadow-dialog outline-none focus-visible:outline-none"
     >
       <div className="flex items-center gap-1 px-4 pb-2 pt-3">
         <h2 className="mr-auto text-sm font-semibold">Notificações</h2>
@@ -178,7 +178,7 @@ export function NotificationPanel({
             type="button"
             disabled={busy}
             onClick={() => void request()}
-            className="h-7 shrink-0 rounded-md bg-primary px-3 font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+            className="h-7 shrink-0 rounded-md bg-primary px-3 font-medium text-primary-foreground shadow-button transition-colors hover:bg-primary/90 disabled:opacity-50"
           >
             {busy ? "Ativando…" : "Ativar"}
           </button>
@@ -370,7 +370,7 @@ function Status({ n }: { n: AppNotification }) {
   return (
     <p
       className={`mt-1.5 inline-flex items-center gap-1 text-xs font-medium ${
-        ok ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"
+        ok ? "text-success-ink" : "text-muted-foreground"
       }`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden />

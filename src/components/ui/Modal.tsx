@@ -56,7 +56,7 @@ export function Modal({
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
-        className={`relative flex max-h-[92dvh] w-full ${width} flex-col overflow-hidden rounded-t-xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none focus-visible:outline-none sm:rounded-xl`}
+        className={`panel relative flex max-h-[92dvh] w-full ${width} flex-col overflow-hidden rounded-b-none bg-popover text-popover-foreground shadow-dialog outline-none focus-visible:outline-none sm:rounded-xl`}
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">

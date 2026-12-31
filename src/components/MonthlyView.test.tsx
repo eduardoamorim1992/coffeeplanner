@@ -19,10 +19,12 @@ const data = {
   "2026-12-22": [task("3", true)],
 };
 
-function open(onSelectDate = vi.fn(), onMonthChange = vi.fn()) {
+function open(calendarData: Record<string, CalendarTask[]> = data) {
+  const onSelectDate = vi.fn();
+  const onMonthChange = vi.fn();
   render(
     <MonthlyView
-      calendarData={data}
+      calendarData={calendarData}
       currentMonth={11}
       currentYear={2026}
       today="2026-12-23"
@@ -46,6 +48,18 @@ describe("calendário do mês", () => {
     open();
     expect(screen.getByRole("button", { current: "date" })).toHaveAccessibleName(/23 de dezembro/);
     expect(screen.getByRole("button", { pressed: true })).toHaveAccessibleName(/22 de dezembro/);
+  });
+
+  it("ao passar o mouse, as pendentes vêm em cima e cada grupo por horário", () => {
+    const at = (id: string, time: string | null, completed: boolean) => ({ ...task(id, completed), time });
+    open({ "2026-12-24": [at("d", "07:00", true), at("b", "15:00", false), at("a", "09:00", false), at("c", null, false)] });
+    fireEvent.mouseEnter(screen.getByRole("button", { name: /24 de dezembro/ }));
+    expect(screen.getAllByText(/^Atividade/).map((e) => e.textContent)).toEqual([
+      "09:00Atividade a",
+      "15:00Atividade b",
+      "Atividade c",
+      "07:00Atividade d",
+    ]);
   });
 
   it("escolhe o dia e muda de mês", () => {

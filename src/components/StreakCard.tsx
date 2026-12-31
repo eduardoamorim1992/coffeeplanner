@@ -68,7 +68,7 @@ export function StreakCard({ userId, compact = false }: Props & { compact?: bool
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
         title={`${unlocked} de ${achievements.length} conquistas. Fim de semana e feriado não quebram a sequência.`}
       >
-        <Flame className={`h-3.5 w-3.5 ${streak > 0 ? "text-amber-500" : ""}`} aria-hidden />
+        <Flame className={`h-3.5 w-3.5 ${streak > 0 ? "text-warning-ink" : ""}`} aria-hidden />
         <span>
           <span className="font-medium tabular-nums text-foreground">{streak}</span> dia{streak === 1 ? "" : "s"} seguido{streak === 1 ? "" : "s"}
         </span>
@@ -86,7 +86,7 @@ export function StreakCard({ userId, compact = false }: Props & { compact?: bool
         <div
           className={`flex h-9 w-9 items-center justify-center rounded-full ${
             streak > 0
-              ? "bg-amber-500/15 text-amber-500"
+              ? "bg-warning/15 text-warning-ink"
               : "bg-muted text-muted-foreground"
           }`}
         >

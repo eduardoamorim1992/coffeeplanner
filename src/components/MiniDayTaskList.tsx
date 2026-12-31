@@ -2,10 +2,10 @@ import type { Dispatch, SetStateAction } from "react";
 import { CalendarRange, Pencil, Plus } from "lucide-react";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { SkeletonRows } from "@/components/ui/Skeleton";
-import { AgendaTask } from "@/components/tasks/AgendaTask";
+import { AgendaList } from "@/components/tasks/AgendaList";
 import { getHolidayName } from "@/lib/holidays";
 import { cleanTitle, parseIso } from "@/lib/tasks";
-import { sortDayTasks, toggleCalendarDayTask, type CalendarData, type CalendarTask } from "@/lib/calendarDayTasks";
+import { toggleCalendarDayTask, type CalendarData, type CalendarTask } from "@/lib/calendarDayTasks";
 import { openEditTask, openNewTask, type TaskPerson } from "@/lib/uiStore";
 import { capitalizeFirst } from "@/lib/utils";
 
@@ -25,7 +25,7 @@ interface Props {
 /** Atividades do dia escolhido, ao lado do calendário do mês. */
 export function MiniDayTaskList({ isoDate, today, calendarData, setCalendarData, onOpenWeek, canAdd = true, person, loading = false }: Props) {
   const label = parseIso(isoDate).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-  const tasks = sortDayTasks(calendarData[isoDate] || []);
+  const tasks = calendarData[isoDate] || [];
   const done = tasks.filter((t) => t.completed).length;
   const holiday = getHolidayName(isoDate);
 
@@ -44,7 +44,7 @@ export function MiniDayTaskList({ isoDate, today, calendarData, setCalendarData,
   return (
     <section
       aria-label={`Atividades de ${label}`}
-      className="flex max-h-[min(65vh,520px)] min-h-[160px] flex-col rounded-lg border border-border bg-card lg:sticky lg:top-4"
+      className="flex max-h-[min(65vh,520px)] min-h-[160px] flex-col panel lg:sticky lg:top-4"
     >
       <header className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-4 py-3">
         <div className="min-w-0">
@@ -63,7 +63,7 @@ export function MiniDayTaskList({ isoDate, today, calendarData, setCalendarData,
         ) : null}
       </header>
 
-      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-3 py-2.5">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5">
         {loading ? (
           <SkeletonRows rows={3} />
         ) : tasks.length === 0 ? (
@@ -71,24 +71,22 @@ export function MiniDayTaskList({ isoDate, today, calendarData, setCalendarData,
             {canAdd ? "Dia livre. Adicione uma atividade ou escolha outro dia." : "Escolha outro dia no calendário."}
           </p>
         ) : (
-          tasks.map((task) => (
-            <AgendaTask
-              key={task.id}
-              task={task}
-              onToggle={() => void toggleCalendarDayTask(isoDate, task.id, calendarData, setCalendarData)}
-              actions={
-                <button
-                  type="button"
-                  onClick={() => edit(task)}
-                  title="Editar atividade"
-                  aria-label={`Editar "${cleanTitle(task.title)}"`}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground sm:h-8 sm:w-8"
-                >
-                  <Pencil className="h-3.5 w-3.5" aria-hidden />
-                </button>
-              }
-            />
-          ))
+          <AgendaList
+            key={isoDate}
+            tasks={tasks}
+            onToggle={(id) => void toggleCalendarDayTask(isoDate, id, calendarData, setCalendarData)}
+            actions={(task) => (
+              <button
+                type="button"
+                onClick={() => edit(task)}
+                title="Editar atividade"
+                aria-label={`Editar "${cleanTitle(task.title)}"`}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground sm:h-8 sm:w-8"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            )}
+          />
         )}
       </div>
 

@@ -162,7 +162,7 @@ export function NotificationSettings() {
               <div className="flex items-center gap-2">
                 <span
                   className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${
-                    on ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"
+                    on ? "bg-success/10 text-success-ink" : "bg-muted text-muted-foreground"
                   }`}
                 >
                   {on ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}

@@ -24,10 +24,10 @@ export const KIND_STYLE: Record<NotificationKind, { icon: LucideIcon; tile: stri
   briefing: { icon: Sunrise, tile: NEUTRAL },
   wrapup: { icon: ListChecks, tile: NEUTRAL },
   task: { icon: CalendarPlus, tile: "bg-primary/10 text-primary" },
-  goal: { icon: Target, tile: "bg-amber-500/10 text-amber-700 dark:text-amber-400" },
+  goal: { icon: Target, tile: "bg-warning/10 text-warning-ink" },
   share: { icon: Users, tile: NEUTRAL },
   team: { icon: UserPlus, tile: NEUTRAL },
-  billing: { icon: CreditCard, tile: "bg-amber-500/10 text-amber-700 dark:text-amber-400" },
-  sales: { icon: Handshake, tile: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  billing: { icon: CreditCard, tile: "bg-warning/10 text-warning-ink" },
+  sales: { icon: Handshake, tile: "bg-success/10 text-success-ink" },
   system: { icon: Info, tile: NEUTRAL },
 };

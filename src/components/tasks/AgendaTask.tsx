@@ -5,15 +5,15 @@ import { cleanTitle } from "@/lib/tasks";
 import type { CalendarTask } from "@/lib/calendarDayTasks";
 
 const PRIORITY_ICON = {
-  alta: "text-red-700 dark:text-red-400",
-  media: "text-sky-700 dark:text-sky-400",
-  baixa: "text-zinc-600 dark:text-zinc-400",
+  alta: "text-danger-ink",
+  media: "text-info-ink",
+  baixa: "text-quiet-ink",
 } as const;
 
 const PRIORITY_ROW = {
-  alta: "bg-red-500/10",
-  media: "bg-sky-500/10",
-  baixa: "bg-zinc-500/10",
+  alta: "bg-danger/10",
+  media: "bg-info/10",
+  baixa: "bg-quiet/10",
 } as const;
 
 /** Atividade no calendário: clicar no texto conclui ou reabre; as ações ficam ao lado. */
@@ -37,7 +37,7 @@ export function AgendaTask({
   const content = (
     <>
       {task.completed ? (
-        <CheckCircle2 className={`${icon} text-emerald-700 dark:text-emerald-400`} aria-hidden />
+        <CheckCircle2 className={`${icon} text-success-ink`} aria-hidden />
       ) : (
         <Circle className={`${icon} ${PRIORITY_ICON[task.priority]}`} aria-hidden />
       )}
@@ -57,7 +57,7 @@ export function AgendaTask({
     </>
   );
   return (
-    <div className={`group relative flex items-start rounded-md ${task.completed ? "bg-emerald-500/10" : PRIORITY_ROW[task.priority]}`}>
+    <div className={`group relative flex items-start rounded-md ${task.completed ? "bg-success/10" : PRIORITY_ROW[task.priority]}`}>
       {/* Compartilhada com você: só para ver. */}
       {task.readOnly ? (
         <div className={inner}>{content}</div>

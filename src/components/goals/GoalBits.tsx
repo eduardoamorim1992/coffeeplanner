@@ -3,7 +3,7 @@ import { goalProgress, isGoalLate, type Goal } from "@/lib/goals";
 import { formatDateBR } from "@/lib/tasks";
 
 const barColor = (g: Goal, today: string) =>
-  g.completed ? "bg-emerald-500" : isGoalLate(g, today) ? "bg-amber-500" : "bg-primary";
+  g.completed ? "bg-success" : isGoalLate(g, today) ? "bg-warning" : "bg-primary";
 
 /** Barra com a porcentagem; meta sem número não tem barra. */
 export function GoalBar({ goal, today, className = "" }: { goal: Goal; today: string; className?: string }) {
@@ -30,7 +30,7 @@ export function GoalDeadline({ goal, today }: { goal: Goal; today: string }) {
   if (!goal.deadline) return null;
   const late = isGoalLate(goal, today);
   return (
-    <span className={`inline-flex items-center gap-1 text-xs ${late ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
+    <span className={`inline-flex items-center gap-1 text-xs ${late ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>
       <CalendarDays className="h-3 w-3" aria-hidden />
       {late ? "Venceu em " : "Até "}
       {formatDateBR(goal.deadline)}

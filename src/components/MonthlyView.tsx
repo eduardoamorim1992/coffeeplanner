@@ -2,7 +2,7 @@ import { Fragment, useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { PriorityDot } from "@/components/tasks/TaskBits";
-import { describeDay, summarizeDay, type CalendarData, type CalendarTask } from "@/lib/calendarDayTasks";
+import { describeDay, sortDayTasks, summarizeDay, type CalendarData, type CalendarTask } from "@/lib/calendarDayTasks";
 import { getISOWeek } from "@/lib/dates";
 import { getHolidayName } from "@/lib/holidays";
 import { PRIORITIES, cleanTitle, toIso } from "@/lib/tasks";
@@ -11,9 +11,9 @@ import { capitalizeFirst } from "@/lib/utils";
 const WEEK_SHORT = ["D", "S", "T", "Q", "Q", "S", "S"];
 const WEEK_LONG = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const COUNT_COLOR = {
-  alta: "text-red-700 dark:text-red-400",
-  media: "text-sky-700 dark:text-sky-400",
-  baixa: "text-zinc-600 dark:text-zinc-400",
+  alta: "text-danger-ink",
+  media: "text-info-ink",
+  baixa: "text-quiet-ink",
 } as const;
 
 interface Props {
@@ -109,10 +109,10 @@ export function MonthlyView({ calendarData, currentMonth, currentYear, today, se
           // Só chama atenção o que precisa dela: dia que passou com pendência.
           const tone =
             late > 0
-              ? "border-amber-500/60 bg-amber-500/10"
+              ? "border-warning/60 bg-tint-warning"
               : allDone
-                ? "border-emerald-500/40 bg-emerald-500/10"
-                : `bg-card hover:bg-muted/50 ${holiday ? "border-dashed border-muted-foreground/40" : "border-border"}`;
+                ? "border-success/40 bg-tint-success"
+                : `hover:bg-muted ${holiday ? "border-dashed border-muted-foreground/40" : "border-border"}`;
 
           return (
             <Fragment key={index}>
@@ -125,7 +125,7 @@ export function MonthlyView({ calendarData, currentMonth, currentYear, today, se
                 aria-label={describeDay(date, tasks, today)}
                 aria-pressed={selectedDate === date}
                 aria-current={isToday ? "date" : undefined}
-                className={`relative flex min-h-[2.875rem] cursor-pointer touch-manipulation flex-col justify-start rounded border p-1 text-left transition-colors sm:min-h-[3.5rem] md:min-h-[5rem] md:rounded-md md:p-1.5 ${tone} ${
+                className={`relative flex min-h-[2.875rem] cursor-pointer touch-manipulation flex-col justify-start rounded border bg-card p-1 text-left transition-colors sm:min-h-[3.5rem] md:min-h-[5rem] md:rounded-md md:p-1.5 ${tone} ${
                   selectedDate === date ? "z-10 ring-2 ring-primary" : ""
                 }`}
               >
@@ -142,10 +142,10 @@ export function MonthlyView({ calendarData, currentMonth, currentYear, today, se
                   {total > 0 ? (
                     <span
                       className={`flex h-4 items-center gap-0.5 px-0.5 text-[10px] tabular-nums ${
-                        late > 0 ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"
+                        late > 0 ? "text-warning-ink" : "text-muted-foreground"
                       }`}
                     >
-                      {allDone ? <Check className="h-3 w-3 text-emerald-700 dark:text-emerald-400" aria-hidden /> : null}
+                      {allDone ? <Check className="h-3 w-3 text-success-ink" aria-hidden /> : null}
                       <span className={allDone ? "hidden sm:inline" : undefined}>
                         {done}/{total}
                       </span>
@@ -163,7 +163,7 @@ export function MonthlyView({ calendarData, currentMonth, currentYear, today, se
                   )}
                 </span>
                 {late > 0 ? (
-                  <span className="mt-0.5 hidden truncate px-0.5 text-[10px] font-medium leading-tight text-amber-700 dark:text-amber-400 md:block">
+                  <span className="mt-0.5 hidden truncate px-0.5 text-[10px] font-medium leading-tight text-warning-ink md:block">
                     {late} atrasada{late === 1 ? "" : "s"}
                   </span>
                 ) : null}
@@ -209,7 +209,7 @@ function DayTooltip({
   onMouseEnter: () => void;
   onMouseLeave: () => void;
 }) {
-  const ordered = [...tasks.filter((t) => !t.completed), ...tasks.filter((t) => t.completed)];
+  const ordered = sortDayTasks(tasks);
   const done = tasks.filter((t) => t.completed).length;
   const holiday = getHolidayName(date);
   const below = window.innerHeight - rect.bottom - TOOLTIP_GAP;
@@ -219,7 +219,7 @@ function DayTooltip({
   return (
     <div
       aria-hidden
-      className="fixed z-[90] hidden max-h-[250px] w-[320px] animate-fade-in flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg md:flex"
+      className="panel fixed z-[90] hidden max-h-[250px] w-[320px] animate-fade-in flex-col overflow-hidden bg-popover text-popover-foreground shadow-menu md:flex"
       style={
         below < 220 && above >= below
           ? { bottom: window.innerHeight - rect.top + TOOLTIP_GAP, left }

@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { emitTasksChanged } from "@/lib/taskEvents";
 import { getHolidayName } from "@/lib/holidays";
+import { compareTasks } from "@/lib/taskOrder";
 import type { AtividadeRow, TaskOrigin } from "@/types/db";
 
 /** `user_id` e `criado_por` só vêm quando foi outra pessoa que criou. */
@@ -18,12 +19,10 @@ export type CalendarTask = TaskOrigin & {
 
 export type CalendarData = Record<string, CalendarTask[]>;
 
-/** Por horário; as sem horário ficam no fim, na ordem em que vieram. */
+/** A ordem de um dia: pendentes em cima, concluídas no fim, cada grupo por horário. */
 export function sortDayTasks(tasks: CalendarTask[]): CalendarTask[] {
-  return [...tasks].sort((a, b) => {
-    if (a.time && b.time) return a.time.localeCompare(b.time);
-    return Number(!a.time) - Number(!b.time);
-  });
+  const placed = (t: CalendarTask) => ({ completed: t.completed, hora: t.time });
+  return [...tasks].sort((a, b) => compareTasks(placed(a), placed(b)));
 }
 
 export function toCalendarTask(row: AtividadeRow, readOnly = false): CalendarTask {

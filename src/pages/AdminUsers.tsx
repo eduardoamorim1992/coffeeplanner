@@ -126,7 +126,7 @@ function DeleteUserDialog({
             form="delete-user-form"
             variant="primary"
             disabled={!matches || busy}
-            className="bg-red-600 text-white shadow-none hover:bg-red-600/90"
+            className="bg-danger-solid text-danger-foreground hover:bg-danger-solid/90"
           >
             {busy ? "Excluindo…" : "Excluir definitivamente"}
           </ActionButton>
@@ -161,7 +161,7 @@ function DeleteUserDialog({
           />
         </Field>
         {error ? (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger-ink">
             {error}
           </p>
         ) : null}
@@ -243,7 +243,7 @@ function AddManagerMenu({
               role="listbox"
               aria-label="Escolher gestor"
               style={{ position: "fixed", top: pos.top, left: pos.left, width: 224 }}
-              className="z-[300] max-h-52 overflow-auto rounded-md border border-border bg-popover py-1 text-popover-foreground shadow-lg"
+              className="panel z-[300] max-h-52 overflow-auto rounded-md bg-popover py-1 text-popover-foreground shadow-menu"
             >
               {candidates.length === 0 ? (
                 <li className="px-3 py-2 text-xs text-muted-foreground">Nenhum gestor disponível</li>
@@ -666,7 +666,7 @@ export default function AdminUsers() {
           <span className="font-medium">{u.nome}</span>
           {isMe(u) ? <span className="text-xs text-muted-foreground">(você)</span> : null}
           {u.aprovado === false ? (
-            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">Pendente</span>
+            <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning-ink">Pendente</span>
           ) : null}
         </div>
         <div className="break-all text-xs text-muted-foreground">{u.email}</div>
@@ -697,7 +697,7 @@ export default function AdminUsers() {
                 type="button"
                 onClick={() => void removeManager(u.id, id)}
                 aria-label={`Remover ${name} dos gestores de ${u.nome}`}
-                className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-400 sm:p-1"
+                className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger-ink sm:p-1"
               >
                 <X className="h-3 w-3" aria-hidden />
               </button>
@@ -717,7 +717,7 @@ export default function AdminUsers() {
   const access = (u: UserRow) => {
     const acc = describeAccess(u.last_seen_at, lastLoginOf(u));
     return acc ? (
-      <div className={`space-y-0.5 text-xs ${acc.stale ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
+      <div className={`space-y-0.5 text-xs ${acc.stale ? "text-warning-ink" : "text-muted-foreground"}`}>
         {acc.lines.map((line) => (
           <div key={line} className="xl:whitespace-nowrap">
             {line}
@@ -739,7 +739,7 @@ export default function AdminUsers() {
         }}
         aria-label={`Excluir a conta de ${u.nome}`}
         title="Excluir conta"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-400 sm:h-8 sm:w-8"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger-ink sm:h-8 sm:w-8"
       >
         <Trash2 className="h-4 w-4" aria-hidden />
       </button>
@@ -803,7 +803,7 @@ export default function AdminUsers() {
               <span
                 className={`rounded px-1.5 text-[11px] tabular-nums ${
                   tone === "warning"
-                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                    ? "bg-warning/15 text-warning-ink"
                     : tone === "primary"
                       ? "bg-primary/15 text-primary"
                       : "bg-muted text-muted-foreground"
@@ -817,9 +817,9 @@ export default function AdminUsers() {
       </div>
 
       {errorMessage && !createOpen && !deleteTarget ? (
-        <div role="alert" className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-danger/30 bg-card bg-tint-danger px-3 py-2 text-sm text-danger-ink">
           <span className="flex-1">{errorMessage}</span>
-          <button type="button" onClick={() => setErrorMessage("")} aria-label="Fechar aviso" className="rounded p-0.5 hover:bg-red-500/10">
+          <button type="button" onClick={() => setErrorMessage("")} aria-label="Fechar aviso" className="rounded p-0.5 hover:bg-danger/10">
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
@@ -831,7 +831,7 @@ export default function AdminUsers() {
             <button
               type="button"
               onClick={() => setTab("aprovacoes")}
-              className="flex w-full items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-left text-sm text-amber-800 transition-colors hover:bg-amber-500/10 dark:text-amber-300"
+              className="flex w-full items-center gap-2 rounded-md border border-warning/40 bg-card bg-tint-warning px-3 py-2 text-left text-sm text-warning-ink transition-colors hover:bg-muted"
             >
               <Clock className="h-4 w-4 shrink-0" aria-hidden />
               {pendentesAprovacao.length} cadastro{pendentesAprovacao.length === 1 ? "" : "s"} aguardando aprovação
@@ -839,7 +839,7 @@ export default function AdminUsers() {
             </button>
           ) : null}
 
-          <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <div className="overflow-hidden panel">
             <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
               <div className="relative w-full sm:w-72">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -922,7 +922,7 @@ export default function AdminUsers() {
       ) : null}
 
       {tab === "aprovacoes" ? (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="overflow-hidden panel">
           {pendentesAprovacao.length === 0 ? (
             <EmptyState
               icon={<CheckCircle2 />}
@@ -938,7 +938,7 @@ export default function AdminUsers() {
                 {pendentesAprovacao.map((u) => (
                   <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warning/15 text-[11px] font-semibold text-warning-ink">
                         {initials(u.nome)}
                       </span>
                       <div className="min-w-0">
@@ -956,7 +956,7 @@ export default function AdminUsers() {
                           value={u.role || "assistente"}
                           onChange={(e) => void updateRole(u, e.target.value)}
                           title="Papel informado no cadastro — confira antes de aprovar"
-                          className={`${selectCls} ${["diretor", "gerente", "admin"].includes(u.role) ? "border-amber-500/70" : ""}`}
+                          className={`${selectCls} ${["diretor", "gerente", "admin"].includes(u.role) ? "border-warning/70" : ""}`}
                         >
                           {ROLES.map((r) => (
                             <option key={r} value={r}>
@@ -976,7 +976,7 @@ export default function AdminUsers() {
                       <button
                         type="button"
                         onClick={() => void approveUser(u)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-700 px-3 text-sm font-medium text-white transition-colors hover:bg-emerald-600 sm:h-8"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-success-ink px-3 text-sm font-medium text-card shadow-button transition-colors hover:bg-success-ink/90 sm:h-8"
                       >
                         <CheckCircle2 className="h-4 w-4" aria-hidden /> Aprovar
                       </button>
@@ -1043,7 +1043,7 @@ export default function AdminUsers() {
             </Field>
           </div>
           {errorMessage ? (
-            <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            <p role="alert" className="text-sm text-danger-ink">
               {errorMessage}
             </p>
           ) : null}

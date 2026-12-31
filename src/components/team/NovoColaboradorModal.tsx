@@ -157,7 +157,7 @@ export function NovoColaboradorModal({
               </button>
             </div>
           </div>
-          {criado.warning ? <p className="text-xs text-amber-700 dark:text-amber-300">{criado.warning}</p> : null}
+          {criado.warning ? <p className="text-xs text-warning-ink">{criado.warning}</p> : null}
           <div className="flex flex-wrap gap-2">
             <ActionButton icon={<Copy aria-hidden />} onClick={() => void copiar(msg, "Mensagem copiada")}>
               Copiar mensagem
@@ -168,7 +168,7 @@ export function NovoColaboradorModal({
               rel="noopener noreferrer"
               className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-foreground hover:bg-muted sm:h-8 sm:text-[13px]"
             >
-              <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden />
+              <MessageCircle className="h-4 w-4 text-success-ink" aria-hidden />
               Enviar no WhatsApp
             </a>
           </div>
@@ -205,7 +205,7 @@ export function NovoColaboradorModal({
             </p>
           ) : null}
           {error ? (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="text-sm text-danger-ink">
               {error}
             </p>
           ) : null}

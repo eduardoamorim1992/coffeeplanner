@@ -16,6 +16,7 @@ import {
   LogOut,
   Menu,
   Search,
+  Palette,
   Settings,
   Share2,
   Sparkles,
@@ -161,13 +162,13 @@ function NavItem({
       <span className={collapsed ? "sr-only" : "truncate"}>{label}</span>
       {badge > 0 ? (
         collapsed ? (
-          <span className={`absolute right-1 top-1 h-2 w-2 rounded-full ${badgeTone === "warning" ? "bg-amber-500" : "bg-primary"}`}>
+          <span className={`absolute right-1 top-1 h-2 w-2 rounded-full ${badgeTone === "warning" ? "bg-warning" : "bg-primary"}`}>
             <span className="sr-only">{`${badge} ${badgeLabel}`}</span>
           </span>
         ) : (
           <span
             className={`ml-auto rounded px-1.5 text-[11px] font-medium tabular-nums ${
-              badgeTone === "warning" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-primary/15 text-primary"
+              badgeTone === "warning" ? "bg-warning/15 text-warning-ink" : "bg-primary/15 text-primary"
             }`}
             title={`${badge} ${badgeLabel}`}
           >
@@ -521,11 +522,11 @@ export default function AppSidebar() {
         `}
       >
         {/* Marca */}
-        <div className={`flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 items-center border-b border-sidebar-border pt-safe md:h-14 md:pt-0 ${collapsed ? "justify-center px-2" : "gap-2.5 px-3"}`}>
+        <div className={`on-sidebar flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 items-center border-b border-sidebar-border pt-safe md:h-14 md:pt-0 ${collapsed ? "justify-center px-2" : "gap-2.5 px-3"}`}>
           <img src="/coffee.svg" alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-md ring-1 ring-sidebar-border" />
           {!collapsed ? (
             <div className="min-w-0 flex-1 leading-tight">
-              <div className="truncate text-sm font-semibold text-sidebar-foreground">Coffe Planner</div>
+              <div className="heading truncate text-sm font-semibold text-sidebar-foreground">Coffe Planner</div>
               <div className="truncate text-[11px] text-muted-foreground" title={company?.nome || undefined}>
                 {company?.nome || "Gestão de rotina"}
               </div>
@@ -544,7 +545,7 @@ export default function AppSidebar() {
 
         <nav
           aria-label="Menu principal"
-          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2 pb-3 [scrollbar-width:thin]"
+          className="on-sidebar min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2 pb-3 [scrollbar-width:thin]"
         >
           {trialDays !== null && !collapsed ? (
             <Link
@@ -552,7 +553,7 @@ export default function AppSidebar() {
               onClick={closeMobile}
               className={`mt-2 flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-[11.5px] transition-colors ${
                 trialDays <= 3
-                  ? "border-amber-500/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
+                  ? "border-warning/40 bg-warning/10 text-warning-ink hover:bg-warning/15"
                   : "border-sidebar-border bg-sidebar-accent/40 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
               }`}
             >
@@ -628,8 +629,8 @@ export default function AppSidebar() {
                         <span
                           className={
                             collapsed
-                              ? "absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500"
-                              : "ml-auto text-[11px] tabular-nums text-amber-700 dark:text-amber-400"
+                              ? "absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-warning"
+                              : "ml-auto text-[11px] tabular-nums text-warning-ink"
                           }
                           title={`${lateText} nos últimos 90 dias`}
                         >
@@ -677,7 +678,7 @@ export default function AppSidebar() {
             aria-expanded={profileOpen}
             aria-label={me ? `Conta de ${me.nome}` : "Conta"}
             title={collapsed ? me?.nome : undefined}
-            className={`flex w-full items-center rounded-md p-1.5 text-left transition-colors hover:bg-sidebar-accent/60 ${collapsed ? "justify-center" : "gap-2.5"}`}
+            className={`on-sidebar flex w-full items-center rounded-md p-1.5 text-left transition-colors hover:bg-sidebar-accent/60 ${collapsed ? "justify-center" : "gap-2.5"}`}
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
               {me ? initials(me.nome) : "…"}
@@ -693,7 +694,7 @@ export default function AppSidebar() {
             ) : null}
           </button>
           {profileOpen ? (
-            <div className={`absolute bottom-full z-50 mb-1 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-xl ${collapsed ? "left-2 w-56" : "inset-x-2"}`}>
+            <div className={`panel absolute bottom-full z-50 mb-1 bg-popover p-1 text-popover-foreground shadow-menu ${collapsed ? "left-2 w-56" : "inset-x-2"}`}>
               <div className="border-b border-border px-2.5 py-2">
                 <div className="truncate text-sm font-medium">{me?.nome}</div>
                 <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
@@ -706,6 +707,18 @@ export default function AppSidebar() {
                 className="mt-1 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] hover:bg-muted"
               >
                 <Settings className="h-4 w-4 text-muted-foreground" aria-hidden /> Configurações
+              </button>
+              {/* No celular não há botão de temas na barra do topo. */}
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen(false);
+                  closeMobile();
+                  navigate("/configuracoes?aba=preferencias");
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] hover:bg-muted md:hidden"
+              >
+                <Palette className="h-4 w-4 text-muted-foreground" aria-hidden /> Temas
               </button>
               <button
                 type="button"
@@ -741,7 +754,7 @@ export default function AppSidebar() {
                 )}
                 {collapsed ? "Expandir menu" : "Recolher menu"}
               </button>
-              <button type="button" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] text-red-600 hover:bg-muted dark:text-red-400">
+              <button type="button" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] text-danger-ink hover:bg-muted">
                 <LogOut className="h-4 w-4" aria-hidden /> Sair
               </button>
             </div>
@@ -851,20 +864,20 @@ function PaymentDatesModal({
             return (
               <div
                 key={u.id}
-                className="flex flex-col gap-3 border-b border-border py-3 last:border-0 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800"
+                className="flex flex-col gap-3 border-b border-border py-3 last:border-0 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div>
-                  <div className="font-medium text-foreground dark:text-zinc-100">{u.nome}</div>
-                  <div className="text-xs capitalize text-muted-foreground dark:text-zinc-500">{u.role}</div>
+                  <div className="font-medium text-foreground">{u.nome}</div>
+                  <div className="text-xs capitalize text-muted-foreground">{u.role}</div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    Cadastro: <span className="text-foreground dark:text-zinc-200">{cadastro}</span>
+                    Cadastro: <span className="text-foreground">{cadastro}</span>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   <div className="text-right">
                     <div
                       className={`text-sm font-medium ${
-                        vencido ? "text-red-600 dark:text-red-500" : "text-emerald-700 dark:text-emerald-400/90"
+                        vencido ? "text-danger-ink" : "text-success-ink"
                       }`}
                     >
                       {vencido ? "Vencido" : `Próximo: ${proximoStr}`}
@@ -875,7 +888,7 @@ function PaymentDatesModal({
                     onClick={() => handleMarkPaid(u.id)}
                     disabled={markingId === u.id}
                     aria-label={`Marcar ${u.nome} como pago hoje`}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50"
+                    className="rounded-lg bg-success-ink px-3 py-1.5 text-xs font-semibold text-card shadow-button hover:bg-success-ink/90 disabled:opacity-50"
                   >
                     {markingId === u.id ? "Salvando…" : "Marcar pago"}
                   </button>

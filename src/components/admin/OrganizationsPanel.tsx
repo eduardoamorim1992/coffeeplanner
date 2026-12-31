@@ -113,7 +113,7 @@ export function OrganizationsPanel() {
         />
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="overflow-hidden panel">
         <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
           <div className="relative min-w-[200px] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -136,7 +136,7 @@ export function OrganizationsPanel() {
             <SkeletonRows rows={4} />
           </div>
         ) : error ? (
-          <p className="p-4 text-sm text-red-600 dark:text-red-400">{error}</p>
+          <p className="p-4 text-sm text-danger-ink">{error}</p>
         ) : filtered.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">
             {query ? "Nenhuma empresa encontrada." : "Nenhuma empresa ainda."}
@@ -160,7 +160,7 @@ export function OrganizationsPanel() {
                   const mine = r.id === myOrgId;
                   const busy = busyId === r.id;
                   return (
-                    <tr key={r.id} className={r.status === "suspensa" ? "bg-amber-500/5" : undefined}>
+                    <tr key={r.id} className={r.status === "suspensa" ? "bg-warning/5" : undefined}>
                       <td className="px-3 py-2.5">
                         <p className="font-medium">
                           {r.nome}
@@ -174,18 +174,18 @@ export function OrganizationsPanel() {
                       <td className="px-3 py-2.5 tabular-nums">
                         {r.membros}
                         {r.pendentes > 0 ? (
-                          <span className="ml-1 text-xs text-amber-700 dark:text-amber-400">+{r.pendentes} aguardando</span>
+                          <span className="ml-1 text-xs text-warning-ink">+{r.pendentes} aguardando</span>
                         ) : null}
                       </td>
                       <td className="px-3 py-2.5 text-[13px] text-muted-foreground">{daysAgo(r.ultimoUso)}</td>
                       <td className="px-3 py-2.5 text-[13px] tabular-nums text-muted-foreground">{formatDate(r.createdAt)}</td>
                       <td className="px-3 py-2.5">
                         {r.status === "suspensa" ? (
-                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                          <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning-ink">
                             Suspensa
                           </span>
                         ) : (
-                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                          <span className="rounded bg-success/15 px-1.5 py-0.5 text-[11px] font-medium text-success-ink">
                             Ativa
                           </span>
                         )}
@@ -224,7 +224,7 @@ export function OrganizationsPanel() {
                               <button
                                 type="button"
                                 disabled={busy}
-                                className={`${btn} text-red-600 hover:bg-red-500/10 dark:text-red-400`}
+                                className={`${btn} text-danger-ink hover:bg-danger/10`}
                                 onClick={() =>
                                   void act(r, { status: "suspensa" }, `${r.nome} suspensa.`, {
                                     title: `Suspender ${r.nome}?`,

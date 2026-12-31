@@ -1,6 +1,13 @@
 import type { Config } from "tailwindcss";
 import tailwindcssAnimate from "tailwindcss-animate";
 
+const token = (name: string) => `hsl(var(--${name}) / <alpha-value>)`;
+/** Cor de estado: o nome puro pinta bolinhas, barras e fundos; "-ink" é a mesma cor para texto. */
+const status = (name: string) => ({ DEFAULT: token(name), ink: token(`${name}-ink`) });
+/** Cor de estado por cima de um fundo cheio (bg-card): o desenho de fundo do tema não passa por trás do texto. */
+const tint = (name: string) => `linear-gradient(hsl(var(--${name}) / 0.1), hsl(var(--${name}) / 0.1))`;
+
+// As cores, letras e formas vêm do tema escolhido (src/looks.css).
 export default {
   darkMode: ["class"],
 
@@ -23,79 +30,88 @@ export default {
 
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "monospace"],
+        sans: ["var(--font-sans)"],
+        mono: ["var(--font-mono)"],
+      },
+      fontWeight: {
+        semibold: "var(--semibold)",
+      },
+
+      letterSpacing: {
+        tight: "var(--tight-spacing)",
       },
 
       colors: {
-        border: "hsl(var(--border) / <alpha-value>)",
-        input: "hsl(var(--input) / <alpha-value>)",
-        ring: "hsl(var(--ring) / <alpha-value>)",
+        border: token("border"),
+        input: token("input"),
+        ring: token("ring"),
 
-        background: "hsl(var(--background) / <alpha-value>)",
-        foreground: "hsl(var(--foreground) / <alpha-value>)",
+        background: token("background"),
+        foreground: token("foreground"),
 
         primary: {
-          DEFAULT: "hsl(var(--primary) / <alpha-value>)",
-          foreground: "hsl(var(--primary-foreground) / <alpha-value>)",
+          DEFAULT: token("primary"),
+          foreground: token("primary-foreground"),
         },
-
-        secondary: {
-          DEFAULT: "hsl(var(--secondary) / <alpha-value>)",
-          foreground: "hsl(var(--secondary-foreground) / <alpha-value>)",
-        },
-
-        destructive: {
-          DEFAULT: "hsl(var(--destructive) / <alpha-value>)",
-          foreground: "hsl(var(--destructive-foreground) / <alpha-value>)",
-        },
-
         muted: {
-          DEFAULT: "hsl(var(--muted) / <alpha-value>)",
-          foreground: "hsl(var(--muted-foreground) / <alpha-value>)",
+          DEFAULT: token("muted"),
+          foreground: token("muted-foreground"),
         },
-
-        accent: {
-          DEFAULT: "hsl(var(--accent) / <alpha-value>)",
-          foreground: "hsl(var(--accent-foreground) / <alpha-value>)",
-        },
-
         popover: {
-          DEFAULT: "hsl(var(--popover) / <alpha-value>)",
-          foreground: "hsl(var(--popover-foreground) / <alpha-value>)",
+          DEFAULT: token("popover"),
+          foreground: token("popover-foreground"),
         },
-
         card: {
-          DEFAULT: "hsl(var(--card) / <alpha-value>)",
-          foreground: "hsl(var(--card-foreground) / <alpha-value>)",
+          DEFAULT: token("card"),
+          foreground: token("card-foreground"),
         },
 
-        surface: "hsl(var(--surface) / <alpha-value>)",
-        "surface-hover": "hsl(var(--surface-hover) / <alpha-value>)",
-        highlight: "hsl(var(--highlight) / <alpha-value>)",
-
-        info: "hsl(var(--info) / <alpha-value>)",
-        success: "hsl(var(--success) / <alpha-value>)",
-        warning: "hsl(var(--warning) / <alpha-value>)",
+        danger: {
+          ...status("danger"),
+          solid: token("danger-solid"),
+          foreground: token("danger-foreground"),
+        },
+        info: status("info"),
+        quiet: status("quiet"),
+        success: {
+          ...status("success"),
+          foreground: token("success-foreground"),
+        },
+        warning: status("warning"),
 
         sidebar: {
-          DEFAULT: "hsl(var(--sidebar-background) / <alpha-value>)",
-          foreground: "hsl(var(--sidebar-foreground) / <alpha-value>)",
-          primary: "hsl(var(--sidebar-primary) / <alpha-value>)",
-          "primary-foreground":
-            "hsl(var(--sidebar-primary-foreground) / <alpha-value>)",
-          accent: "hsl(var(--sidebar-accent) / <alpha-value>)",
-          "accent-foreground":
-            "hsl(var(--sidebar-accent-foreground) / <alpha-value>)",
-          border: "hsl(var(--sidebar-border) / <alpha-value>)",
-          ring: "hsl(var(--sidebar-ring) / <alpha-value>)",
+          DEFAULT: token("sidebar-background"),
+          foreground: token("sidebar-foreground"),
+          accent: token("sidebar-accent"),
+          border: token("sidebar-border"),
         },
+      },
+      // Texto na cor principal usa o tom que se lê sobre o fundo; botões e barras usam o tom cheio.
+      textColor: {
+        primary: { DEFAULT: token("primary-ink") },
+      },
+
+      backgroundImage: {
+        "tint-danger": tint("danger"),
+        "tint-success": tint("success"),
+        "tint-warning": tint("warning"),
       },
 
       borderRadius: {
+        "3xl": "calc(var(--radius) * 2)",
+        "2xl": "calc(var(--radius) * 4 / 3)",
+        xl: "var(--radius)",
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        DEFAULT: "calc(var(--radius) / 3)",
+      },
+
+      boxShadow: {
+        button: "var(--button-shadow)",
+        control: "var(--control-shadow)",
+        menu: "var(--menu-shadow)",
+        dialog: "var(--dialog-shadow)",
       },
 
       keyframes: {

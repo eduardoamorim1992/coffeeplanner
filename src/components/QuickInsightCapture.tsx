@@ -145,7 +145,7 @@ function TagPresetEditorRow({
         type="button"
         disabled={busy}
         onClick={() => void del()}
-        className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+        className="rounded-md p-1.5 text-muted-foreground hover:bg-danger/10 hover:text-danger-ink disabled:opacity-50"
         title="Excluir tag"
         aria-label="Excluir tag"
       >
@@ -196,7 +196,7 @@ function NewTagForm({ onRefresh }: { onRefresh: () => Promise<void> }) {
         type="button"
         disabled={busy}
         onClick={() => void add()}
-        className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+        className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-button disabled:opacity-50"
       >
         Adicionar
       </button>
@@ -265,7 +265,7 @@ function TemplateEditorRow({
           type="button"
           disabled={busy}
           onClick={() => void del()}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          className="rounded-md p-1.5 text-muted-foreground hover:bg-danger/10 hover:text-danger-ink"
           aria-label="Excluir modelo"
         >
           <Trash2 className="h-4 w-4" />
@@ -321,7 +321,7 @@ function NewTemplateForm({ onRefresh }: { onRefresh: () => Promise<void> }) {
           type="button"
           disabled={busy}
           onClick={() => void add()}
-          className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+          className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-button disabled:opacity-50"
         >
           Adicionar
         </button>
@@ -437,7 +437,7 @@ function InsightListCard({
     <li
       className={cn(
         "rounded-lg border border-border bg-muted/30 p-3 text-sm",
-        completed && "border-emerald-500/25 bg-emerald-500/[0.06]"
+        completed && "border-success/25 bg-success/[0.06]"
       )}
     >
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -457,7 +457,7 @@ function InsightListCard({
         {completed && it.completedAt ? (
           <>
             <span>·</span>
-            <span className="text-emerald-600 dark:text-emerald-400">
+            <span className="text-success-ink">
               Concluído · some {formatTimeUntilPurge(it.completedAt)}
             </span>
           </>
@@ -496,7 +496,7 @@ function InsightListCard({
           <button
             type="button"
             onClick={() => void complete()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-success/40 bg-success/15 px-3 py-1.5 text-xs font-semibold text-success-ink"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             Concluído
@@ -509,7 +509,7 @@ function InsightListCard({
             disabled={completed}
             className={cn(
               "rounded-lg p-1.5 text-muted-foreground hover:bg-muted",
-              it.pinned && "text-amber-600",
+              it.pinned && "text-warning-ink",
               completed && "pointer-events-none opacity-40"
             )}
             title={it.pinned ? "Desafixar" : "Fixar no topo"}
@@ -538,8 +538,8 @@ function InsightListCard({
             }}
             onBlur={() => setAsking(false)}
             className={cn(
-              "rounded-lg p-1.5 hover:bg-destructive/10 hover:text-destructive",
-              asking ? "px-2 text-xs font-semibold text-destructive" : "text-muted-foreground"
+              "rounded-lg p-1.5 hover:bg-danger/10 hover:text-danger-ink",
+              asking ? "px-2 text-xs font-semibold text-danger-ink" : "text-muted-foreground"
             )}
             title="Excluir"
             aria-label={asking ? "Confirmar exclusão da anotação" : "Excluir anotação"}
@@ -878,7 +878,7 @@ export function QuickInsightCapture({
           <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/40" />
           <Drawer.Content
             className={cn(
-              "fixed z-[61] flex flex-col border-border bg-card shadow-2xl",
+              "fixed z-[61] flex flex-col border-border bg-card shadow-dialog",
               drawerDir === "bottom"
                 ? "inset-x-0 bottom-0 mt-24 max-h-[90vh] rounded-t-[20px] border-t"
                 : "bottom-2 right-2 top-2 w-[min(100vw-1rem,440px)] rounded-lg border"
@@ -895,7 +895,7 @@ export function QuickInsightCapture({
               <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border pb-3">
                 <div>
                   <Drawer.Title className="flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground">
-                    <Lightbulb className="h-5 w-5 text-amber-500" aria-hidden />
+                    <Lightbulb className="h-5 w-5 text-warning-ink" aria-hidden />
                     Anotação rápida
                   </Drawer.Title>
                   <Drawer.Description className="mt-1 text-xs text-muted-foreground">
@@ -923,10 +923,10 @@ export function QuickInsightCapture({
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain py-3">
                 {presetsNeedMigration ? (
                   <div
-                    className="flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-950 dark:text-amber-100"
+                    className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-snug text-foreground"
                     role="status"
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-ink" />
                     <div>
                       <p className="font-medium">Não dá para editar tags e atalhos no momento.</p>
                       <p className="mt-1 opacity-90">
@@ -1073,7 +1073,7 @@ export function QuickInsightCapture({
                       className={cn(
                         "absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-lg border transition",
                         listening
-                          ? "border-red-500/50 bg-red-500/10 text-red-600"
+                          ? "border-danger/50 bg-danger/10 text-danger-ink"
                           : "border-border bg-muted/80 text-muted-foreground hover:text-foreground"
                       )}
                     >
@@ -1091,7 +1091,7 @@ export function QuickInsightCapture({
                     type="button"
                     onClick={() => void handleSave()}
                     disabled={saving || !tagPresets.length}
-                    className="inline-flex flex-1 min-w-[8rem] items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-95 disabled:pointer-events-none disabled:opacity-60"
+                    className="inline-flex flex-1 min-w-[8rem] items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-button transition hover:opacity-95 disabled:pointer-events-none disabled:opacity-60"
                   >
                     {saving ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -1109,8 +1109,8 @@ export function QuickInsightCapture({
 
                 {/* Embaixo dos botões: aparecer aqui não tira o botão do lugar. */}
                 {hint ? (
-                  <p className="flex gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-950 dark:text-amber-100">
-                    <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <p className="flex gap-2 rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-xs leading-snug text-foreground">
+                    <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning-ink" />
                     {hint}
                   </p>
                 ) : null}

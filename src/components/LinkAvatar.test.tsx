@@ -27,7 +27,7 @@ describe("LinkAvatar", () => {
     const box = container.firstElementChild as HTMLElement;
     expect(box.querySelector("svg")).not.toBeNull();
     expect(box.textContent).toBe("");
-    expect(box.className).toContain("bg-muted-foreground/40");
+    expect(box.className).toContain("bg-muted text-muted-foreground");
     expect(box.style.backgroundColor).toBe("");
   });
 });

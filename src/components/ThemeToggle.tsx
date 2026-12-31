@@ -9,7 +9,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={theme === "dark" ? "Tema claro" : "Tema escuro"}
+      aria-label={theme === "dark" ? "Modo claro" : "Modo escuro"}
       className="touch-target rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
       {theme === "dark" ? (

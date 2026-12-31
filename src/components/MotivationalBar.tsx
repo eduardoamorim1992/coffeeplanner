@@ -34,10 +34,10 @@ export function MotivationalBar() {
   const fraseAtual = frases[indiceDoDia()];
 
   return (
-    <div className="relative overflow-hidden rounded-xl bg-muted/30 px-3 py-2 dark:bg-zinc-900/50">
+    <div className="relative overflow-hidden rounded-xl bg-muted/30 px-3 py-2">
       <div className="flex items-start gap-2">
-        <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/60" aria-hidden />
-        <p className="text-xs leading-snug text-foreground/85 sm:text-[13px] dark:text-zinc-300">
+        <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+        <p className="text-xs leading-snug text-foreground/85 sm:text-[13px]">
           <span className="font-medium">{fraseAtual.text}</span>
           <span className="ml-1.5 italic text-muted-foreground">
             — {fraseAtual.author}

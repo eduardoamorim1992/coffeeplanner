@@ -40,7 +40,7 @@ export function AlertsPanel({ globalCalendarData }: { globalCalendarData: Global
                     <span className="block truncate text-sm">{cleanTitle(t.titulo)}</span>
                     <span className="block truncate text-xs text-muted-foreground">{t.userName || "Colaborador"}</span>
                   </span>
-                  <span className={`shrink-0 text-xs ${t.data < today ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
+                  <span className={`shrink-0 text-xs ${t.data < today ? "text-warning-ink" : "text-muted-foreground"}`}>
                     {relativeDayLabel(t.data, today)}
                   </span>
                 </Link>

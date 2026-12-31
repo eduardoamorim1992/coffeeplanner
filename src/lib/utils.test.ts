@@ -23,14 +23,14 @@ describe("cores dos indicadores", () => {
     expect(rateLevel(40, 10)).toBe("attention");
     expect(rateLevel(39, 10)).toBe("bad");
     expect(rateLevel(0, 0)).toBe("none");
-    expect(kpiRateColor(74, 10)).toContain("emerald");
-    expect(kpiRateColor(50, 10)).toContain("amber");
-    expect(kpiRateColor(30, 10)).toContain("red");
-    expect(rateBarColor(74, 10)).toContain("emerald");
+    expect(kpiRateColor(74, 10)).toContain("success");
+    expect(kpiRateColor(50, 10)).toContain("warning");
+    expect(kpiRateColor(30, 10)).toContain("danger");
+    expect(rateBarColor(74, 10)).toContain("success");
   });
 
-  it("pendentes em âmbar, concluídas em verde", () => {
-    expect(kpiPendingColor(3)).toContain("amber");
-    expect(kpiCompletedColor(3)).toContain("emerald");
+  it("pendentes na cor de atenção, concluídas na de concluída", () => {
+    expect(kpiPendingColor(3)).toContain("warning");
+    expect(kpiCompletedColor(3)).toContain("success");
   });
 });

@@ -26,9 +26,9 @@ import {
 } from "@/lib/billing";
 
 const TONE_CLASS: Record<Tone, string> = {
-  success: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  warning: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  danger: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
+  success: "border-success/30 bg-success/10 text-success-ink",
+  warning: "border-warning/30 bg-warning/10 text-warning-ink",
+  danger: "border-danger/30 bg-danger/10 text-danger-ink",
   neutral: "border-border bg-muted text-muted-foreground",
 };
 
@@ -56,7 +56,7 @@ export function PayLink({ href, children }: { href: string; children: ReactNode 
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm shadow-primary/20 transition-colors hover:bg-primary/90"
+      className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-button transition-colors hover:bg-primary/90"
     >
       <CreditCard className="h-4 w-4" aria-hidden />
       {children}
@@ -125,7 +125,7 @@ export function BillingSettings() {
   return (
     <>
       <Card title="Sua assinatura" actions={<StatusBadge {...badge} />}>
-        {status.aviso ? <p className="mb-3 text-xs text-amber-700 dark:text-amber-300">{status.aviso}</p> : null}
+        {status.aviso ? <p className="mb-3 text-xs text-warning-ink">{status.aviso}</p> : null}
         <div className="divide-y divide-border">
           <Row label="Empresa">{status.empresa}</Row>
           <Row label="Pessoas ativas">{status.pessoas}</Row>
@@ -177,7 +177,7 @@ export function BillingSettings() {
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <ShieldCheck className="h-4 w-4 text-emerald-500" aria-hidden />
+                <ShieldCheck className="h-4 w-4 text-success-ink" aria-hidden />
                 Tudo pago. A próxima fatura chega por e-mail antes do vencimento.
               </p>
               <CheckAgain onChecked={setStatus} load={load} />
@@ -246,7 +246,7 @@ export function PlanosCard({
                 <span className="text-sm font-semibold">{p.nome}</span>
                 {ativo ? <StatusBadge label="Seu plano" tone="success" /> : null}
               </div>
-              <p className="mt-2 text-2xl font-semibold tabular-nums">
+              <p className="mt-2 heading text-2xl font-semibold tabular-nums">
                 {formatarReais(p.preco)}
                 <span className="text-sm font-normal text-muted-foreground">/mês</span>
               </p>
@@ -422,7 +422,7 @@ export function CheckoutForm({ empresa, onDone }: { empresa: string; onDone: (s:
         />
       </Field>
       {error ? (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400 sm:col-span-2">
+        <p role="alert" className="text-sm text-danger-ink sm:col-span-2">
           {error}
         </p>
       ) : null}

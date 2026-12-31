@@ -20,9 +20,15 @@ const t = (id: string, time: string | null): CalendarTask => ({
 });
 
 describe("sortDayTasks", () => {
-  it("ordena por horário e deixa tarefas sem horário no fim", () => {
+  it("ordena por horário e deixa atividades sem horário no fim", () => {
     const sorted = sortDayTasks([t("c", null), t("b", "14:00"), t("a", "08:30")]);
     expect(sorted.map((x) => x.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("as concluídas vão para o fim, também por horário", () => {
+    const done = (id: string, time: string | null) => ({ ...t(id, time), completed: true });
+    const sorted = sortDayTasks([done("d", "09:00"), t("b", "14:00"), done("c", "08:00"), done("e", null), t("a", null)]);
+    expect(sorted.map((x) => x.id)).toEqual(["b", "a", "c", "d", "e"]);
   });
 
   it("não altera o array original", () => {

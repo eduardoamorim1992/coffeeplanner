@@ -2,15 +2,15 @@ import { Check } from "lucide-react";
 import { PRIORITY_LABEL, STATUS_LABEL, normalizePriority, type TaskStatus } from "@/lib/tasks";
 
 const PRIORITY_STYLE = {
-  alta: "bg-red-500/10 text-red-700 ring-red-500/25 dark:text-red-400",
-  media: "bg-sky-500/10 text-sky-700 ring-sky-500/25 dark:text-sky-400",
-  baixa: "bg-zinc-500/10 text-zinc-600 ring-zinc-500/25 dark:text-zinc-400",
+  alta: "bg-danger/10 text-danger-ink ring-danger/25",
+  media: "bg-info/10 text-info-ink ring-info/25",
+  baixa: "bg-quiet/10 text-quiet-ink ring-quiet/25",
 } as const;
 
 const PRIORITY_DOT = {
-  alta: "bg-red-500",
-  media: "bg-sky-500",
-  baixa: "bg-zinc-400",
+  alta: "bg-danger",
+  media: "bg-info",
+  baixa: "bg-quiet",
 } as const;
 
 export function PriorityBadge({ value }: { value: string | null | undefined }) {
@@ -27,7 +27,7 @@ export function PriorityBadge({ value }: { value: string | null | undefined }) {
 const PRIORITY_SHAPE = {
   alta: "rotate-45 rounded-[1px]",
   media: "rounded-full",
-  baixa: "rounded-full border-[1.5px] border-zinc-400 !bg-transparent dark:border-zinc-500",
+  baixa: "rounded-full border-[1.5px] border-quiet !bg-transparent",
 } as const;
 
 export function PriorityDot({ value }: { value: string | null | undefined }) {
@@ -44,9 +44,9 @@ export function PriorityDot({ value }: { value: string | null | undefined }) {
 }
 
 const STATUS_STYLE: Record<TaskStatus, string> = {
-  concluida: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/25 dark:text-emerald-400",
+  concluida: "bg-success/10 text-success-ink ring-success/25",
   pendente: "bg-muted text-muted-foreground ring-border",
-  atrasada: "bg-amber-500/10 text-amber-700 ring-amber-500/30 dark:text-amber-400",
+  atrasada: "bg-warning/10 text-warning-ink ring-warning/30",
 };
 
 export function StatusBadge({ status }: { status: TaskStatus }) {
@@ -80,7 +80,7 @@ export function TaskCheck({
       // A área de toque é maior que o desenho.
       className={`relative flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors before:absolute before:-inset-3 before:content-[''] disabled:opacity-50 ${
         checked
-          ? "border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500"
+          ? "border-success bg-success text-success-foreground"
           : "border-muted-foreground/80 hover:border-primary"
       }`}
     >

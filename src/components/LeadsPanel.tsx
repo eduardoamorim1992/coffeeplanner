@@ -18,8 +18,8 @@ type Lead = {
 
 const STATUS: { value: Lead["status"]; label: string; cls: string }[] = [
   { value: "novo", label: "Novo", cls: "border-primary/60 text-primary" },
-  { value: "em_contato", label: "Em contato", cls: "border-amber-500/60 text-amber-700 dark:text-amber-400" },
-  { value: "convertido", label: "Convertido", cls: "border-emerald-500/60 text-emerald-700 dark:text-emerald-400" },
+  { value: "em_contato", label: "Em contato", cls: "border-warning/60 text-warning-ink" },
+  { value: "convertido", label: "Convertido", cls: "border-success/60 text-success-ink" },
   { value: "descartado", label: "Descartado", cls: "border-border text-muted-foreground" },
 ];
 
@@ -100,7 +100,7 @@ export function LeadsPanel({
     : leads.filter((l) => l.status === "novo" || l.status === "em_contato");
 
   return (
-    <section className={embedded ? "" : "mb-8 rounded-lg border border-border bg-card p-4"}>
+    <section className={embedded ? "" : "mb-8 panel p-4"}>
       {embedded ? (
         <div className="mb-3 flex items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">Pedidos enviados pelo formulário "Fale com vendas" do site.</p>
@@ -148,7 +148,7 @@ export function LeadsPanel({
           ) : null}
 
           {error ? (
-            <p className="mb-3 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">{error}</p>
+            <p className="mb-3 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-warning-ink">{error}</p>
           ) : null}
 
           {!loading && !error && visible.length === 0 ? (
@@ -161,7 +161,7 @@ export function LeadsPanel({
             {visible.map((l) => {
               const st = STATUS.find((s) => s.value === l.status) ?? STATUS[0];
               return (
-                <li key={l.id} className="rounded-lg border border-border bg-card px-4 py-3">
+                <li key={l.id} className="panel px-4 py-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-medium text-foreground">
