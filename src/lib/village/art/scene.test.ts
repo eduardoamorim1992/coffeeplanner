@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { STAGE, VILLAGE_STEPS } from "../steps";
-import { drawChange, drawStage, SKY } from "./scene";
+import { drawChange, drawStage, pullBack, SKY } from "./scene";
 
 const LAST = VILLAGE_STEPS.length;
 const stages = Array.from({ length: LAST + 1 }, (_, i) => i);
@@ -80,6 +80,20 @@ describe("passagem entre etapas", () => {
     const shapes = (svg: string) => count(svg, /<(path|polygon|circle|ellipse|rect|polyline|line)\b/g);
     const layers = drawChange(12, 13, false);
     expect(layers.reduce((sum, l) => sum + shapes(l.svg), 0)).toBe(shapes(drawStage(13, false)));
+  });
+
+  it("quando a ilha aumenta, o desenho antigo encolhe até o lugar dele no novo", () => {
+    expect(pullBack(1, STAGE.ruas - 1)).toBeNull();
+    for (const [from, to] of [[STAGE.ruas - 1, STAGE.ruas], [STAGE.ruas, STAGE.vizinhos], [0, LAST]]) {
+      const { scale, origin } = pullBack(from, to);
+      const [ox, oy] = origin.split(" ").map((n) => parseFloat(n) / 100);
+      const [[ax, ay, aw, ah], [bx, by, bw, bh]] = [from, to].map((s) => frame(drawStage(s, false)).split(" ").map(Number));
+      // Os cantos do quadro antigo, já encolhido, medidos no desenho novo.
+      expect(bx + (ox - ox * scale) * bw).toBeCloseTo(ax, 0);
+      expect(by + (oy - oy * scale) * bh).toBeCloseTo(ay, 0);
+      expect(scale * bw).toBeCloseTo(aw);
+      expect(scale * bh).toBeCloseTo(ah);
+    }
   });
 
   it("novidades demais de uma vez trocam o quadro inteiro", () => {

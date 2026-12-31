@@ -8,6 +8,8 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
+vi.mock("@/lib/village/images", () => ({ villageImage: () => new Promise(() => {}), villageChange: vi.fn() }));
+
 import Landing from "./Landing";
 
 function renderLanding() {
@@ -63,6 +65,15 @@ describe("Landing: planos e preços", () => {
     fireEvent.blur(campo);
     expect(campo).toHaveValue(1);
     expect(within(simulador()).getByRole("button", { name: "Uma pessoa a menos" })).toBeDisabled();
+  });
+
+  it("mostra a vila do café entre os recursos e o passo a passo", () => {
+    renderLanding();
+    const vila = screen.getByRole("region", { name: "Cada atividade concluída faz uma vila crescer" });
+    expect(within(vila).getByText("Tudo começa com uma cafeteria.")).toBeInTheDocument();
+    expect(within(vila).getByRole("link", { name: "Começar teste grátis" })).toHaveAttribute("href", "/cadastro");
+    expect(vila.previousElementSibling).toBe(document.getElementById("recursos"));
+    expect(vila.nextElementSibling).toBe(document.getElementById("como-funciona"));
   });
 
   it("responde as dúvidas de preço, teste e cancelamento", () => {

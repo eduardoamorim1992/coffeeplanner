@@ -159,6 +159,46 @@ describe("aviso em outras telas", () => {
   });
 });
 
+describe("quando o desenho muda", () => {
+  it("a ilha aumentou: a câmera se afasta, e no fim fica só o desenho novo", async () => {
+    row().pontos = 49;
+    h.change.mockResolvedValue([{ url: "cidade", away: { scale: 0.7, origin: "50% 6.5%" } }]);
+    show(<VillageCard />);
+    await waitFor(() => expect(shown()).toEqual(["vila-5"]));
+    row().pontos = 50;
+    act(() => emitTasksChanged());
+    await waitFor(() => expect(shown()).toEqual(["vila-5", "cidade"]));
+    const [before, after] = picture().querySelectorAll("img");
+    expect(before).toHaveClass("village-away");
+    expect(after).toHaveClass("village-arrive");
+    for (const img of [before, after]) {
+      expect(img.style.getPropertyValue("--away")).toBe("0.7");
+      expect(img.style.transformOrigin).toBe("50% 6.5%");
+    }
+    await waitFor(() => expect(shown()).toEqual(["vila-6"]), { timeout: 3000 });
+    expect(before).not.toHaveClass("village-away");
+  });
+
+  it("se algo mais abre no meio, o que está crescendo fica na tela até o próximo desenho", async () => {
+    show(<VillageCard />);
+    await waitFor(() => expect(shown()).toEqual(["vila-3"]));
+    row().pontos = 20;
+    act(() => emitTasksChanged());
+    await waitFor(() => expect(shown()).toEqual(["vila-3", "fundo"]));
+    let draw: ((url: string) => void) | undefined;
+    h.image.mockImplementationOnce(() => new Promise<string>((done) => (draw = done)));
+    row().pontos = 35;
+    act(() => emitTasksChanged());
+    await waitFor(() => expect(draw).toBeDefined());
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(shown()).toEqual(["vila-3", "fundo"]);
+    act(() => draw?.("vila-4"));
+    await waitFor(() => expect(shown()).toEqual(["vila-4", "fundo"]));
+    expect(h.change).toHaveBeenLastCalledWith(4, 5, false);
+    await waitFor(() => expect(shown()).toEqual(["vila-5"]), { timeout: 3000 });
+  });
+});
+
 describe("mostrar ou esconder", () => {
   it("a opção guarda a escolha; sem conexão, volta atrás e avisa", async () => {
     const asked = vi.fn();

@@ -426,6 +426,17 @@ export function drawStage(stage: number, dark: boolean): string {
   return svg(scene.land.view, floor(scene) + scene.order.map((q) => q.s).join("") + scene.order.map(halo).join(""));
 }
 
+/**
+ * Quando a ilha aumenta, a câmera se afasta: o tamanho do quadro antigo dentro do
+ * novo e o ponto que não sai do lugar. null: a ilha é a mesma.
+ */
+export function pullBack(from: number, to: number): { scale: number; origin: string } | null {
+  const [a, b] = [landAt(from).view, landAt(to).view];
+  if (a === b) return null;
+  const fixed = (i: 0 | 1) => `${f(((b[i] - a[i]) / (a[i + 2] - b[i + 2])) * 100)}%`;
+  return { scale: a[2] / b[2], origin: `${fixed(0)} ${fixed(1)}` };
+}
+
 /** Onde a peça aparece na tela: [x0, y0, x1, y1], com folga para o que passa da caixa. */
 function onScreen({ b: [x0, y0, z0, x1, y1, z1] }: Piece): Area {
   return [P(x0, y1)[0] - 4, P(x0, y0, z1)[1] - 4, P(x1, y0)[0] + 4, P(x1, y1, z0)[1] + 4];

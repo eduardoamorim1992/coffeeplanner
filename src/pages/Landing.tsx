@@ -23,6 +23,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { VillageDemo } from "@/components/village/VillageDemo";
 import { supabase } from "@/lib/supabase";
 import { PRECOS, TESTE_GRATIS_DIAS, calcularMensalidade, descreverMensalidade, formatarReais } from "@/lib/billing";
 
@@ -456,7 +457,7 @@ export default function Landing() {
   return (
     <div className="dark min-h-[100dvh] scroll-smooth bg-[hsl(220,20%,7%)] text-foreground">
       {/* Cabeçalho */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[hsl(220,20%,7%)]/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[hsl(220,20%,7%)]/95 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
           <Brand />
           <nav className="hidden items-center gap-8 lg:flex" aria-label="Seções">
@@ -593,6 +594,14 @@ export default function Landing() {
             </div>
           </div>
         </section>
+
+        <VillageDemo
+          cta={
+            <Link to={SIGNUP_HREF} className={primaryBtn}>
+              Começar teste grátis <ArrowRight size={17} />
+            </Link>
+          }
+        />
 
         {/* Como funciona */}
         <section id="como-funciona" className="scroll-mt-16 border-t border-white/[0.06] py-20 sm:py-24">
