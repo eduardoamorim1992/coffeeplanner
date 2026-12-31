@@ -2,12 +2,22 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ fetchTasks: vi.fn(), lastActiveDay: vi.fn(), setTasksCompleted: vi.fn() }));
+const h = vi.hoisted(() => ({
+  fetchTasks: vi.fn(),
+  lastActiveDay: vi.fn(),
+  setTasksCompleted: vi.fn(),
+  village: undefined as { on: boolean } | null | undefined,
+}));
 
 vi.mock("@/components/layout/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("@/components/StreakCard", () => ({ StreakCard: () => null }));
 vi.mock("@/components/LinksCard", () => ({ LinksCard: () => null }));
 vi.mock("@/components/notifications/EnableNotificationsCard", () => ({ EnableNotificationsCard: () => null }));
+vi.mock("@/components/village/VillageCard", () => ({ VillageCard: () => <h2>Sua vila</h2> }));
+vi.mock("@/lib/village/store", async (original) => ({
+  ...(await original<typeof import("@/lib/village/store")>()),
+  useVillage: () => h.village,
+}));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { onAuthStateChange: vi.fn() } } }));
 vi.mock("@/lib/routine", async (original) => ({
   ...(await original<typeof import("@/lib/routine")>()),
@@ -34,6 +44,7 @@ const open = () =>
   );
 
 beforeEach(() => {
+  h.village = undefined;
   h.setTasksCompleted.mockReset().mockResolvedValue(undefined);
   h.lastActiveDay.mockReset().mockResolvedValue([]);
   h.fetchTasks.mockReset().mockImplementation(async ({ onlyPending }: { onlyPending?: boolean }) => (onlyPending ? [] : [task]));
@@ -44,6 +55,29 @@ describe("Início", () => {
     open();
     expect(await screen.findByText("Abrir o caixa")).toBeInTheDocument();
     expect(screen.getByText("1 pendente")).toBeInTheDocument();
+  });
+
+  describe("a vila e os números", () => {
+    const order = async () => {
+      open();
+      const today = (await screen.findByText("Abrir o caixa")).closest("section") as HTMLElement;
+      const village = screen.queryByRole("heading", { name: "Sua vila" });
+      const at = (el: HTMLElement) => (el.compareDocumentPosition(today) & Node.DOCUMENT_POSITION_FOLLOWING ? "antes" : "depois");
+      return { vila: village && at(village), numeros: at(screen.getByText("1 pendente")) };
+    };
+
+    it("no celular, a vila vem antes das listas e os números, depois", async () => {
+      expect(await order()).toEqual({ vila: "antes", numeros: "depois" });
+    });
+    it.each([[null], [{ on: false }]])("sem a vila (%o), os números continuam no topo", async (village) => {
+      h.village = village;
+      expect((await order()).numeros).toBe("antes");
+    });
+    it("no computador, os números abrem a tela e a vila fica na coluna da direita", async () => {
+      const wide = vi.spyOn(window, "matchMedia").mockImplementation((q) => ({ matches: q.includes("1024px"), addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
+      expect(await order()).toEqual({ vila: "depois", numeros: "antes" });
+      wide.mockRestore();
+    });
   });
 
   describe("ao concluir", () => {

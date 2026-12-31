@@ -426,6 +426,46 @@ body {
   box-shadow: 0 4px 16px -4px rgb(0 0 0 / 0.25);
 }
 
+/* Vila do café. O fundo é o céu do desenho (SKY, em src/lib/village/art/scene.ts). */
+.village-scene {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background-color: #d7e9f2;
+}
+.dark .village-scene {
+  background-color: #121a2c;
+}
+/* As folhas ficam empilhadas; cada uma na própria camada, para só a que se mexe ser desenhada de novo. */
+.village-scene > *,
+.village-scene > div > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.village-scene > :not(:first-child) {
+  will-change: transform;
+}
+.village-back {
+  animation: village-back 0.3s ease-out both;
+}
+.village-pop {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: village-pop 0.55s cubic-bezier(0.34, 1.5, 0.64, 1) both;
+}
+@keyframes village-back {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes village-pop {
+  from {
+    transform: scale(0);
+  }
+}
+
 /* Quem pede menos movimento no aparelho não vê animações. */
 @media (prefers-reduced-motion: reduce) {
   *,

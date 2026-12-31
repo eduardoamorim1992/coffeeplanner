@@ -13,6 +13,7 @@ const KEYS: Record<string, string[]> = {
   notification_log: ["user_id", "key"],
   notification_snoozes: ["user_id", "task_id"],
   trial_emails: ["organization_id", "etapa", "fim_do_teste"],
+  vila: ["user_id"],
 };
 
 const comparable = (v: unknown) => (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) ? Date.parse(v) : v) as number;

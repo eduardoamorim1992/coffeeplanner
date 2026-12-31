@@ -18,6 +18,7 @@ import {
   Search,
   Settings,
   Share2,
+  Sprout,
   Palette,
   SunMoon,
   UserPlus,
@@ -42,6 +43,7 @@ import { useDialogKeys } from "@/hooks/useDialogKeys";
 import type { AtividadeRow } from "@/types/db";
 import { toggleTheme } from "@/hooks/useTheme";
 import { signOutHere } from "@/lib/signOut";
+import { useVillage } from "@/lib/village/store";
 
 type Item = {
   id: string;
@@ -62,6 +64,7 @@ function normalize(s: string): string {
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const { me, people, isAdmin, isManager } = useDirectory();
+  const village = Boolean(useVillage());
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -131,6 +134,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     if (isAdmin || isManager) pages.push({ id: "p-team", label: "Equipe", group: "Páginas", href: "/equipe", icon: UsersRound });
     pages.push({ id: "p-share", label: "Compartilhamentos", group: "Páginas", href: "/compartilhamentos", icon: Share2 });
     pages.push({ id: "p-links", label: "Links", group: "Páginas", href: "/links", icon: Link2 });
+    if (village) pages.push({ id: "p-village", label: "Sua vila", group: "Páginas", href: "/vila", icon: Sprout });
     if (isAdmin) pages.push({ id: "p-users", label: "Administração · usuários", group: "Páginas", href: "/admin/users", icon: Users });
     pages.push({ id: "p-settings", label: "Configurações", group: "Páginas", href: "/configuracoes", icon: Settings });
     pages.push({ id: "p-company", label: "Empresa", group: "Páginas", href: "/configuracoes?aba=empresa", icon: Building2 });
@@ -162,7 +166,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       };
     });
     return [...found, ...all.filter((i) => normalize(`${i.label} ${i.hint ?? ""}`).includes(q))];
-  }, [me, people, isAdmin, isManager, query, navigate, tasks]);
+  }, [me, people, isAdmin, isManager, village, query, navigate, tasks]);
 
   useEffect(() => {
     if (open) {

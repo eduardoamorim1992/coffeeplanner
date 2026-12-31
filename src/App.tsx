@@ -11,6 +11,7 @@ import { DesktopNotifyProvider } from "@/contexts/DesktopNotifyContext";
 import { AuthHtmlChrome } from "@/components/AuthHtmlChrome";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { NotificationEngine } from "@/components/notifications/NotificationEngine";
+import { VillageNews } from "@/components/village/VillageNews";
 import { PageLoader } from "@/components/PageLoader";
 import Login from "@/pages/Login";
 import Landing from "@/pages/Landing";
@@ -34,6 +35,7 @@ const Configuracoes = lazy(() => import("@/pages/Configuracoes"));
 const SemEmpresa = lazy(() => import("@/pages/SemEmpresa"));
 const AssinaturaPendente = lazy(() => import("@/pages/AssinaturaPendente"));
 const Links = lazy(() => import("@/pages/Links"));
+const Vila = lazy(() => import("@/pages/Vila"));
 const Termos = lazy(() => import("@/pages/Termos"));
 const Privacidade = lazy(() => import("@/pages/Privacidade"));
 import { useAuthUser } from "@/hooks/useAuthUser";
@@ -241,6 +243,7 @@ export default function App() {
         />
         <PwaInstallPrompt />
         <NotificationEngine />
+        <VillageNews />
         <Suspense fallback={<PageLoader />}>
         <Routes>
 
@@ -292,6 +295,15 @@ export default function App() {
           element={
             <ProtectedRoute>
               <Inicio />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/vila"
+          element={
+            <ProtectedRoute>
+              <Vila />
             </ProtectedRoute>
           }
         />

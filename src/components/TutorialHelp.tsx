@@ -15,6 +15,7 @@ import {
   Palette,
   Share2,
   Sparkles,
+  Sprout,
   Target,
   UsersRound,
   type LucideIcon,
@@ -128,6 +129,23 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
       <>
         O gestor cria metas para a equipe em <B>Equipe</B> ou na agenda da pessoa. Quem recebe atualiza o andamento; o
         alvo e o prazo só mudam com quem criou, com o gestor ou com o administrador.
+      </>,
+    ],
+  },
+  {
+    icon: Sprout,
+    title: "Sua vila",
+    text: [
+      <>
+        Cada atividade que você conclui faz crescer a vila do <B>Início</B>: primeiro as árvores, depois a padaria, as ruas,
+        as casas e os prédios. Toque nela para ver de perto e saber o que abre em seguida.
+      </>,
+      <>
+        Cada atividade conta uma vez, até 10 por dia. O que já abriu fica, mesmo se você reabrir uma atividade. Só você vê a
+        sua vila.
+      </>,
+      <>
+        Para esconder ou mostrar de novo, abra <B>Configurações → Preferências</B>.
       </>,
     ],
   },

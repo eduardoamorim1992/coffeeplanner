@@ -19,6 +19,8 @@ instalado como app (PWA) no computador e no celular.
 - **Compartilhamento** de agenda entre colegas, com aprovação
 - **Integração com o Outlook** (Microsoft Graph): compromissos viram atividades
 - **Sequência e conquistas** para incentivar a constância
+- **Vila do café** no Início: cresce com as atividades concluídas e só a própria
+  pessoa vê
 - **Administração**: aprovação de cadastros, papéis, gestores, último login e
   exclusão de contas
 

@@ -30,6 +30,7 @@ import { StreakCard } from "@/components/StreakCard";
 import { WeekBarsChart } from "@/components/WeekBarsChart";
 import { LinksCard } from "@/components/LinksCard";
 import { EnableNotificationsCard } from "@/components/notifications/EnableNotificationsCard";
+import { VillageCard } from "@/components/village/VillageCard";
 import { LoadError } from "@/components/ui/LoadError";
 import {
   addDaysIso,
@@ -52,10 +53,12 @@ import { copyToDay, lastActiveDay } from "@/lib/routine";
 import { toastUndo } from "@/lib/undoToast";
 import { useOrgContext } from "@/lib/organization";
 import { MANAGER_ROLES } from "@/lib/teamDirectory";
+import { hasVillage, useVillage } from "@/lib/village/store";
 import { useAutoReload } from "@/hooks/useAutoReload";
 import { useListMotion } from "@/hooks/useListMotion";
 import { useSettle } from "@/hooks/useSettle";
 import { useToday } from "@/hooks/useToday";
+import { useWideScreen } from "@/hooks/useWideScreen";
 import { openEditTask, openNewTask } from "@/lib/uiStore";
 import type { AtividadeRow, UserRow } from "@/types/db";
 import { capitalizeFirst } from "@/lib/utils";
@@ -257,6 +260,9 @@ export default function Inicio() {
   // Conta que ainda não tem nenhuma atividade: começa pela rotina, não por zeros.
   const firstTime = loaded && rows.length === 0 && overdue.length === 0 && previous.length === 0;
   const blank = !loading && !loaded;
+  // No celular, a vila abre a tela e os números vão para depois das listas: o dia continua perto do topo.
+  const wide = useWideScreen();
+  const villageFirst = hasVillage(useVillage()) && !wide;
 
   const dateLabel = parseIso(today).toLocaleDateString("pt-BR", {
     weekday: "long",
@@ -264,6 +270,44 @@ export default function Inicio() {
     month: "long",
     year: "numeric",
   });
+
+  const numbers = (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {loading ? (
+        Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[92px]" />)
+      ) : (
+        <>
+          <StatTile
+            label="Hoje"
+            value={`${todayDone}/${todayRows.length}`}
+            hint={todayRows.length ? `${todayRows.length - todayDone} pendente${todayRows.length - todayDone === 1 ? "" : "s"}` : "Nada marcado"}
+            icon={<CalendarCheck2 />}
+          />
+          <StatTile
+            label="Atrasadas"
+            value={overdue.length}
+            hint="Últimos 90 dias"
+            icon={<AlarmClock />}
+            tone={overdue.length > 0 ? "warning" : "default"}
+            to={overdue.length > 0 ? "/tarefas?periodo=atrasadas" : undefined}
+          />
+          <StatTile
+            label="Próximos 7 dias"
+            value={upcoming.length}
+            hint="Pendentes"
+            icon={<CalendarClock />}
+          />
+          <StatTile
+            label="Semana"
+            value={`${weekRate}%`}
+            hint={`${weekDone} de ${weekRows.length} concluídas`}
+            icon={<CheckCircle2 />}
+            tone={weekRows.length && weekRate >= 70 ? "success" : "default"}
+          />
+        </>
+      )}
+    </div>
+  );
 
   return (
     <AppShell crumbs={["Início"]}>
@@ -307,41 +351,7 @@ export default function Inicio() {
 
       <EnableNotificationsCard />
 
-      <div className={`grid grid-cols-2 gap-3 lg:grid-cols-4 ${firstTime || blank ? "hidden" : ""}`}>
-        {loading ? (
-          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[92px]" />)
-        ) : (
-          <>
-            <StatTile
-              label="Hoje"
-              value={`${todayDone}/${todayRows.length}`}
-              hint={todayRows.length ? `${todayRows.length - todayDone} pendente${todayRows.length - todayDone === 1 ? "" : "s"}` : "Nada marcado"}
-              icon={<CalendarCheck2 />}
-            />
-            <StatTile
-              label="Atrasadas"
-              value={overdue.length}
-              hint="Últimos 90 dias"
-              icon={<AlarmClock />}
-              tone={overdue.length > 0 ? "warning" : "default"}
-              to={overdue.length > 0 ? "/tarefas?periodo=atrasadas" : undefined}
-            />
-            <StatTile
-              label="Próximos 7 dias"
-              value={upcoming.length}
-              hint="Pendentes"
-              icon={<CalendarClock />}
-            />
-            <StatTile
-              label="Semana"
-              value={`${weekRate}%`}
-              hint={`${weekDone} de ${weekRows.length} concluídas`}
-              icon={<CheckCircle2 />}
-              tone={weekRows.length && weekRate >= 70 ? "success" : "default"}
-            />
-          </>
-        )}
-      </div>
+      {firstTime || blank ? null : villageFirst ? <VillageCard /> : numbers}
 
       {firstTime || blank ? null : (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -467,7 +477,11 @@ export default function Inicio() {
           ) : null}
         </div>
 
+        {villageFirst ? numbers : null}
+
         <div className="space-y-4">
+          {wide ? <VillageCard /> : null}
+
           {me ? <MyGoalsCard userId={me.id} today={today} /> : null}
 
           <Card title="Próximos dias" bodyClassName="p-0">

@@ -38,7 +38,8 @@ export default function Privacidade() {
           </li>
           <li>
             <strong>Uso do sistema:</strong> atividades, horários, prioridades e status, metas, links salvos,
-            notificações e as autorizações de acompanhamento que você concede.
+            notificações, quantas atividades contaram para a sua vila do café, que só você vê, e as autorizações de
+            acompanhamento que você concede.
           </li>
           <li>
             <strong>Acessos:</strong> data e hora do último acesso e do último login, que o administrador da empresa pode

@@ -39,6 +39,8 @@ import { CompanySettings } from "@/components/settings/CompanySettings";
 import { BillingSettings } from "@/components/settings/BillingSettings";
 import { NotificationSettings } from "@/components/settings/NotificationSettings";
 import { Row, Toggle, selectClass } from "@/components/settings/SettingsRow";
+import { VillageSwitch } from "@/components/village/VillageSwitch";
+import { useVillage } from "@/lib/village/store";
 import { useOrgContext } from "@/lib/organization";
 
 const TABS = [
@@ -234,6 +236,7 @@ function PreferencesTab() {
   const prefs = usePreferences();
   const { theme, setTheme } = useTheme();
   const { look } = useLook();
+  const village = useVillage();
 
   const save = (patch: Partial<Preferences>) => {
     setPreferences(patch);
@@ -294,6 +297,12 @@ function PreferencesTab() {
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Monitor className="h-3.5 w-3.5" aria-hidden /> Essas preferências ficam salvas neste navegador.
       </p>
+
+      {village ? (
+        <Card title="Sua vila">
+          <VillageSwitch />
+        </Card>
+      ) : null}
     </>
   );
 }

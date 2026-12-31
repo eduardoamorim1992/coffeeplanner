@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { onAuthStateChange: vi.fn() } } }));
 vi.mock("@/components/notifications/NotificationEngine", () => ({ NotificationEngine: () => null }));
+vi.mock("@/components/village/VillageNews", () => ({ VillageNews: () => null }));
 vi.mock("@/components/PwaInstallPrompt", () => ({ PwaInstallPrompt: () => null }));
 vi.mock("@/pages/Landing", () => ({ default: () => null }));
 vi.mock("@/pages/Login", () => ({ default: () => null }));
