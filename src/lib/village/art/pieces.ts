@@ -4,6 +4,7 @@ import {
   K, KL, KR, P, S, T, U,
   blobShadow, box, circ, circle, cone, ellipse, f, flat, isNight, line, mix, poly, prism, pts, rect, rng, rr, seam, shadow, wall,
 } from "./engine";
+import { blink, loop, rise, spin, trot } from "./life";
 
 export const C = {
   red: "#dc2626",
@@ -25,7 +26,7 @@ export const C = {
   lilac: "#b7a5d8",
   metal: "#5b6272",
 };
-const LIT = "#ffd27a";
+export const LIT = "#ffd27a";
 
 /* ------------------------------------------------------------------ */
 /* Partes de parede                                                    */
@@ -44,9 +45,49 @@ function opening(u0: number, u1: number, v0: number, v1: number, a: number, e: n
   return [[u0 - e, v0], [u1 + e, v0], [u1 + e, v1], ...arch, [u0 - e, v1]];
 }
 
+/** As janelas desenhadas à noite desde a última chamada de `lights`. */
+let panes: { b: Box; pane: Pt[]; on: boolean; bars: string }[] = [];
+/** À noite, algumas janelas acendem e apagam de vez em quando. */
+export function lights(n: number, seed: number): Piece[] {
+  const g = rng(seed * 31 + 7);
+  const all = panes;
+  panes = [];
+  return Array.from({ length: Math.min(n, all.length) }, (): Piece => {
+    const { b, pane, on, bars } = all.splice(Math.floor(g() * all.length), 1)[0];
+    const xs = pane.map((q) => q[0]);
+    const ys = pane.map((q) => q[1]);
+    return {
+      b, only: "life",
+      s: poly(pane, on ? "#4d6394" : LIT) + bars,
+      view: [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1],
+      // Começa como está no desenho parado e muda depois de um tempo.
+      move: blink(26000 + g() * 34000, 0.45 + g() * 0.35, 0.4),
+    };
+  });
+}
+
+const BULBS = ["#ffd45e", "#ff8a7a", "#7fe6c8", "#9ccbff"];
+/** Lâmpada colorida: de dia, só a cor; de noite, acesa. */
+export const bulb = ([x, y]: Pt, r: number, c: string) =>
+  isNight() ? circle(x, y, r * 2.3, c, ' opacity=".3"') + circle(x, y, r, mix(c, "#ffffff", 0.45)) : circle(x, y, r, c);
+/** Uma fileira de lâmpadas. De noite, com a vila em movimento, metade acende de cada vez. */
+export function bulbs(points: Pt[], b: Box, { r = 1.3, colors = BULBS, ms = 1300 } = {}): Piece[] {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const view: Piece["view"] = [Math.min(...xs) - 4, Math.min(...ys) - 4, Math.max(...xs) + 4, Math.max(...ys) + 4];
+  const row = (pick: (i: number) => boolean) => points.map((p, i) => (pick(i) ? bulb(p, r, colors[i % colors.length]) : "")).join("");
+  const all: Piece = { b, view, s: row(() => true) };
+  if (!isNight()) return [all];
+  const off = points.map(([x, y], i) => circle(x, y, r, T(colors[i % colors.length]))).join("");
+  return [
+    { ...all, only: "still" }, { ...all, only: "life", s: off },
+    ...[0, 1].map((k): Piece => ({ ...all, only: "life", s: row((i) => (i + Math.floor(i / 4)) % 2 === k), move: blink(ms, k / 2, 0.55, 0.05) })),
+  ];
+}
+
 type Win = { frame?: string; on?: boolean; shutters?: string; sill?: boolean; bars?: number; a?: number; glass?: string };
 /** Janela com moldura. `on`: acesa à noite. `shutters`: cor das folhas abertas. */
-function win(
+export function win(
   w: Wall, u: number, v: number, du: number, dv: number,
   { frame = C.white, on = true, shutters, sill = true, bars = 1, a = 0, glass = C.glass }: Win = {}
 ): string {
@@ -66,16 +107,19 @@ function win(
     const shine: Pt[] = [[u + du * 0.12, v], [u + du * 0.42, v], [u + du * 0.9, v + dv], [u + du * 0.6, v + dv]];
     s += w.p(pane, glass) + w.p(shine, "#ffffff", 0, ' opacity=".28"');
   }
+  let lines = "";
   for (let i = 1; i <= bars; i++) {
     const x = u + (du * i) / (bars + 1);
-    s += w.l([[x, v], [x, v + dv + a]], frame, 0.9);
+    lines += w.l([[x, v], [x, v + dv + a]], frame, 0.9);
   }
-  if (dv > 0.42) s += w.l([[u, v + dv * 0.58], [u + du, v + dv * 0.58]], frame, 0.9);
+  if (dv > 0.42) lines += w.l([[u, v + dv * 0.58], [u + du, v + dv * 0.58]], frame, 0.9);
+  s += lines;
+  if (isNight()) panes.push({ b: w.at(u, v, u + du, v + dv + a), pane: pane.map(([p, q]) => w.m(p, q)), on, bars: lines });
   if (sill) s += w.b(u - 0.09, v - 0.1, u + du + 0.09, v - 0.05, 0, 0.09, frame);
   return s;
 }
 
-function door(w: Wall, u: number, du: number, dv: number, c: string, { frame = C.white, glassTop = false, a = 0 } = {}): string {
+export function door(w: Wall, u: number, du: number, dv: number, c: string, { frame = C.white, glassTop = false, a = 0 } = {}): string {
   let s = w.p(opening(u, u + du, 0, dv, a, 0.05), frame) + w.p(opening(u, u + du, 0, dv, a, 0), c);
   if (glassTop) s += lit(w, rect(u + 0.07, dv * 0.42, u + du - 0.07, dv - 0.07), isNight() ? LIT : S(C.glass, w.k));
   else s += w.l([[u + du / 2, 0.04], [u + du / 2, dv + a - 0.04]], mix(c, "#000000", 0.25), 0.8);
@@ -109,7 +153,7 @@ function awning(w: Wall, u0: number, u1: number, v: number, d: number, h: number
 const eaveShade = (w: Wall, h: number) => w.q(0, h - 0.13, w.w, h, "#5b3a4a", 0, ' opacity=".22"');
 
 /** Telhado de duas águas, com a cumeeira ao longo de x. */
-function gable(x0: number, y0: number, x1: number, y1: number, z: number, h: number, wallC: string): string {
+export function gable(x0: number, y0: number, x1: number, y1: number, z: number, h: number, wallC: string): string {
   const e = 0.16;
   const thick = 0.075;
   const half = (y1 - y0) / 2;
@@ -147,14 +191,24 @@ function gable(x0: number, y0: number, x1: number, y1: number, z: number, h: num
   return s + line([P(x0 - e, ym, top), P(x1 + e, ym, top)], S(mix(C.tile, "#ffd9a8", 0.25), 0.1), 2.4);
 }
 
-function chimney(x: number, y: number, z: number): string {
-  const [sx, sy] = P(x + 0.12, y + 0.12, z + 0.66);
-  const puffs = [[0, 0, 2.6, 0.75], [3, -7, 3.6, 0.55], [1, -15, 4.8, 0.35]];
-  return (
-    box(x, y, z, x + 0.24, y + 0.24, z + 0.5, "#c98a6a") +
-    box(x - 0.04, y - 0.04, z + 0.5, x + 0.28, y + 0.28, z + 0.57, C.white) +
-    puffs.map(([a, b, r, o]) => circle(sx + a, sy - 3 + b, r, T("#ffffff"), ` opacity="${isNight() ? o * 0.45 : o}"`)).join("")
-  );
+const chimney = (x: number, y: number, z: number) =>
+  box(x, y, z, x + 0.24, y + 0.24, z + 0.5, "#c98a6a") + box(x - 0.04, y - 0.04, z + 0.5, x + 0.28, y + 0.28, z + 0.57, C.white);
+
+/** Um quadrado em volta de um ponto da tela. */
+export const around = (x: number, y: number, r: number): [number, number, number, number] => [x - r, y - r, x + r, y + r];
+
+/** Fumaça saindo de um ponto: três bolinhas, que sobem e somem. `k`: o tamanho. */
+export function smoke(x: number, y: number, z: number, { k = 1, c = "#ffffff" } = {}): Piece[] {
+  const [sx, sy] = P(x, y, z + 0.1);
+  const o = isNight() ? 0.34 : 0.75;
+  const b: Box = [x - 0.1, y - 0.1, z, x + 0.1, y + 0.1, z + 0.5];
+  const still = [[0, 0, 2.6, 1], [3, -7, 3.6, 0.73], [1, -15, 4.8, 0.47]].map(([dx, dy, r, q]) => circle(sx + dx * k, sy + dy * k, r * k, T(c), ` opacity="${+(o * q).toFixed(2)}"`));
+  return [
+    { b, s: still.join(""), only: "still" },
+    ...[0.05, 0.38, 0.71].map((from, i): Piece => ({
+      b, only: "life", s: circle(sx, sy, 3.1 * k, T(c)), view: around(sx, sy, 4 * k), move: rise(4400, from, [sx, sy], [(5 - i * 2) * k, -25 * k], o),
+    })),
+  ];
 }
 
 /* ------------------------------------------------------------------ */
@@ -185,8 +239,8 @@ export function tree(x: number, y: number, { z = 0, sc = 1, kind = 0, tone = 0 }
   return { b: [x - r, y - r, z, x + r, y + r, z + 2 * sc], s, sh: blobShadow(x, y, 0.46 * sc, 0.62 * sc) };
 }
 
-/** Ipê florido, amarelo ou rosa, com as pétalas caídas em volta. */
-export function ipe(x: number, y: number, { sc = 1, pink = false, seed = 3 } = {}): Piece {
+/** Ipê florido, amarelo ou rosa, com as pétalas caídas em volta. `falling`: quantas caem com a vila em movimento. */
+export function ipe(x: number, y: number, { sc = 1, pink = false, seed = 3, falling = 0 } = {}): Piece[] {
   const c = pink ? ["#cf6f9c", "#ea94b8", "#f9c3d6"] : ["#e39d14", "#f9c22b", "#ffe27a"];
   const [px, py] = P(x, y);
   const h = 17 * sc;
@@ -202,7 +256,17 @@ export function ipe(x: number, y: number, { sc = 1, pink = false, seed = 3 } = {
     petals += ellipse(px + Math.cos(a) * d, py + 1 + (Math.sin(a) * d) / 2, 1.1, 0.7, T(c[1 + (i % 2)]));
   }
   const q = 0.36 * sc;
-  return { b: [x - q, y - q, 0, x + q, y + q, 2.2 * sc], s, sh: blobShadow(x, y, 0.5 * sc, 0.66 * sc), g: petals };
+  const e = q + 0.02;
+  return [
+    { b: [x - q, y - q, 0, x + q, y + q, 2.2 * sc], s, sh: blobShadow(x, y, 0.5 * sc, 0.66 * sc), g: petals },
+    ...Array.from({ length: falling }, (_, i): Piece => {
+      const [sx, sy] = [px + ((i * 11) % 27 - 13) * sc, py - (20 + ((i * 7) % 9)) * sc];
+      return {
+        b: [x + e, y + e, 0.1, x + e + 0.05, y + e + 0.05, 2], only: "life", s: ellipse(sx, sy, 1.6, 1, T(c[1 + (i % 2)])), view: around(sx, sy, 2.2),
+        move: loop(6200 + i * 1100, (t) => ({ x: 5 * Math.sin(t * 9 + i) + 7 * t, y: (py + 3 - sy) * t, o: t < 0.05 || t > 0.94 ? 0 : 1 }), { n: 20, from: (i * 0.37) % 1 }),
+      };
+    }),
+  ];
 }
 
 export function palm(x: number, y: number, h = 2.3): Piece {
@@ -244,6 +308,22 @@ export function flowers(x: number, y: number, { z = 0, colors = ["#f2647c", "#ff
       return line([[px, py], [px, py - 2.6]], T("#4e8b46"), 0.8) + circle(px, py - 3.4, 1.35, T(colors[i % colors.length])) + circle(px, py - 3.4, 0.5, T("#fff0b8"));
     });
   return { b: [x - r, y - r, z, x + r, y + r, z + 0.2], s: s.join("") };
+}
+
+/** Borboletas em volta de um ponto do jardim, só com a vila em movimento. */
+export function butterflies(x: number, y: number, colors = ["#f7c948", "#ff9db0"]): Piece[] {
+  const n = 48;
+  return colors.map((c, i) => {
+    const [px, py] = P(x, y, 0.45);
+    const wing = (k: number) => `<path d="M${f(px)} ${f(py)}q${f(2.8 * k)} -3.6 ${f(3.4 * k)} -.6q-.2 2.2 ${f(-3.4 * k)} .6z" fill="${T(c)}"/>`;
+    return {
+      b: [x - 0.2, y - 0.2, 0.3, x + 0.2, y + 0.2, 0.7], only: "life", s: wing(1) + wing(-1), view: around(px, py, 4.5),
+      move: loop(9000 + i * 2300, (t) => {
+        const a = 2 * Math.PI * t + i * 2;
+        return { x: 13 * Math.sin(a), y: 5 * Math.sin(2 * a) - 3 * Math.cos(a * 3), sx: Math.round(t * n) % 2 ? 0.25 : 1 };
+      }, { n, pivot: [px, py] }),
+    };
+  });
 }
 
 /** Canteiro com mureta, com uma touceira a cada 0.32 nos compridos. */
@@ -293,34 +373,62 @@ function cup(x: number, y: number, z: number, sc: number): string {
   s += `<path d="M${q(3, 6.5)}L${q(2.5, 17)}Q${q(4, 16.8)} ${q(5, 16)}C${q(9, 15)} ${q(13, 9)} ${q(13, 0)}Q${q(9, 5.6)} ${q(3, 6.5)}Z" fill="${tint("#ffffff", -0.2)}"/>`;
   // Borda, café e vapor.
   s += ellipse(px, top, 13 * sc, 6.5 * sc, tint("#ffffff", 0.3)) + ellipse(px, top + 0.7 * sc, 10.92 * sc, 5.07 * sc, tint("#5b341f"));
-  s += ellipse(px - 2 * sc, top + 1.4 * sc, 6.5 * sc, 2.6 * sc, tint("#8a5532"));
-  for (const dx of [-4.2, 4.2]) {
-    s += `<path d="M${q(dx, -5)}c${f(4 * sc)} ${f(-4 * sc)} ${f(4 * sc)} ${f(-8 * sc)} 0 ${f(-12 * sc)}" fill="none" stroke="${isNight() ? "#ff5a52" : C.red}" stroke-width="${f(3 * sc)}" stroke-linecap="round"/>`;
-  }
-  return s;
+  return s + ellipse(px - 2 * sc, top + 1.4 * sc, 6.5 * sc, 2.6 * sc, tint("#8a5532"));
+}
+/** O vapor vermelho da marca, balançando em cima da xícara. */
+function steam(x: number, y: number, z: number, sc: number): Piece[] {
+  const [px, py] = P(x, y, z);
+  const top = py - 20 * sc;
+  return [-4.2, 4.2].map((dx, i): Piece => ({
+    b: [x - 0.2, y - 0.2 + i * 0.2, z + 1, x + 0.2, y + i * 0.2, z + 1.5],
+    s: `<path d="M${f(px + dx * sc)} ${f(top)}c${f(4 * sc)} ${f(-4 * sc)} ${f(4 * sc)} ${f(-8 * sc)} 0 ${f(-12 * sc)}" fill="none" stroke="${isNight() ? "#ff5a52" : C.red}" stroke-width="${f(3 * sc)}" stroke-linecap="round"/>`,
+    view: [px + (dx - 3) * sc, top - 15 * sc, px + (dx + 6) * sc, top + 3 * sc],
+    move: loop(3600, (t) => {
+      const a = Math.sin(2 * Math.PI * (t + i * 0.35)) - Math.sin(2 * Math.PI * i * 0.35);
+      return { x: a * 0.9 * sc, sy: 1 + a * 0.1 };
+    }, { n: 16, pivot: [px + dx * sc, top] }),
+  }));
 }
 
-/** "CAFÉ", em traços: cada letra é uma lista de linhas num quadrado de 0 a 1. */
-const CAFE_SIGN: Pt[][][] = [
-  [Array.from({ length: 11 }, (_, i): Pt => {
-    const t = ((48 + 26.4 * i) * Math.PI) / 180;
+/** As letras dos letreiros, em traços: cada uma é uma lista de linhas num quadrado de 0 a 1. */
+const arc = (from: number, to: number, n = 10): Pt[] =>
+  Array.from({ length: n + 1 }, (_, i): Pt => {
+    const t = ((from + ((to - from) * i) / n) * Math.PI) / 180;
     return [0.52 + 0.52 * Math.cos(t), 0.5 + 0.5 * Math.sin(t)];
-  })],
-  [[[0, 0], [0.5, 1], [1, 0]], [[0.2, 0.36], [0.8, 0.36]]],
-  [[[0, 0], [0, 1], [0.9, 1]], [[0, 0.52], [0.72, 0.52]]],
-  [[[0.95, 0], [0, 0], [0, 1], [0.95, 1]], [[0, 0.5], [0.75, 0.5]], [[0.4, 1.22], [0.72, 1.5]]],
-];
-function cafeSign(w: Wall): string {
-  const h = 0.22;
-  const c = isNight() ? "#ffe7b0" : S(C.white, w.k);
-  return CAFE_SIGN.map((letter, i) => {
-    const u = (w.w - 0.95) / 2 + i * h * 1.16;
-    return letter.map((stroke) => line(stroke.map(([a, b]) => w.m(u + a * h * 0.78, 0.08 + b * h, 0.005)), c, 1.35)).join("");
-  }).join("");
+  });
+const LETTERS: Record<string, Pt[][]> = {
+  A: [[[0, 0], [0.5, 1], [1, 0]], [[0.2, 0.36], [0.8, 0.36]]],
+  B: [[[0, 0.52], [0.7, 0.52], [0.95, 0.3], [0.9, 0.08], [0.65, 0], [0, 0], [0, 1], [0.6, 1], [0.85, 0.86], [0.85, 0.66], [0.65, 0.52]]],
+  C: [arc(48, 312)],
+  E: [[[0.95, 0], [0, 0], [0, 1], [0.95, 1]], [[0, 0.5], [0.75, 0.5]]],
+  F: [[[0, 0], [0, 1], [0.9, 1]], [[0, 0.52], [0.72, 0.52]]],
+  H: [[[0, 0], [0, 1]], [[0.95, 0], [0.95, 1]], [[0, 0.5], [0.95, 0.5]]],
+  I: [[[0.5, 0], [0.5, 1]]],
+  L: [[[0, 1], [0, 0], [0.9, 0]]],
+  M: [[[0, 0], [0, 1], [0.5, 0.35], [1, 1], [1, 0]]],
+  N: [[[0, 0], [0, 1], [0.95, 0], [0.95, 1]]],
+  O: [arc(0, 360, 14)],
+  P: [[[0, 0], [0, 1], [0.7, 1], [0.95, 0.85], [0.95, 0.62], [0.7, 0.45], [0, 0.45]]],
+  Q: [arc(0, 360, 14), [[0.65, 0.3], [1.05, -0.08]]],
+  R: [[[0, 0], [0, 1], [0.7, 1], [0.95, 0.85], [0.95, 0.65], [0.7, 0.5], [0, 0.5]], [[0.5, 0.5], [0.98, 0]]],
+  S: [[[0.95, 0.82], [0.75, 0.98], [0.25, 0.98], [0.02, 0.8], [0.15, 0.58], [0.8, 0.42], [0.98, 0.2], [0.75, 0.02], [0.25, 0.02], [0, 0.18]]],
+  T: [[[0, 1], [1, 1]], [[0.5, 1], [0.5, 0]]],
+  U: [[[0, 1], [0, 0.3], [0.25, 0.02], [0.75, 0.02], [0.98, 0.3], [0.98, 1]]],
+  V: [[[0, 1], [0.5, 0], [1, 1]]],
+  É: [[[0.95, 0], [0, 0], [0, 1], [0.95, 1]], [[0, 0.5], [0.75, 0.5]], [[0.4, 1.22], [0.72, 1.5]]],
+  Ç: [arc(48, 312), [[0.5, 0], [0.62, -0.22], [0.4, -0.34]]],
+  Ã: [[[0, 0], [0.5, 1], [1, 0]], [[0.2, 0.36], [0.8, 0.36]], [[0.2, 1.22], [0.4, 1.36], [0.6, 1.22], [0.8, 1.36]]],
+};
+/** Um letreiro no meio da parede, com a base das letras na altura v. */
+export function sign(w: Wall, text: string, v: number, h: number, { c = C.white, night = "#ffe7b0", width = 1.35, u = w.w / 2, o = 0.005 } = {}): string {
+  const step = h * 1.16;
+  const from = u - (step * text.length - h * 0.33) / 2;
+  const ink = isNight() ? night : S(c, w.k);
+  return [...text].flatMap((letter, i) => (LETTERS[letter] ?? []).map((stroke) => line(stroke.map(([a, b]) => w.m(from + i * step + a * h * 0.78, v + b * h, o)), ink, width))).join("");
 }
 
 /** Nível 1: quiosque; 2: casa maior; 3: dois andares. */
-export function cafe(x: number, y: number, level: 1 | 2 | 3): Piece {
+export function cafe(x: number, y: number, level: 1 | 2 | 3): Piece[] {
   const w = level === 1 ? 1.9 : 2.2;
   const [x1, y1] = [x + w, y + w];
   const h = 1.5;
@@ -364,12 +472,16 @@ export function cafe(x: number, y: number, level: 1 | 2 | 3): Piece {
   s += poly([P(a0, b0, top), P(a1, b0, top), P(a1, b0, floor), P(a0, b0, floor)], S(C.navy, 0.02));
   s += poly([P(a0, b0, top), P(a0, b1, top), P(a0, b1, floor), P(a0, b0, floor)], S(C.navy, KR));
   const signs = [wall("L", x - e, y - e, x1 + e, y1 + e, z), wall("R", x - e, y - e, x1 + e, y1 + e, z)];
-  s += signs.map((m) => m.l([[0.02, 0.42], [m.w - 0.02, 0.42]], C.red, 1.6)).join("") + signs.map(cafeSign).join("");
-  s += cup(x + w / 2, y + w / 2, floor + 0.02, level === 1 ? 1.12 : 1.3);
-  return { b: [x - 0.1, y - 0.1, 0, x1 + 0.1, y1 + 0.1, z + 1.6], s, sh: shadow(rect(x, y, x1, y1), top), pool: [...P(x1 + 0.15, y1 + 0.15), 64, 34] };
+  s += signs.map((m) => m.l([[0.02, 0.42], [m.w - 0.02, 0.42]], C.red, 1.6)).join("") + signs.map((m) => sign(m, "CAFÉ", 0.08, 0.22)).join("");
+  const sc = level === 1 ? 1.12 : 1.3;
+  s += cup(x + w / 2, y + w / 2, floor + 0.02, sc);
+  return [
+    { b: [x - 0.1, y - 0.1, 0, x1 + 0.1, y1 + 0.1, z + 1.3], s, sh: shadow(rect(x, y, x1, y1), top), pool: [...P(x1 + 0.15, y1 + 0.15), 64, 34] },
+    ...steam(x + w / 2, y + w / 2, floor + 0.02, sc), ...lights(1, 3),
+  ];
 }
 
-function parasol(x: number, y: number, { z = 0, c = C.red, r = 0.46, h = 0.95 } = {}): string {
+export function parasol(x: number, y: number, { z = 0, c = C.red, r = 0.46, h = 0.95 } = {}): string {
   const [ex, ey] = P(x, y, z + h + 0.04);
   return (
     line([P(x, y, z), P(x, y, z + h)], S("#8d6a4c"), 1.4) +
@@ -408,7 +520,7 @@ type House = {
   seed?: number;
 };
 /** Casa de interior: barrado, molduras brancas, telha de barro. */
-export function house(x: number, y: number, w: number, d: number, { c, shutters, door: doorC, floors = 1, balcony = false, solo = true, frontR = false, seed = 1 }: House): Piece {
+export function house(x: number, y: number, w: number, d: number, { c, shutters, door: doorC, floors = 1, balcony = false, solo = true, frontR = false, seed = 1 }: House): Piece[] {
   const h = floors === 1 ? 1.14 : 2.06;
   const roof = 0.72;
   const [x1, y1] = [x + w, y + d];
@@ -454,18 +566,19 @@ export function house(x: number, y: number, w: number, d: number, { c, shutters,
   s += gable(x, y, x1, y1, h, roof, c);
   const [ox, oy] = R.m(d / 2, h + roof * 0.42);
   s += circle(ox, oy, 2.6, S(trim, KR)) + circle(ox, oy, 1.7, isNight() ? LIT : S(C.glass, KR));
-  return { b: [x - 0.05, y - 0.05, 0, x1 + 0.05, y1 + 0.05, h + roof], s, sh: shadow(rect(x, y, x1, y1), h + roof * 0.6) };
+  return [{ b: [x - 0.05, y - 0.05, 0, x1 + 0.05, y1 + 0.05, h + roof], s, sh: shadow(rect(x, y, x1, y1), h + roof * 0.6) }, ...lights(1, seed)];
 }
 
 const SHOPS = {
   pao: { c: "#f8dc97", awning: "#e8893c", goods: ["#d9964c", "#efc078", "#b97436"], seed: 2 },
   livro: { c: "#8fbfe0", awning: "#2f6db0", goods: ["#e2453c", "#f7c948", "#3f9e93", "#ffffff"], seed: 2 },
   maca: { c: "#cfe5b8", awning: "#4e9b52", goods: ["#e2453c", "#f7a13c", "#8fbb58"], seed: 5 },
+  sorvete: { c: "#ffdbe2", awning: "#ef6f8b", goods: ["#fff3dc", "#f2a0a8", "#a86a3d", "#9fd3bd"], seed: 3 },
 };
 type ShopKind = keyof typeof SHOPS;
 
 /** O símbolo redondo no alto da loja. */
-function badge(w: Wall, u: number, v: number, kind: ShopKind, o: number): string {
+export function badge(w: Wall, u: number, v: number, kind: ShopKind, o: number): string {
   const q = (a: Pt[]) => a.map(([p, r]): Pt => [u + p, v + r]);
   const oval = (r: number, up: number, k: number) => q(circ(0, 0, r, 16).map(([a, b]): Pt => [a, up + b * k]));
   const e = o + 0.03;
@@ -478,6 +591,8 @@ function badge(w: Wall, u: number, v: number, kind: ShopKind, o: number): string
   } else if (kind === "livro") {
     s += w.p(q([[-0.16, -0.07], [0, -0.11], [0, 0.08], [-0.16, 0.12]]), "#e2453c", e) + w.p(q([[0.16, -0.07], [0, -0.11], [0, 0.08], [0.16, 0.12]]), "#b92f2c", e);
     for (const k of [-1, 1]) for (const r of [0.05, 0]) s += w.l(q([[0.12 * k, r], [0.04 * k, r - 0.02]]), "#ffffff", 1, e);
+  } else if (kind === "sorvete") {
+    s += w.p(q([[-0.085, 0], [0.085, 0], [0, -0.18]]), "#d9964c", e) + w.c(u, v + 0.05, 0.1, "#f2a0a8", e) + w.c(u - 0.02, v + 0.09, 0.035, "#fff3dc", e);
   } else {
     s += w.c(u - 0.045, v - 0.02, 0.095, "#e2453c", e) + w.c(u + 0.045, v - 0.02, 0.095, "#e2453c", e);
     s += w.l(q([[0, 0.05], [0.01, 0.12]]), "#7d4a2b", 1.2, e) + w.p(q([[0.01, 0.1], [0.07, 0.17], [0.13, 0.15], [0.08, 0.09]]), "#4e9b46", e);
@@ -485,20 +600,34 @@ function badge(w: Wall, u: number, v: number, kind: ShopKind, o: number): string
   return s;
 }
 
-/** Padaria (com chaminé), livraria (com jardim no telhado) e mercado (com caixotes na calçada). */
+/** O sorvete gigante em cima da sorveteria. */
+function iceCream(x: number, y: number, z: number): string {
+  const [px, py] = P(x, y, z);
+  const q = (a: number, b: number) => `${f(px + a)} ${f(py + b)}`;
+  const ball = (a: number, b: number, r: number, c: string) => circle(px + a, py + b, r, T(mix(c, "#33205a", 0.16))) + circle(px + a - r * 0.12, py + b - r * 0.14, r * 0.86, T(c)) + ellipse(px + a - r * 0.35, py + b - r * 0.45, r * 0.3, r * 0.2, T("#ffffff"), ' opacity=".6"');
+  let s = ellipse(px + 2, py + 0.5, 10, 4.4, "#33205a", ' opacity=".2"');
+  s += `<path d="M${q(-10.5, -21)}L${q(10.5, -21)}L${q(0, 2)}Z" fill="${T("#e0a35c")}"/><path d="M${q(2, -21)}L${q(10.5, -21)}L${q(0, 2)}Z" fill="${T("#c27f3f")}"/>`;
+  s += `<path d="M${q(-7, -21)}L${q(3, -4)}M${q(-1, -21)}L${q(5.6, -10)}M${q(7, -21)}L${q(-3, -4)}M${q(1, -21)}L${q(-5.6, -10)}" stroke="${T("#a5682f")}" stroke-width=".9" fill="none"/>`;
+  s += ball(-5.5, -26, 8.2, "#f7a6b6") + ball(6, -26, 8, "#fff1d6") + ball(0, -35, 8, "#a9dcc6");
+  return s + circle(px + 1, py - 44, 2.6, T(C.red)) + line([[px + 1, py - 46], [px + 3.5, py - 50]], T("#4e8b46"), 1);
+}
+
+/** Padaria (com chaminé), livraria (com jardim no telhado), mercado (com caixotes na calçada) e sorveteria. */
 export function shop(kind: ShopKind, x: number, y: number, w: number, d: number): Piece[] {
   const look = SHOPS[kind];
   const h = 1.46;
   const [x1, y1] = [x + w, y + d];
   const trim = C.white;
   const books = kind === "livro";
+  // Duas têm telhado de duas águas e a porta à direita; as outras, terraço e a porta à esquerda.
+  const terrace = books || kind === "sorvete";
   const L = wall("L", x, y, x1, y1);
   const R = wall("R", x, y, x1, y1);
-  const front = books ? L : R;
-  const side = books ? R : L;
+  const front = terrace ? L : R;
+  const side = terrace ? R : L;
   let s = box(x, y, 0, x1, y1, h, look.c, { top: false });
   const base = mix(look.c, "#7a4a34", 0.45);
-  s += L.q(0, 0, w, 0.18, base) + R.q(0, 0, d, 0.18, base) + (books ? "" : eaveShade(side, h));
+  s += L.q(0, 0, w, 0.18, base) + R.q(0, 0, d, 0.18, base) + (terrace ? "" : eaveShade(side, h));
   // Vitrine com os produtos.
   const [u0, u1] = [0.2, front.w - 0.78];
   s += front.q(u0 - 0.05, 0.22, u1 + 0.05, 0.96, trim) + (isNight() ? lit(front, rect(u0, 0.27, u1, 0.91), LIT) : front.q(u0, 0.27, u1, 0.91, "#c6e4ec"));
@@ -514,19 +643,22 @@ export function shop(kind: ShopKind, x: number, y: number, w: number, d: number)
   const k = side.w > 1.7 ? 2 : 1;
   for (let i = 0; i < k; i++) s += win(side, ((i + 0.5) * side.w) / k - 0.17, 0.4, 0.34, 0.42, { on: g() > 0.4 });
   s += awning(front, 0.06, front.w - 0.06, 1.3, 0.36, 0.2, look.awning);
-  if (books) {
+  if (terrace) {
     const e = 0.06;
     s += box(x - e, y - e, h, x1 + e, y1 + e, h + 0.3, trim) + flat(rect(x + 0.08, y + 0.08, x1 - 0.08, y1 - 0.08), h + 0.24, S("#cfc3ae", 0.05));
     const board = wall("L", x - e, y - e, x1 + e, y1 + e, h);
     s += board.b(board.w / 2 - 0.46, 0.1, board.w / 2 + 0.46, 0.62, -0.05, 0.02, mix(look.awning, C.white, 0.05)) + badge(board, board.w / 2, 0.36, kind, 0.03);
-    s += box(x + 0.2, y + 0.2, h + 0.24, x + w * 0.62, y + 0.55, h + 0.38, C.wood);
-    for (let i = 0; i < 4; i++) s += bush(x + 0.32 + i * 0.3, y + 0.38, { z: h + 0.38, sc: 0.62, tone: i % 2 }).s;
+    if (books) {
+      s += box(x + 0.2, y + 0.2, h + 0.24, x + w * 0.62, y + 0.55, h + 0.38, C.wood);
+      for (let i = 0; i < 4; i++) s += bush(x + 0.32 + i * 0.3, y + 0.38, { z: h + 0.38, sc: 0.62, tone: i % 2 }).s;
+    } else s += iceCream(x + w * 0.45, y + d * 0.42, h + 0.26);
   } else {
     s += gable(x, y, x1, y1, h, 0.74, look.c) + badge(front, front.w / 2, h + 0.27, kind, 0.02);
     if (kind === "pao") s += chimney(x + w * 0.2, y + d * 0.42, h + 0.5);
   }
-  const door0 = books ? P((x + x1) / 2, y1 + 0.35) : P(x1 + 0.35, (y + y1) / 2);
-  const out: Piece[] = [{ b: [x - 0.05, y - 0.05, 0, x1 + 0.05, y1 + 0.05, h + 0.74], s, sh: shadow(rect(x, y, x1, y1), h + 0.4), pool: [...door0, 42, 22] }];
+  const door0 = terrace ? P((x + x1) / 2, y1 + 0.35) : P(x1 + 0.35, (y + y1) / 2);
+  const out: Piece[] = [{ b: [x - 0.05, y - 0.05, 0, x1 + 0.05, y1 + 0.05, h + 0.74], s, sh: shadow(rect(x, y, x1, y1), h + 0.4), pool: [...door0, 42, 22] }, ...lights(1, look.seed)];
+  if (kind === "pao") out.push(...smoke(x + w * 0.2 + 0.12, y + d * 0.42 + 0.12, h + 1.06));
   if (kind === "maca") {
     ["#f7a13c", "#e2453c", "#8fbb58", "#f7d24c"].forEach((fruit, i) => {
       const [a, b] = [x1 + 0.12, y1 - 0.34 - i * 0.3];
@@ -543,7 +675,7 @@ export function shop(kind: ShopKind, x: number, y: number, w: number, d: number)
 /* ------------------------------------------------------------------ */
 
 /** Prédio de cinco andares: de moradia, com sacadas, ou de escritórios, com faixas de vidro. */
-export function tower(kind: "sacadas" | "vidro", x: number, y: number, w: number, d: number): Piece {
+export function tower(kind: "sacadas" | "vidro", x: number, y: number, w: number, d: number): Piece[] {
   const homes = kind === "sacadas";
   const [c, accent] = homes ? ["#fbe3cf", C.teal] : ["#d98468", C.navy];
   const floors = 5;
@@ -592,11 +724,45 @@ export function tower(kind: "sacadas" | "vidro", x: number, y: number, w: number
     s += tree(x + 0.5, y + 0.5, { z: roof, sc: 0.62, tone: 1 }).s + bush(x + 1.1, y + 0.4, { z: roof, sc: 0.9 }).s + bush(x + 0.4, y + 1.2, { z: roof, sc: 0.9, tone: 1 }).s;
     s += parasol(x + w - 0.6, y + d - 0.6, { z: roof, c: C.yellow, r: 0.36, h: 0.7 });
   }
-  return { b: [x - 0.08, y - 0.08, 0, x1 + 0.08, y1 + 0.08, h + 0.8], s, sh: shadow(rect(x, y, x1, y1), h * 0.8) };
+  return [{ b: [x - 0.08, y - 0.08, 0, x1 + 0.08, y1 + 0.08, h + 0.8], s, sh: shadow(rect(x, y, x1, y1), h * 0.8) }, ...lights(4, homes ? 2 : 6)];
 }
 
-/** Torre do relógio, marcando dez para as duas. */
-export function clock(x: number, y: number): Piece {
+type Flats = { accent: string; c?: string; floors?: number; text?: string; seed?: number; bare?: boolean };
+/** Prédio com varandas de vidro de ponta a ponta. `text`: o letreiro em pé no terraço; `bare`: o terraço fica livre. */
+export function flats(x: number, y: number, w: number, d: number, { accent, c: white = "#fffaf0", floors = 6, text, seed = 7, bare = false }: Flats): Piece[] {
+  const step = 0.78;
+  const [x1, y1] = [x + w, y + d];
+  const h = 0.16 + floors * step;
+  const L = wall("L", x, y, x1, y1);
+  const right = wall("R", x, y, x1, y1);
+  const g = rng(seed);
+  let s = box(x, y, 0, x1, y1, h, white, { top: false });
+  // Térreo envidraçado, com a marquise.
+  for (let i = 0; i < 4; i++) s += win(L, 0.16 + i * ((w - 0.2) / 4), 0.1, (w - 0.2) / 4 - 0.12, 0.52, { frame: accent, sill: false, bars: 0 });
+  s += door(L, w / 2 - 0.27, 0.54, 0.66, accent, { glassTop: true }) + L.b(w / 2 - 0.6, 0.72, w / 2 + 0.6, 0.8, 0, 0.5, accent);
+  const n = Math.round(w / 0.8);
+  const k = Math.round(d / 0.8);
+  for (let i = 1; i < floors; i++) {
+    const z = 0.16 + i * step;
+    for (let j = 0; j < n; j++) s += win(L, (j * w) / n + 0.1, z + 0.08, w / n - 0.2, 0.52, { on: g() > 0.45, sill: false });
+    s += L.b(0, z - 0.04, w, z + 0.02, 0, 0.3, white);
+    for (let j = 0; j <= n; j++) s += L.b(Math.min((j * w) / n, w - 0.05), z + 0.02, Math.min((j * w) / n, w - 0.05) + 0.05, z + step - 0.06, 0, 0.14, white);
+    s += L.q(0.02, z + 0.02, w - 0.02, z + 0.27, mix(accent, "#ffffff", 0.35), 0.3, ' opacity=".8"') + L.l([[0, z + 0.28], [w, z + 0.28]], white, 1.4, 0.3);
+    for (let j = 0; j < k; j++) s += win(right, ((j + 0.5) * d) / k - 0.17, z + 0.14, 0.34, 0.44, { on: g() > 0.45, frame: accent });
+  }
+  for (let j = 0; j < k; j++) s += win(right, ((j + 0.5) * d) / k - 0.17, 0.3, 0.34, 0.42, { on: g() > 0.4, frame: accent });
+  const e = 0.06;
+  s += box(x - e, y - e, h, x1 + e, y1 + e, h + 0.18, accent, { topColor: white }) + flat(rect(x + 0.06, y + 0.06, x1 - 0.06, y1 - 0.06), h + 0.14, S("#d9cdb8", 0.05));
+  const out = (q: string, top: number): Piece[] => [{ b: [x - 0.08, y - 0.08, 0, x1 + 0.08, y1 + 0.34, h + top], s: q, sh: shadow(rect(x, y, x1, y1), h * 0.8), pool: [...P(x + w / 2, y1 + 0.4), 54, 28] }, ...lights(4, seed + 1)];
+  if (!text) return out(bare ? s : s + box(x + 0.25, y + 0.2, h + 0.14, x + 1.0, y + 0.8, h + 0.6, white), 0.6);
+  const board = wall("L", x + w / 2 - 0.95, y1 - 0.34, x + w / 2 + 0.95, y1 - 0.24, h + 0.14);
+  s += line([P(x + w / 2 - 0.7, y1 - 0.28, h + 0.14), P(x + w / 2 - 0.7, y1 - 0.28, h + 0.4)], S(C.metal), 1.4) + line([P(x + w / 2 + 0.7, y1 - 0.28, h + 0.14), P(x + w / 2 + 0.7, y1 - 0.28, h + 0.4)], S(C.metal), 1.4);
+  s += board.q(0, 0.22, 1.9, 0.76, accent) + sign(board, text, 0.34, 0.3, { width: 1.9 });
+  return out(s, 0.9);
+}
+
+/** Torre do relógio. Parada, marca dez para as duas; com a vila em movimento, a hora certa. */
+export function clock(x: number, y: number): Piece[] {
   const w = 1.25;
   const h = 4.1;
   const plaster = "#fff1dc";
@@ -604,6 +770,7 @@ export function clock(x: number, y: number): Piece {
   const L = wall("L", x, y, x1, y1);
   const R = wall("R", x, y, x1, y1);
   let s = box(x - 0.1, y - 0.1, 0, x1 + 0.1, y1 + 0.1, 0.24, C.stone) + box(x, y, 0.24, x1, y1, h, plaster, { top: false });
+  const hands: Piece[] = [];
   for (const m of [L, R]) {
     const cu = w / 2;
     const cv = 3.25;
@@ -615,7 +782,14 @@ export function clock(x: number, y: number): Piece {
       const [a, b] = [Math.sin((i * Math.PI) / 6), Math.cos((i * Math.PI) / 6)];
       s += m.l([[cu + 0.28 * a, cv + 0.28 * b], [cu + 0.32 * a, cv + 0.32 * b]], C.navy, 0.8);
     }
-    s += m.l([[cu, cv], [cu - 0.13, cv + 0.16]], C.navy, 1.7) + m.l([[cu, cv], [cu + 0.2, cv + 0.15]], C.red, 1.3);
+    // Cada ponteiro: a volta, a ponta, a cor e a espessura.
+    for (const [ms, a, b, c, t] of [[4.32e7, -0.13, 0.16, C.navy, 1.7], [3.6e6, 0.2, 0.15, C.red, 1.3]] as const) {
+      const center = m.m(cu, cv);
+      hands.push({
+        b: m.at(cu - 0.3, cv - 0.3, cu + 0.3, cv + 0.3), s: line([center, m.m(cu + a, cv + b)], S(c, m.k), t),
+        view: around(...center, 12), move: spin(ms, center, m.side, (Math.atan2(a, b) * 180) / Math.PI, { clock: true }),
+      });
+    }
   }
   s += door(L, w / 2 - 0.2, 0.4, 0.95, C.teal, { a: 0.18 }) + box(x - 0.1, y - 0.1, h, x1 + 0.1, y1 + 0.1, h + 0.14, C.white);
   // Campanário aberto, com o sino.
@@ -627,11 +801,27 @@ export function clock(x: number, y: number): Piece {
   }
   s += box(x + 0.08, y + 0.08, z + 0.66, x1 - 0.08, y1 - 0.08, z + 0.74, C.white);
   s += cone(rect(x + 0.02, y + 0.02, x1 - 0.02, y1 - 0.02), z + 0.74, [x + w / 2, y + w / 2, z + 1.85], C.tile);
-  // Bandeirinha.
-  const [tx, ty] = P(x + w / 2, y + w / 2, z + 1.85);
-  s += line([[tx, ty], [tx, ty - 13]], S(C.metal), 1.2);
-  s += `<path d="M${f(tx)} ${f(ty - 13)}q4 -2 8 0t6 0v6q-3 2 -6 0t-8 0Z" fill="${isNight() ? "#ff5a52" : C.red}"/>`;
-  return { b: [x - 0.12, y - 0.12, 0, x1 + 0.12, y1 + 0.12, z + 2], s, sh: shadow(rect(x, y, x1, y1), h) };
+  return [
+    { b: [x - 0.12, y - 0.12, 0, x1 + 0.12, y1 + 0.12, z + 1.8], s, sh: shadow(rect(x, y, x1, y1), h) },
+    ...hands, ...lights(1, 4), ...flag(x + w / 2, y + w / 2, z + 1.85),
+  ];
+}
+
+/** Bandeirinha no alto de um mastro. */
+export function flag(x: number, y: number, z: number, { h = 13, c = C.red, lag = 0 } = {}): Piece[] {
+  const [tx, ty] = P(x, y, z);
+  const b: Box = [x - 0.1, y - 0.1, z, x + 0.1, y + 0.1, z + 0.6];
+  return [
+    { b, s: line([[tx, ty], [tx, ty - h]], S(C.metal), 1.2), view: [tx - 2, ty - h - 2, tx + 2, ty + 1] },
+    {
+      b: [b[0] + 0.2, b[1] + 0.2, b[2], b[3] + 0.2, b[4] + 0.2, b[5]], view: [tx - 2, ty - h - 3, tx + 16, ty - h + 9],
+      s: `<path d="M${f(tx)} ${f(ty - h)}q4 -2 8 0t6 0v6q-3 2 -6 0t-8 0Z" fill="${isNight() && c === C.red ? "#ff5a52" : T(c)}"/>`,
+      move: loop(1900, (t) => {
+        const a = Math.cos(2 * Math.PI * (t + lag)) - Math.cos(2 * Math.PI * lag);
+        return { sx: 1 + a * 0.09, sy: 1 - a * 0.07 };
+      }, { n: 12, pivot: [tx, ty - h + 1] }),
+    },
+  ];
 }
 
 /* ------------------------------------------------------------------ */
@@ -710,7 +900,8 @@ export function duck(x: number, y: number, k = 1, c = "#ffffff"): Piece {
   let s = ellipse(px, py + 0.9, 5, 1.7, T("#3f8fae"), ' opacity=".5"');
   s += `<path d="M${f(px - 4.4 * k)} ${f(py - 1.6)}q${f(1.2 * k)} 3.2 ${f(4.8 * k)} 2.8t${f(3.6 * k)} -3.4z" fill="${T(c)}"/>` + circle(px + 3.1 * k, py - 4, 1.9, T(c));
   s += `<path d="M${f(px + 4.8 * k)} ${f(py - 4.4)}l${f(2.4 * k)} .8l${f(-2.4 * k)} .8z" fill="${T("#f0932b")}"/>` + circle(px + 3.6 * k, py - 4.5, 0.4, "#222222");
-  return { b: [x - 0.1, y - 0.1, 0, x + 0.1, y + 0.1, 0.2], s };
+  const swim: Piece = { b: [x - 0.1, y - 0.1, 0, x + 0.1, y + 0.1, 0.2], s, view: [px - 8, py - 7, px + 8, py + 3.5] };
+  return trot(swim, "x", 0.42 * k, 15 + (Math.abs(y * 7) % 5), [px, py]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -738,9 +929,21 @@ function extrude(axis: Axis, profile: Pt[], at: CarPoint, a0: number, a1: number
   strips.sort((p, q) => p[0] - q[0]);
   return strips.map((p) => p[1]).join("") + poly(profile.map(([l, z]) => at(l, a1, z)), S(c, axis === "x" ? KL : KR));
 }
-function wheel(at: CarPoint, l: number, a: number, r: number, k: number): string {
+export function wheel(at: CarPoint, l: number, a: number, r: number, k: number): string {
   const disc = (q: number, n: number, o: number, c: string) => poly(circ(l, r, q, n).map(([p, z]) => at(p, a + o, z)), c);
   return disc(r, 16, 0, T("#2b2d3a")) + disc(r * 0.52, 12, 0.005, S("#e8e4dc", k)) + disc(r * 0.2, 8, 0.006, S("#8b8f9b", k));
+}
+/** De noite, a luz dos faróis no chão, à frente do carro. */
+export function beam(at: CarPoint, front: number, a0: number, a1: number): { s: string; area: Pt[] } {
+  if (!isNight()) return { s: "", area: [] };
+  const far = (l: number, e: number): Pt[] => [at(front, a0 + 0.1, 0), at(front, a1 - 0.1, 0), at(front + l, a1 + e, 0), at(front + l, a0 - e, 0)];
+  return { s: poly(far(1.5, 0.28), "#ffe9a8", ' opacity=".13"') + poly(far(0.9, 0.12), "#ffe9a8", ' opacity=".2"'), area: far(1.5, 0.28) };
+}
+/** O quadro de um carro: a caixa dele, a sombra e a luz dos faróis. */
+function carView([x0, y0, z0, x1, y1, z1]: Box, light: Pt[]): [number, number, number, number] {
+  const all = [P(x0, y1), P(x1, y0), P(x0, y0, z1), P(x1, y1, z0), ...light];
+  const [xs, ys] = [all.map((q) => q[0]), all.map((q) => q[1])];
+  return [Math.min(...xs) - 4, Math.min(...ys) - 4, Math.max(...xs) + 10, Math.max(...ys) + 4];
 }
 /** O arco do para-lama. */
 const fender = (l: number, r: number) =>
@@ -762,7 +965,8 @@ export function fusca(x: number, y: number, c: string, axis: Axis = "x", dir: 1 
   const at: CarPoint = (l, a, z) => (X ? P(start + l * dir, a, z) : P(a, start + l * dir, z));
   const body: Pt[] = [[0.03, 0.12], [0.0, 0.22], [0.05, 0.34], [0.16, 0.44], [0.34, 0.5], [1.0, 0.46], [1.16, 0.44], [1.3, 0.37], [1.39, 0.26], [1.42, 0.16], [1.4, 0.12]];
   const cabin: Pt[] = [[0.2, 0.44], [0.3, 0.6], [0.46, 0.71], [0.64, 0.74], [0.82, 0.72], [0.93, 0.63], [1.04, 0.44]];
-  let s = extrude(axis, body, at, a0 + 0.03, a1 - 0.03, c, dir) + extrude(axis, cabin, at, a0 + 0.1, a1 - 0.09, c, dir);
+  const light = beam(at, len - 0.05, a0, a1);
+  let s = light.s + extrude(axis, body, at, a0 + 0.03, a1 - 0.03, c, dir) + extrude(axis, cabin, at, a0 + 0.1, a1 - 0.09, c, dir);
   // Para-brisa ou vidro de trás, e os vidros do lado.
   const [hi, lo] = dir > 0 ? [[0.92, 0.635], [1.02, 0.475]] : [[0.31, 0.605], [0.215, 0.47]];
   s += poly([at(hi[0], a0 + 0.16, hi[1]), at(hi[0], a1 - 0.15, hi[1]), at(lo[0], a1 - 0.13, lo[1]), at(lo[0], a0 + 0.14, lo[1])], carGlass("#c6e8f3", -0.05));
@@ -779,7 +983,8 @@ export function fusca(x: number, y: number, c: string, axis: Axis = "x", dir: 1 
     s += dir > 0 ? circle(...at(1.34, a, 0.33), 1.9, isNight() ? "#ffe9a8" : S("#fffbe8")) : circle(...at(0.04, a, 0.3), 1.3, isNight() ? "#ff6a5a" : "#d43a2f");
   }
   const base = X ? rect(x, y, x + len, y + w) : rect(x, y, x + w, y + len);
-  return { b: [...base[0], 0, ...base[2], 0.74], s, sh: shadow(base, 0.42) };
+  const b: Box = [...base[0], 0, ...base[2], 0.74];
+  return { b, s, sh: shadow(base, 0.42), view: carView(b, light.area) };
 }
 
 /** Kombi vermelha e branca, com sacas de café no bagageiro. */
@@ -791,7 +996,8 @@ export function kombi(x: number, y: number): Piece {
   const at: CarPoint = (l, a, z) => P(x + l, a, z);
   const low: Pt[] = [[0.03, 0.14], [0.0, 0.24], [0.0, 0.5], [1.86, 0.5], [1.87, 0.3], [1.83, 0.14]];
   const up: Pt[] = [[0.02, 0.5], [0.05, 0.86], [0.13, 0.95], [0.3, 0.98], [1.52, 0.98], [1.66, 0.94], [1.75, 0.84], [1.84, 0.5]];
-  let s = extrude("x", low, at, y, y1, c, 1) + extrude("x", up, at, y + 0.03, y1 - 0.02, C.white, 1);
+  const light = beam(at, len, y, y1);
+  let s = light.s + extrude("x", low, at, y, y1, c, 1) + extrude("x", up, at, y + 0.03, y1 - 0.02, C.white, 1);
   for (const [p, q] of [[0.08, w / 2 - 0.02], [w / 2 + 0.02, w - 0.07]]) {
     s += poly([at(1.73, y + p, 0.83), at(1.73, y + q, 0.83), at(1.815, y + q, 0.56), at(1.815, y + p, 0.56)], carGlass("#c6e8f3", -0.05));
   }
@@ -809,7 +1015,8 @@ export function kombi(x: number, y: number): Piece {
     const [px, py] = at(l, y + a, 1.08);
     s += ellipse(px, py, 5.6, 4, S("#c79a63", -0.12)) + ellipse(px - 0.8, py - 0.9, 4.6, 2.9, S("#d9b27c", 0.05));
   }
-  return { b: [x, y, 0, x + len, y1, 1.2], s, sh: shadow(rect(x, y, x + len, y1), 0.7) };
+  const b: Box = [x, y, 0, x + len, y1, 1.2];
+  return { b, s, sh: shadow(rect(x, y, x + len, y1), 0.7), view: carView(b, light.area) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -828,7 +1035,21 @@ export function person(x: number, y: number, { z = 0, c, skin, hair = "#3b2620",
   if (apron) s += `<path d="M${q(-1.5, -4.2)}L${q(-1.2, -8.6)}L${q(1, -8.6)}L${q(1.3, -4)}Z" fill="${T("#ffffff")}"/>`;
   s += circle(px, py - 12.6 * sc, 2.5 * sc, T(skin));
   s += `<path d="M${q(-2.6, -12.6)}A${f(2.6 * sc)} ${f(2.6 * sc)} 0 0 1 ${q(2.6, -12.8)}Q${q(0.6, -14)} ${q(-2.6, -12.6)}Z" fill="${T(hair)}"/>`;
-  return { b: [x - 0.1, y - 0.1, z, x + 0.1, y + 0.1, z + 0.55 * sc], s, sh: blobShadow(x, y, 0.11, 0.2) };
+  return { b: [x - 0.1, y - 0.1, z, x + 0.1, y + 0.1, z + 0.55 * sc], s, sh: blobShadow(x, y, 0.11, 0.2), view: [px - 7, py - 21, px + 10, py + 5] };
+}
+
+/** Vira-lata caramelo. Passeia `far` passos ao longo de x. */
+export function dog(x: number, y: number, far = 1.2): Piece {
+  const [px, py] = P(x, y);
+  const k = Math.sign(far);
+  const [fur, dark] = [T("#d2954f"), T("#a76c36")];
+  const leg = (a: number, c: string) => line([[px + a * k, py - 0.2], [px + a * k, py - 4]], c, 1.3);
+  let s = leg(-2.6, dark) + leg(3, dark) + leg(-3.8, fur) + leg(2, fur);
+  s += line([[px - 4 * k, py - 5.6], [px - 6.6 * k, py - 8.4]], fur, 1.4) + ellipse(px - 0.4 * k, py - 5, 4.6, 2.3, fur);
+  s += circle(px + 4.3 * k, py - 7.8, 2.2, fur) + ellipse(px + 6.2 * k, py - 7.2, 1.5, 1, T("#e2b47b")) + circle(px + 7.3 * k, py - 7.5, 0.55, "#2a1a18");
+  s += `<path d="M${f(px + 2.6 * k)} ${f(py - 9.2)}l${f(1.9 * k)} -.9l${f(-1.3 * k)} 3.4z" fill="${dark}"/>` + circle(px + 4.9 * k, py - 8.3, 0.4, "#2a1a18");
+  const b: Box = [x - 0.14, y - 0.06, 0, x + 0.14, y + 0.06, 0.35];
+  return trot({ b, s, sh: ellipse(px + 2, py, 6, 2, "#17324a"), view: [px - 9, py - 12, px + 10, py + 3] }, "x", far, 9 + Math.abs(far) * 2.4, [px, py], { beat: "hop" });
 }
 
 /** Terreno à espera: cordinha, estacas e a placa de "em breve". */
@@ -885,8 +1106,14 @@ export function balloon(px: number, py: number): Piece {
   s += `<path d="M${q(-7, 28)}L${q(7, 28)}L${q(6, 31)}L${q(-6, 31)}Z" fill="${T(C.navy)}"/>` + rope(-6, -4.6, 0.9) + rope(6, 4.6, 0.9) + rope(0, 0, 0.7);
   s += `<path d="M${q(-5.4, 42)}L${q(5.4, 42)}L${q(4.6, 50)}Q${q(0, 51.6)} ${q(-4.6, 50)}Z" fill="${T(C.wood)}"/>`;
   s += `<path d="M${q(-5.4, 42)}L${q(5.4, 42)}L${q(5.2, 44)}L${q(-5.2, 44)}Z" fill="${T(C.woodD)}"/>`;
-  // Lá no fundo do mundo, num lugar que cai no mesmo ponto da tela.
+  return {
+    b: inSky(px, py), s, view: [px - 27, py - 36, px + 27, py + 46],
+    move: loop(52000, (t) => ({ x: 62 * Math.sin(2 * Math.PI * t), y: -9 * Math.sin(4 * Math.PI * t) }), { n: 40 }),
+  };
+}
+/** Lá no fundo do mundo, num lugar que cai no mesmo ponto da tela. */
+export function inSky(px: number, py: number): Box {
   const d = px / U / 2;
   const z = -(py + 20 * U) / P(0, 0, -1)[1];
-  return { b: [d - 20.6, -d - 20.6, z - 1.5, d - 19.4, -d - 19.4, z + 1.2], s };
+  return [d - 20.6, -d - 20.6, z - 1.5, d - 19.4, -d - 19.4, z + 1.2];
 }

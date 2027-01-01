@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { VillageMotion } from "@/components/village/VillageMotion";
 import { VillageScene } from "@/components/village/VillageScene";
 import { Card } from "@/components/ui/Card";
 import { DAILY_LIMIT, missingText, nextStep, openedText, stageAt } from "@/lib/village/steps";
-import { countedToday, hasVillage, useVillage, type Village } from "@/lib/village/store";
+import { countedToday, hasVillage, useVillage, useVillageMoving, type Village } from "@/lib/village/store";
 
 /** O que acabou de abrir e o que falta para a próxima novidade. */
 export function VillageStatus({ village, opened }: { village: Village; opened: string }) {
-  const full = countedToday(village) >= DAILY_LIMIT && nextStep(village.points);
+  const full = countedToday(village) >= DAILY_LIMIT;
   return (
     <span role="status">
       {opened ? <span className="font-medium text-success-ink">{opened} </span> : null}
@@ -16,12 +17,9 @@ export function VillageStatus({ village, opened }: { village: Village; opened: s
   );
 }
 
-/** Barra até a próxima novidade; com a vila completa, só o total. */
+/** Barra até a próxima novidade. */
 export function VillageProgress({ village }: { village: Village }) {
   const next = nextStep(village.points);
-  if (!next) {
-    return <p className="text-xs text-muted-foreground">{village.points.toLocaleString("pt-BR")} atividades ergueram esta vila.</p>;
-  }
   return (
     <div className="flex items-center gap-3 text-xs font-medium tabular-nums">
       <div
@@ -44,6 +42,7 @@ export function VillageProgress({ village }: { village: Village }) {
 /** No Início: a vila da pessoa e o que falta para ela crescer. */
 export function VillageCard({ className = "" }: { className?: string }) {
   const village = useVillage();
+  const moving = useVillageMoving();
   const [opened, setOpened] = useState("");
   if (!hasVillage(village)) return null;
   return (
@@ -64,9 +63,14 @@ export function VillageCard({ className = "" }: { className?: string }) {
       bodyClassName="p-0"
     >
       {village ? (
-        <Link to="/vila" className="block">
-          <VillageScene points={village.points} onGrow={(from) => setOpened(openedText(from, stageAt(village.points)))} />
-        </Link>
+        <div className="relative">
+          <Link to="/vila" className="block">
+            <VillageScene points={village.points} moving={moving} onGrow={(from) => setOpened(openedText(from, stageAt(village.points)))} />
+          </Link>
+          <div className="absolute bottom-2 right-2">
+            <VillageMotion />
+          </div>
+        </div>
       ) : (
         <div className="village-scene" />
       )}

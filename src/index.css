@@ -444,8 +444,25 @@ body {
   width: 100%;
   height: 100%;
 }
-.village-scene > :not(:first-child) {
+.village-scene > :not(:first-child),
+.village-life > div {
   will-change: transform;
+}
+/* A vila em movimento entra de uma vez, igual ao desenho parado que ela cobre, e some aos poucos quando algo vai crescer. */
+.village-life {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.village-life[data-on] {
+  opacity: 1;
+  transition: none;
+}
+.village-life > div {
+  position: absolute;
+}
+.village-life img {
+  width: 100%;
+  height: 100%;
 }
 .village-back {
   animation: village-back 0.3s ease-out both;
@@ -464,6 +481,24 @@ body {
   animation:
     village-arrive 1.1s cubic-bezier(0.45, 0, 0.2, 1) both,
     village-back 0.5s 0.3s ease-out both;
+}
+/* Outro lugar: os dois desenhos andam juntos, e a ponte que sai de um chega ao outro. */
+.village-leave {
+  will-change: transform;
+  animation: village-leave 1.5s cubic-bezier(0.45, 0, 0.2, 1) both;
+}
+.village-enter {
+  animation: village-enter 1.5s cubic-bezier(0.45, 0, 0.2, 1) both;
+}
+@keyframes village-leave {
+  to {
+    transform: translateX(calc(var(--way) * -100%));
+  }
+}
+@keyframes village-enter {
+  from {
+    transform: translateX(calc(var(--way) * 100%));
+  }
 }
 @keyframes village-back {
   from {

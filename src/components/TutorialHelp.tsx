@@ -138,7 +138,11 @@ const TOPICS: { icon: LucideIcon; title: string; text: ReactNode[] }[] = [
     text: [
       <>
         Cada atividade que você conclui faz crescer a vila do <B>Início</B>: primeiro as árvores, depois a padaria, as ruas,
-        as casas e os prédios. Toque nela para ver de perto e saber o que abre em seguida.
+        as casas e os prédios. Ela não tem fim: com a cidade completa, uma ponte leva à praia, e depois vêm outros lugares.
+      </>,
+      <>
+        Toque na vila para ver de perto, visitar os lugares que já abriram e saber o que vem em seguida. O botão no canto do
+        desenho para o movimento.
       </>,
       <>
         Cada atividade conta uma vez, até 10 por dia. O que já abriu fica, mesmo se você reabrir uma atividade. Só você vê a

@@ -6,6 +6,8 @@
  * O sol vem da esquerda: esse lado fica claro e o da direita, na sombra.
  */
 
+import type { Move } from "./life";
+
 export type Pt = [number, number];
 /** Espaço ocupado: [x0, y0, z0, x1, y1, z1]. */
 export type Box = [number, number, number, number, number, number];
@@ -21,6 +23,12 @@ export type Piece = {
   pool?: [number, number, number, number];
   /** Brilho em volta da lâmpada à noite: [x, y, raio], na tela. */
   glow?: [number, number, number];
+  /** Onde aparece na tela: [x0, y0, x1, y1]. Sem isso, sai do espaço ocupado. */
+  view?: [number, number, number, number];
+  /** Como ela se mexe. */
+  move?: Move;
+  /** Só no desenho parado ou só com a vila em movimento. */
+  only?: "still" | "life";
 };
 
 /** Um passo no chão tem 48 × 24 na tela. */
@@ -28,7 +36,7 @@ export const U = 24;
 const ZU = U * 1.2247;
 /** Um ponto do mundo, na tela. */
 export const P = (x: number, y: number, z = 0): Pt => [(x - y) * U, ((x + y) * U) / 2 - z * ZU];
-export const f = (n: number) => String(+n.toFixed(1));
+export const f = (n: number) => String(Math.round(n * 10) / 10);
 export const pts = (a: Pt[]) => a.map((p) => `${f(p[0])},${f(p[1])}`).join(" ");
 
 /* ------------------------------------------------------------------ */
@@ -165,6 +173,20 @@ export function prism(base: Pt[], z0: number, z1: number, c: string, { top = tru
 export const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: string, o?: { top?: boolean; topColor?: string }) =>
   prism(rect(x0, y0, x1, y1), z0, z1, c, o);
 
+/** Cilindro que afina ou engorda entre duas alturas. */
+export function frustum(cx: number, cy: number, r0: number, r1: number, z0: number, z1: number, c: string, n = 24): string {
+  const [low, high] = [circ(cx, cy, r0, n), circ(cx, cy, r1, n)];
+  let s = "";
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const t = ((i + 0.5) / n) * 2 * Math.PI;
+    if (Math.cos(t) + Math.sin(t) <= 0.001) continue;
+    const col = S(c, K(Math.cos(t), Math.sin(t), 0));
+    s += poly([P(...low[i], z0), P(...low[j], z0), P(...high[j], z1), P(...high[i], z1)], col, seam(col));
+  }
+  return s;
+}
+
 /** Pirâmide ou cone com a ponta em (cx, cy, z1), em duas cores alternadas. */
 export function cone(base: Pt[], z0: number, [cx, cy, z1]: [number, number, number], c: string, c2 = c): string {
   const parts: [number, string][] = [];
@@ -200,6 +222,9 @@ export function wall(side: "L" | "R", x0: number, y0: number, x1: number, y1: nu
     w: L ? x1 - x0 : y1 - y0,
     /** Um ponto da parede, na tela. */
     m,
+    /** O espaço logo à frente de um pedaço da parede. */
+    at: (u0: number, v0: number, u1: number, v1: number): Box =>
+      L ? [x0 + u0, y1 + 0.1, z + v0, x0 + u1, y1 + 0.12, z + v1] : [x1 + 0.1, y1 - u1, z + v0, x1 + 0.12, y1 - u0, z + v1],
     /** Retângulo. */
     q: (u0: number, v0: number, u1: number, v1: number, c: string, o = 0, extra = "") =>
       poly([m(u0, v0, o), m(u1, v0, o), m(u1, v1, o), m(u0, v1, o)], S(c, k), extra),

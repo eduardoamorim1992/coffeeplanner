@@ -49,15 +49,12 @@ function save(next: Saved | null | undefined): void {
   listeners.forEach((l) => l());
 }
 
+const subscribe = (cb: () => void) => {
+  listeners.add(cb);
+  return () => void listeners.delete(cb);
+};
 export function useVillage(): Village | null | undefined {
-  return useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
-    () => current,
-    () => current
-  );
+  return useSyncExternalStore(subscribe, () => current, () => current);
 }
 
 /** A vila aparece no Início? Some quando a pessoa a esconde ou quando não há como carregá-la. */
@@ -69,6 +66,31 @@ export const countedToday = (v: Village, now = new Date()): number => (v.day ===
 export const seenStage = (): number | null => current?.seen ?? null;
 export function markSeen(stage: number): void {
   if (current && current.seen !== stage) save({ ...current, seen: stage });
+}
+
+/** A pessoa pediu menos movimento no aparelho: nada se mexe sozinho. */
+export const wantsStill = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const STILL_KEY = "vila:parada";
+function readMoving(): boolean {
+  try {
+    return localStorage.getItem(STILL_KEY) !== "1";
+  } catch {
+    return true;
+  }
+}
+let moving = readMoving();
+/** A vila se mexe? Quem prefere parada escolhe isso uma vez por aparelho. */
+export const useVillageMoving = (): boolean => useSyncExternalStore(subscribe, () => moving, () => moving);
+export function moveVillage(on: boolean): void {
+  moving = on;
+  try {
+    if (on) localStorage.removeItem(STILL_KEY);
+    else localStorage.setItem(STILL_KEY, "1");
+  } catch {
+    /* sem storage */
+  }
+  listeners.forEach((l) => l());
 }
 
 const growth = new Set<(from: number, to: number) => void>();
